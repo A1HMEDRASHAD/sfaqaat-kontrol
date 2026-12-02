@@ -3,17 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="theme-color" content="#f6f1e7">
+  <meta name="robots" content="noindex, nofollow">
   <title>لوحة إدارة دار صفقات كتابية</title>
+
+  <!-- الأيقونة المربعة للوحة (تُحدّث تلقائياً من الإعدادات) -->
+  <link id="admin-favicon" rel="icon" type="image/png" href="">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 
-  <!-- الخلفية النهارية المتحركة بالهالات القابلة للتخصيص -->
+  <!-- الخلفية النهارية المتحركة بالهالات الحية -->
   <div class="ambient-canvas" aria-hidden="true">
     <span class="ambient-orb orb-1"></span>
     <span class="ambient-orb orb-2"></span>
@@ -24,50 +28,52 @@
   <!-- حاوية الإشعارات العائمة -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- بوابة تسجيل الدخول الآمنة -->
-  <main id="auth-gate" class="auth-gate">
-    <section class="auth-card glass-panel glass-strong">
-      <div class="auth-brand-slot" id="auth-brand-slot">
-        <img id="auth-logo-img" class="brand-logo-img hidden" alt="شعار دار صفقات كتابية">
-        <div id="auth-brand-text" class="brand-text-wrap">
-          <span class="brand-eyebrow">بوابة الإدارة</span>
-          <h1 class="brand-title">دار صفقات كتابية</h1>
+  <!-- ========================================================= -->
+  <!-- 1. بوابة الدخول الإداري (Auth Gate)                        -->
+  <!-- ========================================================= -->
+  <section id="auth-gate" class="auth-gate">
+    <div class="auth-card glass-panel glass-strong">
+      <div class="auth-brand">
+        <img id="auth-logo-img" class="auth-logo-img hidden" alt="شعار الدار">
+        <div id="auth-brand-text" class="auth-brand-text">
+          <span class="auth-eyebrow">لوحة الإدارة السيادية</span>
+          <h1>دار صفقات كتابية</h1>
         </div>
       </div>
 
-      <p class="auth-subtitle">
-        منصة إدارة إصدارات الدار، المؤلفين، الطلبات، والقراء. الدخول مقتصر على الحسابات المصرح لها فقط.
+      <p class="auth-desc">
+        مساحة عمل هادئة وآمنة لإدارة إصدارات الدار، المؤلفين، الطلبات، والمظهر الحي للمتجر.
       </p>
 
-      <div id="auth-loading" class="auth-loading">
+      <div id="auth-loading" class="auth-status hidden">
         <span class="spinner"></span>
-        <span>جاري التحقق من الجلسة والصلاحيات...</span>
+        <span>جاري التحقق من صلاحيات الحساب...</span>
       </div>
 
-      <div id="auth-actions" class="auth-actions hidden">
+      <div id="auth-actions" class="auth-actions">
         <button type="button" id="btn-google-login" class="btn btn-primary btn-lg btn-block">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="currentColor" d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.46-1.7 4.28-5.27 4.28-3.17 0-5.76-2.62-5.76-5.86s2.59-5.86 5.76-5.86c1.8 0 3.01.77 3.7 1.43l2.52-2.43C16.77 4.13 14.69 3.2 12.17 3.2 7.21 3.2 3.2 7.21 3.2 12.5s4.01 9.3 8.97 9.3c5.18 0 8.62-3.64 8.62-8.77 0-.59-.07-1.04-.14-1.93z"/>
-          </svg>
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
           <span>تسجيل الدخول بحساب Google</span>
         </button>
       </div>
 
-      <div id="auth-denied" class="alert-box alert-danger hidden" role="alert">
-        <div class="alert-title">الحساب غير مخوّل بالدخول</div>
-        <p id="auth-denied-msg">هذا البريد الإلكتروني لا يملك صلاحيات إدارية في دار صفقات كتابية.</p>
-        <button type="button" id="btn-auth-switch" class="btn btn-ghost btn-sm">تسجيل الخروج وتبديل الحساب</button>
+      <div id="auth-denied" class="auth-denied hidden">
+        <strong>الوصول مقتصر على الإدارة المخوّلة</strong>
+        <p id="auth-denied-msg">هذا الحساب لا يملك صلاحية الدخول إلى لوحة التحكم.</p>
+        <button type="button" id="btn-auth-switch" class="btn btn-soft btn-sm">تجربة حساب آخر</button>
       </div>
-    </section>
-  </main>
+    </div>
+  </section>
 
-  <!-- هيكل لوحة التحكم الرئيسي -->
+  <!-- ========================================================= -->
+  <!-- 2. هيكل لوحة التحكم الرئيسية (Admin Shell)                -->
+  <!-- ========================================================= -->
   <div id="admin-shell" class="admin-shell hidden">
 
     <!-- الشريط العلوي الزجاجي الثابت -->
     <header class="topbar glass-panel glass-strong">
       <div class="topbar-inner">
-        <div class="topbar-brand" id="topbar-brand-slot">
+        <div class="topbar-brand">
           <img id="topbar-logo-img" class="brand-logo-img hidden" alt="شعار الدار">
           <div id="topbar-brand-text" class="topbar-brand-text">
             <strong id="topbar-store-name">دار صفقات كتابية</strong>
@@ -76,45 +82,39 @@
         </div>
 
         <div class="topbar-actions">
-          <!-- زر الذهاب إلى المتجر العام — ظاهر للجميع في كل الأقسام -->
-          <a id="btn-visit-store" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm store-link-btn hidden" title="فتح المتجر العام في نافذة جديدة">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-              <polyline points="15 3 21 3 21 9"/>
-              <line x1="10" y1="14" x2="21" y2="3"/>
-            </svg>
-            <span class="hide-xs">الذهاب للمتجر</span>
+          <!-- مؤشر الجسر السحابي (للمطور فقط) -->
+          <button type="button" id="btn-bridge-health" class="status-chip glass-chip hidden" data-perm="sysadmin_only" title="فحص اتصال الجسر السحابي">
+            <span id="bridge-dot" class="status-dot dot-busy"></span>
+            <span id="bridge-label" class="hide-xs">فحص الجسر...</span>
+          </button>
+
+          <a id="btn-visit-store" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm hidden">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            <span class="hide-sm">عرض المتجر</span>
           </a>
 
-          <!-- مؤشر الجسر السحابي — مخفي عن المديرة والموظفين (للمطور فقط) -->
-          <button type="button" id="btn-bridge-health" class="status-pill hidden" data-perm="sysadmin_only" title="فحص اتصال جسر التخزين السحابي">
-            <span id="bridge-dot" class="status-dot dot-idle"></span>
-            <span id="bridge-label" class="hide-sm">الجسر السحابي</span>
+          <button type="button" id="btn-refresh-all" class="icon-btn" title="تحديث البيانات" aria-label="تحديث البيانات">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           </button>
 
           <div class="user-chip glass-chip">
             <img id="current-user-avatar" class="user-avatar hidden" alt="">
             <div class="user-meta hide-sm">
-              <span id="current-user-name" class="user-name">المشرف</span>
-              <span id="current-user-role" class="role-badge">إدارة</span>
+              <strong id="current-user-name">المشرف</strong>
+              <span id="current-user-role" class="role-badge">إدارة الدار</span>
             </div>
+            <button type="button" id="btn-logout" class="icon-btn icon-btn-sm" title="تسجيل الخروج" aria-label="تسجيل الخروج">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
           </div>
-
-          <button type="button" id="btn-logout" class="icon-btn" title="تسجيل الخروج" aria-label="تسجيل الخروج">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-              <polyline points="16 17 21 12 16 7"/>
-              <line x1="21" y1="12" x2="9" y2="12"/>
-            </svg>
-          </button>
         </div>
       </div>
 
-      <!-- شريط التبويبات الرئيسية -->
-      <nav class="nav-rail" aria-label="الأقسام الرئيسية للوحة التحكم">
+      <!-- شريط التنقل الرئيسي -->
+      <nav class="nav-rail" aria-label="أقسام لوحة التحكم">
         <button type="button" class="nav-pill active" data-view="overview">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
-          <span>الرئيسية</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>نظرة عامة</span>
         </button>
 
         <button type="button" class="nav-pill" data-view="catalog" data-perm="catalog">
@@ -122,28 +122,23 @@
           <span>الكتالوج والمؤلفون</span>
         </button>
 
-        <button type="button" class="nav-pill" data-view="subscriptions" data-perm="owner_only">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-          <span id="nav-label-subs">العروض والاشتراكات</span>
+        <button type="button" class="nav-pill" data-view="subs" data-perm="owner_only">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          <span id="nav-label-subs">الكوبونات والعروض</span>
         </button>
 
         <button type="button" class="nav-pill" data-view="operations" data-perm="operations">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-          <span>الطلبات والمجتمع</span>
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>الطلبات والعمليات</span>
           <span id="nav-badge-ops" class="nav-badge hidden">0</span>
         </button>
 
-        <button type="button" class="nav-pill" data-view="content" data-perm="owner_only">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span>الهوية والصفحات</span>
+        <button type="button" class="nav-pill" data-view="settings" data-perm="owner_only">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>الهوية والفريق</span>
         </button>
 
-        <button type="button" class="nav-pill" data-view="team" data-perm="owner_only">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>فريق العمل</span>
-        </button>
-
-        <!-- تبويب استوديو المطور — مخفي تماماً عن المديرة والموظفين -->
+        <!-- معزول تماماً للمطور فقط -->
         <button type="button" class="nav-pill nav-pill-dev hidden" data-view="developer" data-perm="sysadmin_only">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
           <span>استوديو المطور</span>
@@ -152,131 +147,91 @@
     </header>
 
     <!-- مساحة المحتوى الرئيسية -->
-    <main class="main-workspace">
+    <main class="admin-main">
 
       <!-- =============================================================== -->
-      <!-- 1. النظرة العامة (الرئيسية)                                     -->
+      <!-- 1. نظرة عامة (Overview)                                         -->
       <!-- =============================================================== -->
       <section id="view-overview" class="view-section active">
-        <div class="hero-banner glass-panel">
-          <div class="hero-brand-display">
-            <img id="hero-logo-img" class="hero-logo-img hidden" alt="شعار دار صفقات كتابية">
+        <div class="hero-card glass-panel">
+          <div class="hero-copy">
+            <img id="hero-logo-img" class="hero-logo-img hidden" alt="شعار الدار">
             <div id="hero-brand-fallback">
-              <span class="hero-eyebrow">مرحباً بك في</span>
+              <span class="eyebrow">لوحة القيادة اليومية</span>
               <h2 id="hero-store-title" class="hero-title">دار صفقات كتابية</h2>
             </div>
-            <p id="hero-store-tagline" class="hero-subtitle">إدارة هادئة ومنظمة لإصدارات الدار، الطلبات، والمؤلفين.</p>
+            <p id="hero-store-tagline" class="hero-sub">إدارة هادئة ومنظمة لإصدارات الدار، الطلبات، والمؤلفين.</p>
           </div>
-          <div class="hero-quick-actions">
-            <button type="button" class="btn btn-primary" data-quick-action="new-product" data-perm="catalog">
-              <span>+ إضافة عمل جديد</span>
-            </button>
-            <button type="button" class="btn btn-soft" data-quick-action="manual-sub" data-perm="owner_only" data-feature="digital">
-              <span>تفعيل اشتراك بالبريد</span>
-            </button>
-            <button type="button" class="btn btn-soft" data-quick-action="new-coupon" data-perm="owner_only">
-              <span>إنشاء كوبون</span>
-            </button>
-            <button type="button" id="btn-refresh-overview" class="btn btn-ghost">
-              <span>تحديث البيانات</span>
-            </button>
+          <div class="hero-actions">
+            <button type="button" class="btn btn-primary" data-quick-action="new-product" data-perm="catalog">+ إضافة كتاب / عمل</button>
+            <button type="button" class="btn btn-soft hidden" data-quick-action="manual-sub" data-perm="owner_only" data-feature="digital">+ تفعيل اشتراك</button>
+            <button type="button" class="btn btn-soft" data-quick-action="new-coupon" data-perm="owner_only">+ كوبون خصم</button>
+            <button type="button" id="btn-refresh-overview" class="btn btn-ghost">تحديث الأرقام</button>
           </div>
         </div>
 
         <div class="stats-grid">
           <article class="stat-card glass-panel">
-            <span class="stat-label">الكتب والمنتجات</span>
-            <strong id="stat-products" class="stat-value">0</strong>
-            <span id="stat-products-sub" class="stat-meta">0 منشور</span>
+            <span class="stat-label">إصدارات ومنتجات الدار</span>
+            <strong id="stat-products" class="stat-val">0</strong>
+            <span id="stat-products-sub" class="stat-sub">0 منشور في المتجر</span>
           </article>
+
           <article class="stat-card glass-panel">
-            <span class="stat-label">المؤلفون</span>
-            <strong id="stat-authors" class="stat-value">0</strong>
-            <span id="stat-authors-sub" class="stat-meta">صفحات مرتبطة</span>
+            <span class="stat-label">مؤلفو الدار</span>
+            <strong id="stat-authors" class="stat-val">0</strong>
+            <span id="stat-authors-sub" class="stat-sub">0 صفحة ظاهرة</span>
           </article>
-          <article class="stat-card glass-panel" id="stat-card-subs" data-feature="digital">
-            <span class="stat-label">الاشتراكات النشطة</span>
-            <strong id="stat-subs" class="stat-value">0</strong>
-            <span id="stat-subs-sub" class="stat-meta">تفعيل فوري وسحابي</span>
+
+          <article class="stat-card glass-panel hidden" data-feature="digital">
+            <span class="stat-label">الاشتراكات الرقمية النشطة</span>
+            <strong id="stat-subs" class="stat-val">0</strong>
+            <span id="stat-subs-sub" class="stat-sub">من أصل 0 سجل</span>
           </article>
+
           <article class="stat-card glass-panel">
             <span class="stat-label">طلبات بانتظار المراجعة</span>
-            <strong id="stat-orders" class="stat-value">0</strong>
-            <span id="stat-tickets-sub" class="stat-meta">0 تذكرة مفتوحة</span>
+            <strong id="stat-orders" class="stat-val">0</strong>
+            <span id="stat-tickets-sub" class="stat-sub">0 تذكرة دعم مفتوحة</span>
           </article>
         </div>
-
-        <!-- بطاقة التشخيص السحابي — مخفية تماماً عن المديرة والموظفين (للمطور فقط) -->
-        <details class="disclosure-card glass-panel hidden" data-perm="sysadmin_only">
-          <summary class="disclosure-summary">
-            <div>
-              <strong>حالة البنية السحابية وروابط الفهرسة (للمطور فقط)</strong>
-              <span>مراجعة اتصال Cloudflare Worker وحاوية R2 وخريطة الموقع الحية</span>
-            </div>
-            <span class="disclosure-chevron" aria-hidden="true"></span>
-          </summary>
-          <div class="disclosure-body">
-            <div class="info-list">
-              <div class="info-row">
-                <span>حالة الجسر السحابي (Cloudflare Worker)</span>
-                <strong id="diag-bridge-status">جاري الفحص...</strong>
-              </div>
-              <div class="info-row">
-                <span>ربط حاوية الملفات (R2 Bucket)</span>
-                <strong id="diag-r2-status">—</strong>
-              </div>
-              <div class="info-row">
-                <span>رابط خريطة الموقع الحية (Sitemap)</span>
-                <a id="diag-sitemap-link" href="#" target="_blank" rel="noopener noreferrer" class="text-link">فتح sitemap.xml</a>
-              </div>
-              <div class="info-row">
-                <span>وضع التشغيل الحالي للمتجر</span>
-                <strong id="diag-active-modes">—</strong>
-              </div>
-            </div>
-            <div class="inline-actions">
-              <button type="button" id="btn-refresh-all" class="btn btn-soft btn-sm">تحديث كافة البيانات</button>
-              <button type="button" id="btn-test-bridge-diag" class="btn btn-ghost btn-sm">إعادة فحص الجسر</button>
-            </div>
-          </div>
-        </details>
       </section>
 
       <!-- =============================================================== -->
-      <!-- 2. الكتالوج والمؤلفون وسلة المحذوفات                            -->
+      <!-- 2. الكتالوج والمؤلفون والأقسام وسلة المحذوفات                   -->
       <!-- =============================================================== -->
       <section id="view-catalog" class="view-section">
         <div class="subnav-bar glass-panel">
           <div class="subnav-tabs" role="tablist">
             <button type="button" class="subtab active" data-subtab="products">الكتب والمنتجات</button>
             <button type="button" class="subtab" data-subtab="authors">المؤلفون</button>
-            <button type="button" class="subtab" data-subtab="sections" data-perm="owner_only">الأقسام الديناميكية</button>
+            <button type="button" class="subtab" data-subtab="sections">الأقسام الديناميكية</button>
             <button type="button" class="subtab" data-subtab="trash">
               <span>سلة المحذوفات</span>
-              <span id="badge-trash-count" class="subtab-badge hidden">0</span>
+              <span id="badge-trash-count" class="mini-badge hidden">0</span>
             </button>
           </div>
         </div>
 
         <!-- 2.1 الكتب والمنتجات -->
         <div id="subview-products" class="subview active">
-          <div class="section-toolbar">
+          <div class="toolbar glass-panel">
             <div class="search-wrap">
-              <input type="search" id="search-products" class="input" placeholder="ابحث بعنوان الكتاب أو المؤلف أو القسم...">
+              <input type="search" id="search-products" class="input" placeholder="ابحث بعنوان العمل، المؤلف، أو القسم...">
             </div>
-            <div class="toolbar-filters">
+            <div class="toolbar-controls">
               <select id="filter-product-section" class="input input-select">
                 <option value="">كل الأقسام</option>
               </select>
               <select id="filter-product-status" class="input input-select">
                 <option value="">كل الحالات</option>
-                <option value="published">منشور</option>
-                <option value="draft">مسودة</option>
+                <option value="published">منشور في المتجر</option>
+                <option value="draft">مسودة مخفية</option>
                 <option value="paper_only">ورقي فقط</option>
                 <option value="digital_only" data-feature="digital">رقمي فقط</option>
                 <option value="hybrid" data-feature="digital">ورقي + رقمي</option>
               </select>
-              <button type="button" id="btn-add-product" class="btn btn-primary">+ إضافة عمل</button>
+              <button type="button" id="btn-add-product" class="btn btn-primary">+ عمل جديد</button>
             </div>
           </div>
           <div id="list-products" class="cards-grid"></div>
@@ -284,67 +239,55 @@
 
         <!-- 2.2 المؤلفون -->
         <div id="subview-authors" class="subview">
-          <div class="section-toolbar">
+          <div class="toolbar glass-panel">
             <div class="search-wrap">
-              <input type="search" id="search-authors" class="input" placeholder="ابحث باسم المؤلف أو بريده الإلكتروني...">
+              <input type="search" id="search-authors" class="input" placeholder="ابحث باسم المؤلف أو بريده...">
             </div>
-            <button type="button" id="btn-add-author" class="btn btn-primary">+ إضافة مؤلف</button>
+            <button type="button" id="btn-add-author" class="btn btn-primary">+ مؤلف جديد</button>
           </div>
           <div id="list-authors" class="cards-grid"></div>
         </div>
 
         <!-- 2.3 الأقسام الديناميكية -->
         <div id="subview-sections" class="subview">
-          <div class="section-toolbar">
-            <div class="toolbar-note">أنشئ الأقسام الرئيسية والفرعية بحرية (كتب ورقية، روايات، إكسسوارات قراءة، عروض...) وستظهر فوراً في المتجر.</div>
+          <div class="toolbar glass-panel">
+            <p class="toolbar-note">رتّب أقسام المتجر وتصنيفاتها الفرعية لتظهر تلقائياً في واجهة الدار.</p>
             <button type="button" id="btn-add-section" class="btn btn-primary">+ قسم جديد</button>
           </div>
           <div id="list-sections" class="stack-list"></div>
         </div>
 
-        <!-- 2.4 سلة المحذوفات المؤجلة (مهلة 30 يوماً) -->
+        <!-- 2.4 سلة المحذوفات (مهلة 30 يوماً) -->
         <div id="subview-trash" class="subview">
-          <div class="section-toolbar">
-            <div class="toolbar-note">
-              تُحفظ الأعمال المحذوفة هنا لمدة <strong>30 يوماً</strong> مع إخفائها الفوري من المتجر؛ يمكنك استعادتها في أي وقت قبل انتهاء المدة، وبعدها تُحذف نهائياً من قاعدة البيانات ومخزن الملفات.
-            </div>
-            <button type="button" id="btn-purge-expired-trash" class="btn btn-soft btn-sm">تنظيف المنتهي الآن</button>
+          <div class="toolbar glass-panel">
+            <p class="toolbar-note">تبقى الكتب المحذوفة هنا لمدة 30 يوماً لإمكانية استعادتها، ثم تُمسح تلقائياً من قاعدة البيانات ومخزن الملفات R2.</p>
+            <button type="button" id="btn-purge-expired-trash" class="btn btn-soft btn-sm">تنظيف العناصر المنتهية الآن</button>
           </div>
           <div id="list-trash" class="stack-list"></div>
         </div>
       </section>
 
       <!-- =============================================================== -->
-      <!-- 3. العروض والاشتراكات                                            -->
+      <!-- 3. العروض والكوبونات والاشتراكات                                -->
       <!-- =============================================================== -->
-      <section id="view-subscriptions" class="view-section">
+      <section id="view-subs" class="view-section">
         <div class="subnav-bar glass-panel">
           <div class="subnav-tabs" role="tablist">
+            <button type="button" class="subtab hidden" data-subtab="subscriptions" data-feature="digital">الاشتراكات النشطة</button>
             <button type="button" class="subtab active" data-subtab="coupons">الكوبونات والعروض</button>
-            <button type="button" class="subtab" data-subtab="subs-list" data-feature="digital">الاشتراكات والتفعيل اليدوي</button>
-            <button type="button" class="subtab" data-subtab="plans" data-feature="digital">باقات الاشتراك</button>
+            <button type="button" class="subtab hidden" data-subtab="plans" data-feature="digital">باقات الاشتراك</button>
           </div>
         </div>
 
-        <!-- 3.1 الكوبونات -->
-        <div id="subview-coupons" class="subview active">
-          <div class="section-toolbar">
-            <div class="toolbar-note">أنشئ كوبونات خصم مرنة للكتب والمنتجات أو كوبون هدية مجاني 100% للاستخدام مرة واحدة مع تتبع من استخدمه.</div>
-            <button type="button" id="btn-add-coupon" class="btn btn-primary">+ كوبون جديد</button>
-          </div>
-          <div id="list-coupons" class="cards-grid"></div>
-        </div>
-
-        <!-- 3.2 الاشتراكات -->
-        <div id="subview-subs-list" class="subview">
-          <div class="section-toolbar">
+        <div id="subview-subscriptions" class="subview">
+          <div class="toolbar glass-panel">
             <div class="search-wrap">
-              <input type="search" id="search-subs" class="input" placeholder="ابحث ببريد المشترك أو ملاحظة التفعيل...">
+              <input type="search" id="search-subs" class="input" placeholder="ابحث بالبريد الإلكتروني أو الملاحظة...">
             </div>
-            <div class="toolbar-filters">
+            <div class="toolbar-controls">
               <select id="filter-subs-status" class="input input-select">
-                <option value="">الكل</option>
-                <option value="active">نشط</option>
+                <option value="">كل الحالات</option>
+                <option value="active">نشط حالياً</option>
                 <option value="expired">منتهي / متوقف</option>
               </select>
               <button type="button" id="btn-add-manual-sub" class="btn btn-primary">+ تفعيل اشتراك بالبريد</button>
@@ -353,10 +296,17 @@
           <div id="list-subs" class="stack-list"></div>
         </div>
 
-        <!-- 3.3 باقات الاشتراك -->
+        <div id="subview-coupons" class="subview active">
+          <div class="toolbar glass-panel">
+            <p class="toolbar-note">أنشئ كوبونات خصم (نسبة أو مبلغ ثابت) أو كوبونات هدية، وتابع من استخدم كل رمز.</p>
+            <button type="button" id="btn-add-coupon" class="btn btn-primary">+ كوبون جديد</button>
+          </div>
+          <div id="list-coupons" class="cards-grid"></div>
+        </div>
+
         <div id="subview-plans" class="subview">
-          <div class="section-toolbar">
-            <div class="toolbar-note">الباقات المعروضة في موقع الدار للاشتراك في المكتبة الرقمية.</div>
+          <div class="toolbar glass-panel">
+            <p class="toolbar-note">باقات الاشتراك الشهرية أو السنوية للمكتبة الرقمية.</p>
             <button type="button" id="btn-add-plan" class="btn btn-primary">+ باقة جديدة</button>
           </div>
           <div id="list-plans" class="cards-grid"></div>
@@ -364,24 +314,23 @@
       </section>
 
       <!-- =============================================================== -->
-      <!-- 4. الطلبات والمجتمع                                              -->
+      <!-- 4. الطلبات والعمليات والدعم والتقييمات والفعاليات والقراء       -->
       <!-- =============================================================== -->
       <section id="view-operations" class="view-section">
         <div class="subnav-bar glass-panel">
           <div class="subnav-tabs" role="tablist">
             <button type="button" class="subtab active" data-subtab="orders">الطلبات والشحن</button>
-            <button type="button" class="subtab" data-subtab="tickets">الدعم الفني</button>
-            <button type="button" class="subtab" data-subtab="reviews">التقييمات والرقابة</button>
+            <button type="button" class="subtab" data-subtab="tickets">تذاكر الدعم</button>
+            <button type="button" class="subtab" data-subtab="reviews">رقابة التقييمات</button>
             <button type="button" class="subtab" data-subtab="events">الفعاليات والأخبار</button>
-            <button type="button" class="subtab" data-subtab="users" data-perm="owner_only">القراء المسجلون</button>
+            <button type="button" class="subtab" data-subtab="users">القراء المسجلون</button>
           </div>
         </div>
 
-        <!-- 4.1 الطلبات -->
         <div id="subview-orders" class="subview active">
-          <div class="section-toolbar">
+          <div class="toolbar glass-panel">
             <div class="search-wrap">
-              <input type="search" id="search-orders" class="input" placeholder="ابحث باسم العميل أو البريد أو الجوال أو رقم الطلب...">
+              <input type="search" id="search-orders" class="input" placeholder="ابحث برقم الفاتورة، الاسم، الجوال، أو البريد...">
             </div>
             <select id="filter-orders-status" class="input input-select">
               <option value="">كل الحالات</option>
@@ -394,14 +343,13 @@
           <div id="list-orders" class="stack-list"></div>
         </div>
 
-        <!-- 4.2 تذاكر الدعم الفني -->
         <div id="subview-tickets" class="subview">
-          <div class="section-toolbar">
+          <div class="toolbar glass-panel">
             <div class="search-wrap">
-              <input type="search" id="search-tickets" class="input" placeholder="ابحث في موضوع التذكرة أو بريد المستخدم...">
+              <input type="search" id="search-tickets" class="input" placeholder="ابحث في تذاكر الدعم الفني...">
             </div>
             <select id="filter-tickets-status" class="input input-select">
-              <option value="">الكل</option>
+              <option value="">كل التذاكر</option>
               <option value="open">مفتوحة</option>
               <option value="replied">تم الرد</option>
               <option value="closed">مغلقة</option>
@@ -410,12 +358,9 @@
           <div id="list-tickets" class="stack-list"></div>
         </div>
 
-        <!-- 4.3 التقييمات والرقابة -->
         <div id="subview-reviews" class="subview">
-          <div class="section-toolbar">
-            <div class="toolbar-note">
-              يمكنك إخفاء أي تقييم مخالف، حذفه نهائياً، أو تقييد حساب القارئ من إضافة تقييمات جديدة مع الحفاظ على حقه في التصفح والشراء.
-            </div>
+          <div class="toolbar glass-panel">
+            <p class="toolbar-note">يمكنك إخفاء أي تقييم مسيء، حذفه نهائياً، أو تقييد القارئ المخالف من كتابة تقييمات جديدة.</p>
             <select id="filter-reviews-status" class="input input-select">
               <option value="">كل التقييمات</option>
               <option value="visible">الظاهرة فقط</option>
@@ -425,20 +370,18 @@
           <div id="list-reviews" class="stack-list"></div>
         </div>
 
-        <!-- 4.4 الفعاليات -->
         <div id="subview-events" class="subview">
-          <div class="section-toolbar">
-            <div class="toolbar-note">معارض الكتب، حفلات التوقيع، والندوات الثقافية الخاصة بالدار.</div>
-            <button type="button" id="btn-add-event" class="btn btn-primary">+ فعالية جديدة</button>
+          <div class="toolbar glass-panel">
+            <p class="toolbar-note">انشر أخبار معارض الكتب، حفلات التوقيع، والندوات الثقافية للدار.</p>
+            <button type="button" id="btn-add-event" class="btn btn-primary">+ فعالية / خبر</button>
           </div>
           <div id="list-events" class="cards-grid"></div>
         </div>
 
-        <!-- 4.5 القراء -->
         <div id="subview-users" class="subview">
-          <div class="section-toolbar">
+          <div class="toolbar glass-panel">
             <div class="search-wrap">
-              <input type="search" id="search-users" class="input" placeholder="ابحث باسم القارئ أو بريده الإلكتروني...">
+              <input type="search" id="search-users" class="input" placeholder="ابحث باسم القارئ أو بريده...">
             </div>
           </div>
           <div id="list-users" class="stack-list"></div>
@@ -446,536 +389,537 @@
       </section>
 
       <!-- =============================================================== -->
-      <!-- 5. الهوية والصفحات (نظيفة ومخصصة لإدارة الدار)                  -->
+      <!-- 5. الهوية والصفحات وفريق العمل (للمديرة والمطور)                -->
       <!-- =============================================================== -->
-      <section id="view-content" class="view-section">
+      <section id="view-settings" class="view-section">
         <div class="subnav-bar glass-panel">
           <div class="subnav-tabs" role="tablist">
-            <button type="button" class="subtab active" data-subtab="branding">هوية الدار والتواصل والشحن</button>
-            <button type="button" class="subtab" data-subtab="pages">الصفحات التعريفية والقانونية</button>
+            <button type="button" class="subtab active" data-subtab="branding">الهوية والتواصل والشحن</button>
+            <button type="button" class="subtab" data-subtab="pages">الصفحات التعريفية</button>
+            <button type="button" class="subtab" data-subtab="staff">فريق العمل</button>
           </div>
         </div>
 
-        <!-- 5.1 الهوية والتواصل والشحن -->
         <div id="subview-branding" class="subview active">
-          <form id="form-branding" class="settings-form">
-            <div class="glass-panel form-card">
-              <div class="card-head">
-                <div>
-                  <h3>هوية الدار والشعار المفرغ</h3>
-                  <p>عند رفع شعار مفرغ (PNG أو SVG)، يظهر الشعار تلقائياً في المتجر واللوحة بدلاً من النص الافتراضي.</p>
-                </div>
-              </div>
+          <form id="form-branding" class="glass-panel form-card">
+            <div class="card-head">
+              <h3>هوية الدار وبيانات التواصل والشحن</h3>
+              <p>تظهر هذه البيانات تلقائياً في المتجر العام والفواتير وروابط واتساب.</p>
+            </div>
 
-              <div class="form-grid">
-                <div class="field">
-                  <label for="set-store-name">اسم الدار</label>
-                  <input type="text" id="set-store-name" class="input" placeholder="دار صفقات كتابية">
-                </div>
-                <div class="field">
-                  <label for="set-store-tagline">الشعار اللفظي المختصر</label>
-                  <input type="text" id="set-store-tagline" class="input" placeholder="حيث تلتقي الفكرة بجمال النشر">
-                </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="set-store-name">اسم الدار / المتجر *</label>
+                <input type="text" id="set-store-name" class="input" required placeholder="دار صفقات كتابية">
               </div>
-
-              <div class="upload-box">
-                <div class="upload-preview-wrap">
-                  <img id="preview-store-logo" class="upload-logo-preview hidden" alt="معاينة الشعار">
-                  <div id="preview-store-logo-empty" class="upload-empty">لا يوجد شعار مرفوع حالياً (يظهر اسم الدار نصياً)</div>
-                </div>
-                <div class="upload-controls">
-                  <input type="hidden" id="set-logo-url">
-                  <input type="hidden" id="set-logo-key">
-                  <div class="inline-actions">
-                    <label class="btn btn-soft btn-sm">
-                      <span>رفع شعار مفرغ (PNG/SVG)</span>
-                      <input type="file" id="file-store-logo" accept="image/png,image/svg+xml,image/webp" hidden>
-                    </label>
-                    <button type="button" id="btn-remove-logo" class="btn btn-ghost btn-sm">إزالة الشعار</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="set-hero-title">عنوان الواجهة الترحيبية</label>
-                  <input type="text" id="set-hero-title" class="input" placeholder="دار صفقات كتابية للنشر والتوزيع">
-                </div>
-                <div class="field">
-                  <label for="set-currency">العملة الافتراضية</label>
-                  <input type="text" id="set-currency" class="input" placeholder="ر.س">
-                </div>
+              <div class="field">
+                <label for="set-hero-title">عنوان الافتتاحية (Hero)</label>
+                <input type="text" id="set-hero-title" class="input" placeholder="حيث تلتقي الفكرة بجمال النشر">
               </div>
             </div>
 
-            <div class="glass-panel form-card">
-              <div class="card-head">
-                <div>
-                  <h3>بيانات الطلبات، واتساب الدار، والشحن</h3>
-                  <p>تُستخدم هذه البيانات لاستقبال الطلبات والفواتير والتواصل المباشر مع القراء.</p>
-                </div>
-              </div>
+            <div class="field">
+              <label for="set-store-tagline">الوصف المختصر للدار</label>
+              <input type="text" id="set-store-tagline" class="input" placeholder="دار نشر عربية متخصصة في صناعة الكتاب...">
+            </div>
 
-              <div class="form-grid">
-                <div class="field">
-                  <label for="set-whatsapp">رقم واتساب استقبال الطلبات (صيغة دولية بدون +)</label>
-                  <input type="text" id="set-whatsapp" class="input" placeholder="9665XXXXXXXX" dir="ltr">
-                  <span class="field-hint">تُحوَّل إليه رسائل تأكيد الطلبات تلقائياً من المتجر.</span>
-                </div>
-                <div class="field">
-                  <label for="set-contact-email">بريد الدار الرسمي للطلبات والتواصل</label>
-                  <input type="email" id="set-contact-email" class="input" placeholder="safaqatkitabiya@gmail.com" dir="ltr">
-                  <span class="field-hint">يُربط بسجل الفواتير وبيانات التواصل الرسمية ويمكنك تغييره في أي وقت.</span>
-                </div>
+            <!-- رفع شعار الدار -->
+            <div class="upload-box glass-inset">
+              <div class="upload-preview-wrap">
+                <img id="preview-store-logo" class="upload-preview-img hidden" alt="شعار الدار">
+                <span id="preview-store-logo-empty" class="upload-empty-label">الشعار الرئيسي</span>
               </div>
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="set-shipping-fee">رسوم الشحن الافتراضية</label>
-                  <input type="number" step="0.01" min="0" id="set-shipping-fee" class="input" placeholder="25">
+              <div class="upload-controls">
+                <div class="inline-actions">
+                  <label class="btn btn-soft btn-sm">
+                    <span>رفع شعار الدار (PNG مفرغ)</span>
+                    <input type="file" id="file-store-logo" accept="image/png,image/webp,image/svg+xml,image/jpeg" hidden>
+                  </label>
+                  <button type="button" id="btn-remove-logo" class="btn btn-danger btn-xs">إزالة الشعار</button>
                 </div>
-                <div class="field">
-                  <label for="set-free-shipping-min">الشحن المجاني للطلبات فوق (0 للتعطيل)</label>
-                  <input type="number" step="0.01" min="0" id="set-free-shipping-min" class="input" placeholder="200">
-                </div>
-              </div>
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="set-social-instagram">رابط إنستغرام</label>
-                  <input type="url" id="set-social-instagram" class="input" placeholder="https://instagram.com/..." dir="ltr">
-                </div>
-                <div class="field">
-                  <label for="set-social-x">رابط منصة X</label>
-                  <input type="url" id="set-social-x" class="input" placeholder="https://x.com/..." dir="ltr">
-                </div>
-                <div class="field">
-                  <label for="set-social-facebook">رابط فيسبوك</label>
-                  <input type="url" id="set-social-facebook" class="input" placeholder="https://facebook.com/..." dir="ltr">
-                </div>
-                <div class="field" data-feature="digital">
-                  <label for="set-app-download-url">رابط تحميل تطبيق القراءة</label>
-                  <input type="url" id="set-app-download-url" class="input" placeholder="https://..." dir="ltr">
-                </div>
+                <input type="hidden" id="set-logo-url">
+                <input type="hidden" id="set-logo-key">
+                <span class="field-hint">يمكن للمطور ضبط حجم الشعار في المتجر بدقة من استوديو المطور ← تخطيط الواجهة.</span>
               </div>
             </div>
 
-            <div class="form-sticky-bar">
-              <button type="submit" class="btn btn-primary">حفظ إعدادات الهوية والتواصل</button>
+            <div class="form-grid">
+              <div class="field">
+                <label for="set-currency">العملة المعتمدة</label>
+                <input type="text" id="set-currency" class="input" placeholder="ر.س">
+              </div>
+              <div class="field">
+                <label for="set-whatsapp">رقم واتساب استقبال الطلبات (بالمفتاح الدولي)</label>
+                <input type="tel" id="set-whatsapp" class="input" dir="ltr" placeholder="9665XXXXXXXX">
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="set-contact-email">البريد الرسمي للتواصل</label>
+                <input type="email" id="set-contact-email" class="input" dir="ltr" placeholder="safaqatkitabiya@gmail.com">
+              </div>
+              <div class="field">
+                <label for="set-shipping-fee">رسوم الشحن الافتراضية</label>
+                <input type="number" id="set-shipping-fee" class="input" min="0" step="0.5" placeholder="25">
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="set-free-shipping-min">الحد الأدنى للشحن المجاني (0 = بدون)</label>
+                <input type="number" id="set-free-shipping-min" class="input" min="0" step="1" placeholder="200">
+              </div>
+              <div class="field" data-feature="digital">
+                <label for="set-app-download-url">رابط تحميل تطبيق القراءة</label>
+                <input type="url" id="set-app-download-url" class="input" dir="ltr" placeholder="https://...">
+              </div>
+            </div>
+
+            <div class="form-grid-3">
+              <div class="field">
+                <label for="set-social-instagram">رابط إنستغرام</label>
+                <input type="url" id="set-social-instagram" class="input" dir="ltr" placeholder="https://instagram.com/...">
+              </div>
+              <div class="field">
+                <label for="set-social-x">رابط منصة X</label>
+                <input type="url" id="set-social-x" class="input" dir="ltr" placeholder="https://x.com/...">
+              </div>
+              <div class="field">
+                <label for="set-social-facebook">رابط فيسبوك</label>
+                <input type="url" id="set-social-facebook" class="input" dir="ltr" placeholder="https://facebook.com/...">
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-lg">حفظ إعدادات الهوية والتواصل</button>
             </div>
           </form>
         </div>
 
-        <!-- 5.2 الصفحات التعريفية والقانونية -->
         <div id="subview-pages" class="subview">
-          <div class="section-toolbar">
-            <div class="toolbar-note">عدّل نصوص صفحات «من نحن»، «سياسة الاستخدام»، «سياسة الخصوصية»، و«الشحن والاسترجاع» أو أضف صفحات جديدة.</div>
+          <div class="toolbar glass-panel">
+            <p class="toolbar-note">عدّل نصوص صفحات «من نحن»، «الخصوصية»، «الاستخدام»، و«الشحن والاسترجاع» أو أضف صفحات جديدة.</p>
             <div class="inline-actions">
               <button type="button" id="btn-seed-default-pages" class="btn btn-soft btn-sm">إنشاء الصفحات الأساسية تلقائياً</button>
-              <button type="button" id="btn-add-page" class="btn btn-primary">+ صفحة جديدة</button>
+              <button type="button" id="btn-add-page" class="btn btn-primary btn-sm">+ صفحة جديدة</button>
             </div>
           </div>
           <div id="list-pages" class="stack-list"></div>
         </div>
-      </section>
 
-      <!-- =============================================================== -->
-      <!-- 6. فريق العمل (الموظفون وصلاحياتهم الذكية)                       -->
-      <!-- =============================================================== -->
-      <section id="view-team" class="view-section">
-        <div class="section-toolbar">
-          <div class="toolbar-note">أضف أعضاء الفريق وحدد لكل موظف دوره الوظيفي؛ سيقترح لك النظام الصلاحيات المناسبة تلقائياً مع كامل حرية التعديل.</div>
-          <button type="button" id="btn-add-staff" class="btn btn-primary">+ إضافة موظف</button>
+        <div id="subview-staff" class="subview">
+          <div class="toolbar glass-panel">
+            <p class="toolbar-note">أضف موظفي الدعم والمحررين وحدد صلاحيات كل موظف بدقة.</p>
+            <button type="button" id="btn-add-staff" class="btn btn-primary">+ موظف جديد</button>
+          </div>
+          <div id="list-staff" class="stack-list"></div>
         </div>
-        <div id="list-staff" class="stack-list"></div>
       </section>
 
       <!-- =============================================================== -->
-      <!-- 7. استوديو المطور (مخفي تماماً عن المديرة والموظفين)            -->
+      <!-- 6. استوديو المطور السيادي (معزول كلياً للمطور فقط)               -->
       <!-- =============================================================== -->
       <section id="view-developer" class="view-section hidden" data-perm="sysadmin_only">
         <div class="subnav-bar glass-panel">
           <div class="subnav-tabs" role="tablist">
-            <button type="button" class="subtab active" data-subtab="dev-flags">مفاتيح التشغيل وبوابات الدفع</button>
-            <button type="button" class="subtab" data-subtab="dev-theme">استوديو الألوان والزجاجية</button>
-            <button type="button" class="subtab" data-subtab="dev-terms">محرر المصطلحات الحية</button>
-            <button type="button" class="subtab" data-subtab="dev-seo">الفهرسة و SEO</button>
-            <button type="button" class="subtab" data-subtab="dev-infra">البنية السحابية والملكية</button>
+            <button type="button" class="subtab active" data-subtab="dev-layout">تخطيط الواجهة والكتل</button>
+            <button type="button" class="subtab" data-subtab="dev-flags">مفاتيح التشغيل والدفع</button>
+            <button type="button" class="subtab" data-subtab="dev-seo">الصور الثلاث وSEO</button>
+            <button type="button" class="subtab" data-subtab="dev-theme">الألوان والزجاجية</button>
+            <button type="button" class="subtab" data-subtab="dev-terms">المصطلحات الحية</button>
+            <button type="button" class="subtab" data-subtab="dev-system">البنية السحابية</button>
           </div>
         </div>
 
-        <!-- 7.1 مفاتيح التشغيل التدريجي وبوابات الدفع -->
-        <div id="subview-dev-flags" class="subview active">
-          <form id="form-dev-flags" class="settings-form">
-            <div class="glass-panel form-card">
-              <div class="card-head">
-                <div>
-                  <span class="role-badge role-sys">استوديو المطور المخفي</span>
-                  <h3>رابط المتجر الرسمي ومفاتيح التشغيل التدريجي</h3>
-                  <p>فعّل أو أوقف أي ميزة في المتجر بضغطة زر؛ يمكنك تشغيلها مجتمعة أو بشكل مستقل في أي وقت.</p>
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="dev-store-url">رابط الموقع العام المعتمد (يفتح عبر زر «الذهاب للمتجر» للجميع)</label>
-                <input type="url" id="dev-store-url" class="input" dir="ltr" placeholder="https://safaqatkitabiya.com">
-                <span class="field-hint">يمكنك وضع رابط GitHub Pages التجريبي الآن وتغييره لاحقاً لنطاق الدار النهائي.</span>
-              </div>
-
-              <div class="flags-grid">
-                <div class="flag-tile glass-inset">
-                  <label class="toggle-row">
-                    <input type="checkbox" id="flag-whatsapp-checkout" checked>
-                    <span><strong>الطلب عبر المتجر + التأكيد بواتساب</strong></span>
-                  </label>
-                  <p class="field-hint">يحفظ الفاتورة بحساب العميل في الموقع ويحوّله لواتساب الدار برسالة فاتورة كاملة وإحداثيات خرائط جوجل.</p>
-                </div>
-
-                <div class="flag-tile glass-inset">
-                  <label class="toggle-row">
-                    <input type="checkbox" id="flag-direct-payment">
-                    <span><strong>تفعيل الدفع المباشر / بوابات الدفع والتحويل</strong></span>
-                  </label>
-                  <p class="field-hint">فيزا، فودافون كاش، أو التحويل البنكي مع رفع الإيصال (يعمل لوحده أو جنباً إلى جنب مع خيار واتساب).</p>
-                </div>
-
-                <div class="flag-tile glass-inset">
-                  <label class="toggle-row">
-                    <input type="checkbox" id="flag-cod">
-                    <span><strong>تفعيل الدفع عند الاستلام (للكتب الورقية)</strong></span>
-                  </label>
-                  <p class="field-hint">يسمح للعميل بطلب الكتب الورقية واختيار السداد عند وصول المندوب.</p>
-                </div>
-
-                <div class="flag-tile glass-inset">
-                  <label class="toggle-row">
-                    <input type="checkbox" id="flag-digital-books">
-                    <span><strong>تفعيل المكتبة الرقمية والاشتراكات</strong></span>
-                  </label>
-                  <p class="field-hint">عند إيقافها يعمل المتجر للكتب الورقية والمنتجات فقط وتختفي أقسام الاشتراكات وملفات EPUB تلقائياً.</p>
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="dev-wa-notice">رسالة التنبيه للعميل في وضع الواتساب (لتطمينه وتسريع الطلب)</label>
-                <textarea id="dev-wa-notice" class="input textarea" rows="2" placeholder="تأكيد طلبك عبر واتساب يسرّع من اعتماد الفاتورة وتجهيز طلبك وإيصاله إليك، وتبقى فاتورتك محفوظة في حسابك بالموقع لمتابعة حالتها."></textarea>
-              </div>
-            </div>
-
-            <!-- إعدادات بوابات الدفع والربط (مخفية تماماً عن المديرة) -->
-            <div class="glass-panel form-card">
-              <div class="card-head">
-                <div>
-                  <h3>إعدادات بوابات الدفع والربط التقني (API / تحويلات)</h3>
-                  <p>تُحفظ مفاتيح الربط الحساسة في سجل المطور المعزول، بينما تظهر تعليمات الدفع للعميل فقط عند تفعيل مفتاح الدفع المباشر.</p>
-                </div>
-              </div>
-
-              <div class="form-grid form-grid-3">
-                <div class="field">
-                  <label for="dev-gateway-name">اسم بوابة الدفع / الوسيط</label>
-                  <input type="text" id="dev-gateway-name" class="input" placeholder="مثال: PayTabs / Moyasar / PayPal">
-                </div>
-                <div class="field">
-                  <label for="dev-gateway-public-key">المفتاح العام (Public / Publishable Key)</label>
-                  <input type="text" id="dev-gateway-public-key" class="input" dir="ltr" placeholder="pk_live_...">
-                </div>
-                <div class="field">
-                  <label for="dev-gateway-checkout-url">رابط الدفع أو Webhook (اختياري)</label>
-                  <input type="url" id="dev-gateway-checkout-url" class="input" dir="ltr" placeholder="https://...">
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="dev-payment-instructions">تعليمات التحويل البنكي / فودافون كاش (تظهر عند تفعيل الدفع المباشر)</label>
-                <textarea id="dev-payment-instructions" class="input textarea" rows="4" placeholder="اسم البنك أو المحفظة، رقم الحساب / الآيبان، اسم المستفيد، وتعليمات رفع الإيصال..."></textarea>
-              </div>
-            </div>
-
-            <div class="form-sticky-bar">
-              <button type="submit" class="btn btn-primary">حفظ مفاتيح التشغيل وإعدادات الدفع</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- 7.2 استوديو الألوان والزجاجية المرن -->
-        <div id="subview-dev-theme" class="subview">
-          <form id="form-dev-theme" class="settings-form">
-            <div class="glass-panel form-card">
-              <div class="card-head">
-                <div>
-                  <h3>استوديو الألوان والهوية الزجاجية الحية</h3>
-                  <p>عدّل كافة ألوان المتجر ولوحة التحكم مع معاينة فورية؛ وتُحفظ التعديلات سحابياً لتنعكس مباشرة على المتجر العام.</p>
-                </div>
-              </div>
-
-              <div class="field">
-                <label>قوالب لونية جاهزة بضغطة زر</label>
-                <div class="preset-chips" id="theme-presets">
-                  <button type="button" class="preset-chip" data-theme-preset="emerald">الزمردي العاجي (الافتراضي)</button>
-                  <button type="button" class="preset-chip" data-theme-preset="violet">البنفسجي المخملي</button>
-                  <button type="button" class="preset-chip" data-theme-preset="rose">الوردي الأدبي</button>
-                  <button type="button" class="preset-chip" data-theme-preset="royal">الأزرق الملكي</button>
-                  <button type="button" class="preset-chip" data-theme-preset="sand">العنبري الكلاسيكي</button>
-                </div>
-              </div>
-
-              <div class="color-grid">
-                <label class="color-card glass-inset">
-                  <span>اللون الرئيسي (الأزرار والعناوين)</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-brand" value="#144a3f">
-                    <code id="thm-brand-val">#144a3f</code>
-                  </div>
-                </label>
-
-                <label class="color-card glass-inset">
-                  <span>اللون الثانوي / المميز (الشارات)</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-accent" value="#b88435">
-                    <code id="thm-accent-val">#b88435</code>
-                  </div>
-                </label>
-
-                <label class="color-card glass-inset">
-                  <span>لون الخط الأساسي</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-ink" value="#1d1914">
-                    <code id="thm-ink-val">#1d1914</code>
-                  </div>
-                </label>
-
-                <label class="color-card glass-inset">
-                  <span>لون الخط الفرعي</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-ink-sec" value="#574e42">
-                    <code id="thm-ink-sec-val">#574e42</code>
-                  </div>
-                </label>
-
-                <label class="color-card glass-inset">
-                  <span>لون الخلفية الأساسي</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-bg" value="#f6f1e7">
-                    <code id="thm-bg-val">#f6f1e7</code>
-                  </div>
-                </label>
-
-                <label class="color-card glass-inset">
-                  <span>لون الخلفية المتدرج</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-bg-alt" value="#eae1d1">
-                    <code id="thm-bg-alt-val">#eae1d1</code>
-                  </div>
-                </label>
-
-                <label class="color-card glass-inset">
-                  <span>لون الهالة المتحركة 1</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-orb1" value="#c8923e">
-                    <code id="thm-orb1-val">#c8923e</code>
-                  </div>
-                </label>
-
-                <label class="color-card glass-inset">
-                  <span>لون الهالة المتحركة 2</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-orb2" value="#176152">
-                    <code id="thm-orb2-val">#176152</code>
-                  </div>
-                </label>
-
-                <label class="color-card glass-inset">
-                  <span>لون الهالة المتحركة 3</span>
-                  <div class="color-input-row">
-                    <input type="color" id="thm-orb3" value="#e4bf84">
-                    <code id="thm-orb3-val">#e4bf84</code>
-                  </div>
-                </label>
-              </div>
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="thm-glass-alpha">كثافة الشفافية الزجاجية (<span id="thm-glass-alpha-val">62%</span>)</label>
-                  <input type="range" id="thm-glass-alpha" min="35" max="88" value="62" class="range-input">
-                  <span class="field-hint">كلما قلت النسبة زادت شفافية الزجاج وظهر عمق الخلفية المتحركة أكثر.</span>
-                </div>
-                <div class="field" style="justify-content:center;">
-                  <label class="toggle-row">
-                    <input type="checkbox" id="thm-animated-bg" checked>
-                    <span>تفعيل حركة الهالات في الخلفية النهارية</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            <div class="form-sticky-bar">
-              <div class="inline-actions">
-                <button type="button" id="btn-reset-theme" class="btn btn-ghost">استعادة الألوان الافتراضية</button>
-                <button type="submit" class="btn btn-primary">حفظ وتطبيق الألوان على المتجر واللوحة</button>
-              </div>
-            </div>
-          </form>
-        </div>
-
-        <!-- 7.3 محرر المصطلحات الحية للمتجر -->
-        <div id="subview-dev-terms" class="subview">
-          <form id="form-dev-terms" class="settings-form">
-            <div class="glass-panel form-card">
-              <div class="card-head">
-                <div>
-                  <h3>محرر المصطلحات والنصوص الحية للمتجر العام</h3>
-                  <p>غيّر أي مصطلح أو عنوان قسم أو نص زر أو رسالة سياسة في المتجر العام فورياً دون الحاجة لتعديل الكود.</p>
-                </div>
-              </div>
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="term-nav-store">اسم تبويب الكتالوج الرئيسي</label>
-                  <input type="text" id="term-nav-store" class="input" placeholder="الإصدارات والكتب">
-                </div>
-                <div class="field">
-                  <label for="term-nav-authors">اسم تبويب المؤلفين</label>
-                  <input type="text" id="term-nav-authors" class="input" placeholder="مؤلفو الدار">
-                </div>
-                <div class="field">
-                  <label for="term-nav-digital">اسم تبويب المكتبة الرقمية</label>
-                  <input type="text" id="term-nav-digital" class="input" placeholder="المكتبة الرقمية">
-                </div>
-                <div class="field">
-                  <label for="term-nav-events">اسم تبويب الفعاليات والأخبار</label>
-                  <input type="text" id="term-nav-events" class="input" placeholder="الفعاليات والمعارض">
-                </div>
-                <div class="field">
-                  <label for="term-btn-add-cart">نص زر الإضافة للسلة</label>
-                  <input type="text" id="term-btn-add-cart" class="input" placeholder="أضف إلى السلة">
-                </div>
-                <div class="field">
-                  <label for="term-btn-whatsapp-order">نص زر تأكيد الطلب عبر واتساب</label>
-                  <input type="text" id="term-btn-whatsapp-order" class="input" placeholder="تأكيد الطلب والمتابعة عبر واتساب">
-                </div>
-                <div class="field">
-                  <label for="term-section-featured">عنوان قسم الأعمال المميزة</label>
-                  <input type="text" id="term-section-featured" class="input" placeholder="مختارات الدار">
-                </div>
-                <div class="field">
-                  <label for="term-section-latest">عنوان قسم أحدث الإصدارات</label>
-                  <input type="text" id="term-section-latest" class="input" placeholder="أحدث الإصدارات">
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="term-review-policy">رسالة التنبيه والاحترام أعلى نموذج التقييمات</label>
-                <textarea id="term-review-policy" class="input textarea" rows="2" placeholder="نرحب برأيك الأدبي البناء؛ يُرجى الالتزام بلغة محترمة وموضوعية. تحتفظ الإدارة بحق إخفاء التقييمات المسيئة أو تقييد الحساب المخالف."></textarea>
-              </div>
-
-              <div class="field">
-                <label for="term-location-hint">إرشاد تحديد الموقع الجغرافي في صفحة الشحن</label>
-                <textarea id="term-location-hint" class="input textarea" rows="2" placeholder="مطلوب لإيصال طلبك بدقة: اضغط «تحديد موقعي الحالي» أو الصق رابط موقع التوصيل من خرائط جوجل (Google Maps)."></textarea>
-              </div>
-            </div>
-
-            <div class="form-sticky-bar">
-              <button type="submit" class="btn btn-primary">حفظ المصطلحات والنصوص</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- 7.4 الفهرسة و SEO -->
-        <div id="subview-dev-seo" class="subview">
-          <form id="form-seo" class="settings-form">
-            <div class="glass-panel form-card">
-              <div class="card-head">
-                <div>
-                  <h3>تهيئة المتجر لعناكب جوجل ومحركات البحث (SEO)</h3>
-                  <p>تُحقن هذه البيانات تلقائياً في وسوم Meta وبيانات JSON-LD المنظمة وخريطة الموقع الحية.</p>
-                </div>
-              </div>
-
-              <div class="form-grid">
-                <div class="field">
-                  <label for="seo-site-url">رابط المتجر الرسمي للفهرسة (Canonical Domain)</label>
-                  <input type="url" id="seo-site-url" class="input" placeholder="https://safaqatkitabiya.com" dir="ltr">
-                </div>
-                <div class="field">
-                  <label for="seo-gsc-code">كود التحقق من Google Search Console (content فقط)</label>
-                  <input type="text" id="seo-gsc-code" class="input" placeholder="abc123XYZ..." dir="ltr">
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="seo-meta-title">عنوان الصفحة الرئيسية في نتائج بحث جوجل</label>
-                <input type="text" id="seo-meta-title" class="input" placeholder="دار صفقات كتابية | متجر الكتب الورقية والمكتبة الرقمية">
-              </div>
-
-              <div class="field">
-                <label for="seo-meta-desc">الوصف التعريفي لمحركات البحث (Meta Description)</label>
-                <textarea id="seo-meta-desc" class="input textarea" rows="3" placeholder="اكتشف أحدث الروايات والكتب الأدبية من دار صفقات كتابية..."></textarea>
-              </div>
-
-              <div class="field">
-                <label for="seo-keywords">الكلمات المفتاحية (افصل بينها بفاصلة)</label>
-                <input type="text" id="seo-keywords" class="input" placeholder="دار نشر, كتب عربية, روايات, دار صفقات كتابية">
-              </div>
-
-              <div class="upload-box">
-                <div class="upload-preview-wrap">
-                  <img id="preview-og-image" class="upload-og-preview hidden" alt="صورة المشاركة">
-                  <div id="preview-og-empty" class="upload-empty">صورة المشاركة الافتراضية في واتساب ومنصات التواصل (1200×630)</div>
-                </div>
-                <div class="upload-controls">
-                  <input type="hidden" id="seo-og-url">
-                  <input type="hidden" id="seo-og-key">
-                  <div class="inline-actions">
-                    <label class="btn btn-soft btn-sm">
-                      <span>رفع صورة المشاركة</span>
-                      <input type="file" id="file-seo-og" accept="image/jpeg,image/png,image/webp" hidden>
-                    </label>
-                    <button type="button" id="btn-remove-og" class="btn btn-ghost btn-sm">إزالة</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="form-sticky-bar">
-              <button type="submit" class="btn btn-primary">حفظ إعدادات الفهرسة (SEO)</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- 7.5 البنية السحابية ونقل الملكية -->
-        <div id="subview-dev-infra" class="subview">
-          <form id="form-internal" class="glass-panel form-card">
+        <!-- 6.1 تخطيط الواجهة والكتل وحجم الشعار (جديد بالكامل) -->
+        <div id="subview-dev-layout" class="subview active">
+          <form id="form-dev-layout" class="glass-panel form-card">
             <div class="card-head">
-              <div>
-                <h3>ربط جسر التخزين السحابي (Cloudflare Worker)</h3>
-                <p>يُستخدم لرفع الأغلفة والملفات بأمان إلى Cloudflare R2 وتوليد خريطة الموقع والحذف النظيف.</p>
+              <h3>التحكم الكامل بتخطيط المتجر، حجم الشعار، وترتيب الكتل</h3>
+              <p>أظهر أو أخفِ أي جزء في واجهة المتجر العام، واضبط حجم الشعار وعدد أعمدة شبكة الكتب بضغطة زر.</p>
+            </div>
+
+            <!-- منزلق حجم الشعار مع معاينة حية -->
+            <div class="glass-inset layout-logo-box">
+              <div class="layout-logo-controls">
+                <div class="field">
+                  <label for="lay-logo-height">حجم ارتفاع الشعار في الشريط العلوي: <strong id="lay-logo-height-val">44px</strong></label>
+                  <input type="range" id="lay-logo-height" min="32" max="96" step="2" value="44" class="range-input">
+                  <span class="field-hint">اسحب لتكبير الشعار المفرغ ليظهر بحجمه الفخم والمثالي في المتجر العام.</span>
+                </div>
               </div>
+              <div class="layout-logo-preview">
+                <img id="lay-logo-preview-img" class="hidden" alt="معاينة حجم الشعار">
+                <span id="lay-logo-preview-fallback" class="field-hint">ارفع شعاراً لمعاينة مقاسه هنا</span>
+              </div>
+            </div>
+
+            <!-- عدد الأعمدة ونمط التذييل -->
+            <div class="form-grid-3">
+              <div class="field">
+                <label for="lay-cols-desktop">أعمدة الكتب (الشاشات الكبيرة)</label>
+                <select id="lay-cols-desktop" class="input input-select">
+                  <option value="3">3 أعمدة (بطاقات كبيرة)</option>
+                  <option value="4">4 أعمدة (متوازن)</option>
+                  <option value="5">5 أعمدة (معرض عصري مصغّر)</option>
+                  <option value="6">6 أعمدة (كثيف)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="lay-cols-mobile">أعمدة الكتب (شاشة الجوال)</label>
+                <select id="lay-cols-mobile" class="input input-select">
+                  <option value="2">عمودان (أنيق ومريح)</option>
+                  <option value="3">3 أعمدة (مصغّر جداً)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="lay-footer-mode">نمط التذييل السفلي</label>
+                <select id="lay-footer-mode" class="input input-select">
+                  <option value="full">تذييل كامل (الروابط والتواصل)</option>
+                  <option value="compact">تذييل مبسّط (سطر الحقوق فقط)</option>
+                  <option value="hidden">إخفاء التذييل كلياً</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- مفاتيح التفاصيل الدقيقة على بطاقة الكتاب -->
+            <div class="toggles-grid">
+              <label class="toggle-card glass-inset">
+                <input type="checkbox" id="lay-show-ratings" checked>
+                <div>
+                  <strong>إظهار التقييمات والنجوم</strong>
+                  <span>يعرض شارة التقييم فوق الغلاف وتبويب آراء القراء داخل صفحة الكتاب</span>
+                </div>
+              </label>
+
+              <label class="toggle-card glass-inset">
+                <input type="checkbox" id="lay-show-save" checked>
+                <div>
+                  <strong>إظهار أيقونة الحفظ (اهتماماتي)</strong>
+                  <span>زر حفظ الكتاب في الزاوية العلوية للغلاف لتغذية الاقتراحات</span>
+                </div>
+              </label>
+
+              <label class="toggle-card glass-inset">
+                <input type="checkbox" id="lay-show-quick-cart" checked>
+                <div>
+                  <strong>إظهار زر أيقونة السلة على البطاقة</strong>
+                  <span>إضافة سريعة للسلة بلمسة واحدة من الشبكة دون الدخول لصفحة الكتاب</span>
+                </div>
+              </label>
+            </div>
+
+            <!-- مدير كتل الصفحة الرئيسية: إظهار / إخفاء + ترتيب للأعلى والأسفل -->
+            <div class="field">
+              <label>كتل الصفحة الرئيسية (تفعيل / تعطيل وإعادة ترتيب)</label>
+              <span class="field-hint">عطّل كتلة «الافتتاحية والعمل البارز» إذا أردت أن يفتح المتجر مباشرة على شبكة الكتب، واستخدم الأسهم لترتيب الأقسام كما تشاء.</span>
+              <div id="layout-blocks-list" class="layout-blocks-list"></div>
+            </div>
+
+            <div class="form-actions" style="justify-content:space-between;">
+              <button type="button" id="btn-reset-layout" class="btn btn-ghost">استعادة التخطيط الافتراضي</button>
+              <button type="submit" class="btn btn-primary btn-lg">حفظ وتطبيق التخطيط على المتجر</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 6.2 مفاتيح التشغيل وبوابات الدفع -->
+        <div id="subview-dev-flags" class="subview">
+          <form id="form-dev-flags" class="glass-panel form-card">
+            <div class="card-head">
+              <h3>مفاتيح التشغيل التدريجي وبوابات الدفع</h3>
+              <p>تحكم فوري بطرق البيع وتفعيل المكتبة الرقمية في المتجر واللوحة معاً.</p>
+            </div>
+
+            <div class="field">
+              <label for="dev-store-url">رابط المتجر العام المعتمد (يُظهر زر «عرض المتجر» في الشريط العلوي)</label>
+              <input type="url" id="dev-store-url" class="input" dir="ltr" placeholder="https://safaqatkitabiya.com">
+            </div>
+
+            <div class="toggles-grid">
+              <label class="toggle-card glass-inset">
+                <input type="checkbox" id="flag-whatsapp-checkout" checked>
+                <div>
+                  <strong>تفعيل الطلب عبر واتساب</strong>
+                  <span>يُحفظ الطلب كفاتورة بالموقع ويُحوّل العميل لواتساب الدار مع موقع GPS</span>
+                </div>
+              </label>
+
+              <label class="toggle-card glass-inset">
+                <input type="checkbox" id="flag-direct-payment">
+                <div>
+                  <strong>تفعيل الدفع المباشر / التحويل البنكي</strong>
+                  <span>يُظهر تعليمات التحويل أو بوابة الدفع وإرفاق صورة الإيصال</span>
+                </div>
+              </label>
+
+              <label class="toggle-card glass-inset">
+                <input type="checkbox" id="flag-cod">
+                <div>
+                  <strong>تفعيل الدفع عند الاستلام</strong>
+                  <span>يسمح للعميل باختيار الدفع النقدي للمندوب عند استلام الكتب</span>
+                </div>
+              </label>
+
+              <label class="toggle-card glass-inset">
+                <input type="checkbox" id="flag-digital-books">
+                <div>
+                  <strong>تفعيل المكتبة الرقمية والاشتراكات</strong>
+                  <span>يُظهر أقسام الكتب الإلكترونية والباقات والاشتراكات في اللوحة والمتجر</span>
+                </div>
+              </label>
+            </div>
+
+            <div class="field">
+              <label for="dev-wa-notice">رسالة التوجيه عند الطلب عبر واتساب</label>
+              <textarea id="dev-wa-notice" class="input textarea" rows="2"></textarea>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="dev-gateway-name">اسم بوابة الدفع (اختياري)</label>
+                <input type="text" id="dev-gateway-name" class="input" placeholder="مثال: Moyasar / Tap / PayPal">
+              </div>
+              <div class="field">
+                <label for="dev-gateway-public-key">المفتاح العام للبوابة (Public Key)</label>
+                <input type="text" id="dev-gateway-public-key" class="input" dir="ltr" placeholder="pk_live_...">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="dev-gateway-checkout-url">رابط صفحة الدفع المباشر (اختياري)</label>
+              <input type="url" id="dev-gateway-checkout-url" class="input" dir="ltr" placeholder="https://...">
+            </div>
+
+            <div class="field">
+              <label for="dev-payment-instructions">تعليمات التحويل البنكي / الدفع المباشر للعملاء</label>
+              <textarea id="dev-payment-instructions" class="input textarea" rows="3" placeholder="اسم البنك، رقم الآيبان، واسم المستفيد..."></textarea>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-lg">حفظ مفاتيح التشغيل والدفع</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 6.3 الصور التعريفية الثلاث للموقع + محركات البحث (SEO) -->
+        <div id="subview-dev-seo" class="subview">
+          <form id="form-seo" class="glass-panel form-card">
+            <div class="card-head">
+              <h3>الصور التعريفية الثلاث للموقع وتهيئة محركات بحث جوجل (SEO)</h3>
+              <p>ارفع هنا الصور الثلاث الأساسية التي تمثل الدار داخل المتجر، وفي نتائج بحث جوجل، وعند مشاركة الروابط على المنصات.</p>
+            </div>
+
+            <!-- الصور الثلاث في شبكة واضحة وعملية -->
+            <div class="identity-three-grid">
+              <!-- 1. الشعار الرئيسي -->
+              <div class="identity-img-card glass-inset">
+                <span class="pill-tag pill-info">1. الشعار الرئيسي للموقع</span>
+                <p class="field-hint">يظهر داخل الشريط العلوي للمتجر ولوحة التحكم (PNG مفرغ).</p>
+                <div class="identity-preview-stage">
+                  <img id="preview-dev-logo" class="identity-preview-img hidden" alt="الشعار الرئيسي">
+                  <span id="preview-dev-logo-empty" class="upload-empty-label">لم يُرفع شعار</span>
+                </div>
+                <div class="inline-actions">
+                  <label class="btn btn-soft btn-xs">
+                    <span>رفع الشعار</span>
+                    <input type="file" id="file-dev-logo" accept="image/png,image/webp,image/svg+xml,image/jpeg" hidden>
+                  </label>
+                  <button type="button" id="btn-remove-dev-logo" class="btn btn-danger btn-xs">إزالة</button>
+                </div>
+                <input type="hidden" id="dev-logo-url">
+                <input type="hidden" id="dev-logo-key">
+              </div>
+
+              <!-- 2. الأيقونة المربعة لنتائج بحث جوجل والمتصفح -->
+              <div class="identity-img-card glass-inset">
+                <span class="pill-tag pill-accent">2. الأيقونة المربعة (Google Favicon)</span>
+                <p class="field-hint">صورة مربعة (512×512) تظهر بجانب اسم الموقع في بحث جوجل وتبويب المتصفح.</p>
+                <div class="identity-preview-stage is-square">
+                  <img id="preview-seo-favicon" class="identity-preview-img is-square-img hidden" alt="أيقونة الموقع المربعة">
+                  <span id="preview-seo-favicon-empty" class="upload-empty-label">512 × 512</span>
+                </div>
+                <div class="inline-actions">
+                  <label class="btn btn-soft btn-xs">
+                    <span>رفع الأيقونة المربعة</span>
+                    <input type="file" id="file-seo-favicon" accept="image/png,image/webp,image/x-icon,image/jpeg" hidden>
+                  </label>
+                  <button type="button" id="btn-remove-favicon" class="btn btn-danger btn-xs">إزالة</button>
+                </div>
+                <input type="hidden" id="seo-favicon-url">
+                <input type="hidden" id="seo-favicon-key">
+              </div>
+
+              <!-- 3. صورة المشاركة التعريفية للمنصات (OG Image) -->
+              <div class="identity-img-card glass-inset">
+                <span class="pill-tag pill-ok">3. صورة المشاركة (Social Preview)</span>
+                <p class="field-hint">صورة عرضية (1200×630) تظهر كبطاقة مصغرة عند مشاركة رابط الموقع.</p>
+                <div class="identity-preview-stage is-wide">
+                  <img id="preview-og-image" class="identity-preview-img hidden" alt="صورة المشاركة">
+                  <span id="preview-og-empty" class="upload-empty-label">1200 × 630</span>
+                </div>
+                <div class="inline-actions">
+                  <label class="btn btn-soft btn-xs">
+                    <span>رفع صورة المشاركة</span>
+                    <input type="file" id="file-seo-og" accept="image/png,image/jpeg,image/webp" hidden>
+                  </label>
+                  <button type="button" id="btn-remove-og" class="btn btn-danger btn-xs">إزالة</button>
+                </div>
+                <input type="hidden" id="seo-og-url">
+                <input type="hidden" id="seo-og-key">
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="seo-site-url">النطاق الرسمي للموقع (Canonical URL)</label>
+                <input type="url" id="seo-site-url" class="input" dir="ltr" placeholder="https://safaqatkitabiya.com">
+              </div>
+              <div class="field">
+                <label for="seo-gsc-code">رمز التحقق Google Search Console</label>
+                <input type="text" id="seo-gsc-code" class="input" dir="ltr" placeholder="google-site-verification token">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="seo-meta-title">عنوان الصفحة الرئيسية لمحركات البحث (Meta Title)</label>
+              <input type="text" id="seo-meta-title" class="input" placeholder="دار صفقات كتابية | المتجر الرسمي والإصدارات">
+            </div>
+
+            <div class="field">
+              <label for="seo-meta-desc">وصف الموقع لمحركات البحث (Meta Description)</label>
+              <textarea id="seo-meta-desc" class="input textarea" rows="2" placeholder="اكتشف أحدث الروايات والكتب الأدبية من دار صفقات كتابية..."></textarea>
+            </div>
+
+            <div class="field">
+              <label for="seo-keywords">الكلمات المفتاحية (مفصولة بفاصلة)</label>
+              <input type="text" id="seo-keywords" class="input" placeholder="دار صفقات كتابية, كتب عربية, روايات, دار نشر">
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-lg">حفظ الصور التعريفية وإعدادات الفهرسة</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 6.4 استوديو الألوان والزجاجية -->
+        <div id="subview-dev-theme" class="subview">
+          <form id="form-dev-theme" class="glass-panel form-card">
+            <div class="card-head">
+              <h3>استوديو الألوان والزجاجية الحية</h3>
+              <p>أي تغيير هنا يُعاين لحظياً وينعكس على المتجر العام واللوحة معاً بعد الحفظ.</p>
+            </div>
+
+            <div class="presets-row">
+              <button type="button" class="btn btn-soft btn-xs" data-theme-preset="emerald">الزمردي والعاجي (الافتراضي)</button>
+              <button type="button" class="btn btn-soft btn-xs" data-theme-preset="royal">الأزرق الملكي</button>
+              <button type="button" class="btn btn-soft btn-xs" data-theme-preset="violet">البنفسجي الأدبي</button>
+              <button type="button" class="btn btn-soft btn-xs" data-theme-preset="rose">العنّابي الدافئ</button>
+              <button type="button" class="btn btn-soft btn-xs" data-theme-preset="sand">الرملي التراثي</button>
+            </div>
+
+            <div class="colors-grid">
+              <label class="color-field glass-inset"><span>اللون الرئيسي (Brand)</span><div class="color-input-row"><input type="color" id="thm-brand"><code id="thm-brand-val">#144a3f</code></div></label>
+              <label class="color-field glass-inset"><span>اللون الثانوي الذهبي (Accent)</span><div class="color-input-row"><input type="color" id="thm-accent"><code id="thm-accent-val">#b88435</code></div></label>
+              <label class="color-field glass-inset"><span>لون الخط الأساسي</span><div class="color-input-row"><input type="color" id="thm-ink"><code id="thm-ink-val">#1d1914</code></div></label>
+              <label class="color-field glass-inset"><span>لون الخط الثانوي</span><div class="color-input-row"><input type="color" id="thm-ink-sec"><code id="thm-ink-sec-val">#574e42</code></div></label>
+              <label class="color-field glass-inset"><span>الخلفية العلوية</span><div class="color-input-row"><input type="color" id="thm-bg"><code id="thm-bg-val">#f6f1e7</code></div></label>
+              <label class="color-field glass-inset"><span>الخلفية السفلية</span><div class="color-input-row"><input type="color" id="thm-bg-alt"><code id="thm-bg-alt-val">#eae1d1</code></div></label>
+              <label class="color-field glass-inset"><span>هالة الخلفية 1</span><div class="color-input-row"><input type="color" id="thm-orb1"><code id="thm-orb1-val">#c8923e</code></div></label>
+              <label class="color-field glass-inset"><span>هالة الخلفية 2</span><div class="color-input-row"><input type="color" id="thm-orb2"><code id="thm-orb2-val">#176152</code></div></label>
+              <label class="color-field glass-inset"><span>هالة الخلفية 3</span><div class="color-input-row"><input type="color" id="thm-orb3"><code id="thm-orb3-val">#e4bf84</code></div></label>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="thm-glass-alpha">كثافة الطبقة الزجاجية: <strong id="thm-glass-alpha-val">62%</strong></label>
+                <input type="range" id="thm-glass-alpha" min="35" max="88" value="62" class="range-input">
+              </div>
+              <label class="toggle-card glass-inset">
+                <input type="checkbox" id="thm-animated-bg" checked>
+                <div>
+                  <strong>تشغيل حركة الهالات والنقوش الخلفية</strong>
+                  <span>يمكنك إيقاف الحركة لتثبيت الخلفية تماماً</span>
+                </div>
+              </label>
+            </div>
+
+            <div class="form-actions" style="justify-content:space-between;">
+              <button type="button" id="btn-reset-theme" class="btn btn-ghost">استعادة الألوان الافتراضية</button>
+              <button type="submit" class="btn btn-primary btn-lg">حفظ وتطبيق الألوان</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 6.5 محرر المصطلحات الحية -->
+        <div id="subview-dev-terms" class="subview">
+          <form id="form-dev-terms" class="glass-panel form-card">
+            <div class="card-head">
+              <h3>محرر المصطلحات والعبارات الحية في المتجر</h3>
+              <p>بدّل أي عنوان قسم أو نص زر أو رسالة توجيهية في المتجر العام فوراً.</p>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="term-nav-store">اسم قسم الإصدارات</label><input type="text" id="term-nav-store" class="input"></div>
+              <div class="field"><label for="term-nav-authors">اسم قسم المؤلفين</label><input type="text" id="term-nav-authors" class="input"></div>
+              <div class="field"><label for="term-nav-digital">اسم المكتبة الرقمية</label><input type="text" id="term-nav-digital" class="input"></div>
+              <div class="field"><label for="term-nav-events">اسم الفعاليات والمعارض</label><input type="text" id="term-nav-events" class="input"></div>
+              <div class="field"><label for="term-btn-add-cart">نص زر الإضافة للسلة</label><input type="text" id="term-btn-add-cart" class="input"></div>
+              <div class="field"><label for="term-btn-whatsapp-order">نص زر التأكيد عبر واتساب</label><input type="text" id="term-btn-whatsapp-order" class="input"></div>
+              <div class="field"><label for="term-section-featured">عنوان كتلة المختارات</label><input type="text" id="term-section-featured" class="input"></div>
+              <div class="field"><label for="term-section-latest">عنوان كتلة أحدث الإصدارات</label><input type="text" id="term-section-latest" class="input"></div>
             </div>
             <div class="field">
-              <label for="int-bridge-url">رابط الجسر السحابي (Worker URL)</label>
-              <input type="url" id="int-bridge-url" class="input" dir="ltr" placeholder="https://safaqat-bridge.a1hmedrashad.workers.dev">
+              <label for="term-review-policy">نص سياسة الاحترام في التقييمات</label>
+              <textarea id="term-review-policy" class="input textarea" rows="2"></textarea>
+            </div>
+            <div class="field">
+              <label for="term-location-hint">رسالة توضيح الموقع الجغرافي في الشحن</label>
+              <textarea id="term-location-hint" class="input textarea" rows="2"></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-lg">حفظ المصطلحات الحية</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 6.6 البنية السحابية والتشخيص والملكية -->
+        <div id="subview-dev-system" class="subview">
+          <div class="glass-panel form-card">
+            <div class="card-head">
+              <h3>تشخيص البنية السحابية</h3>
+              <p>حالة الاتصال المباشر بين Cloudflare Worker وحاوية R2 وملف خريطة الموقع.</p>
+            </div>
+            <div class="diag-grid">
+              <div class="diag-item glass-inset"><span>الجسر السحابي</span><strong id="diag-bridge-status">جاري الفحص...</strong></div>
+              <div class="diag-item glass-inset"><span>حاوية التخزين R2</span><strong id="diag-r2-status">—</strong></div>
+              <div class="diag-item glass-inset"><span>وضع التشغيل النشط</span><strong id="diag-active-modes">—</strong></div>
+              <div class="diag-item glass-inset"><span>خريطة الموقع الحية</span><a id="diag-sitemap-link" href="#" target="_blank" rel="noopener noreferrer" class="text-link">فتح sitemap.xml</a></div>
             </div>
             <div class="inline-actions">
-              <button type="submit" class="btn btn-primary btn-sm">حفظ رابط الجسر</button>
-              <button type="button" id="btn-test-bridge-settings" class="btn btn-soft btn-sm">اختبار الاتصال الآن</button>
+              <button type="button" id="btn-test-bridge-diag" class="btn btn-soft btn-sm">إعادة فحص الاتصال</button>
+            </div>
+          </div>
+
+          <form id="form-internal" class="glass-panel form-card">
+            <div class="card-head">
+              <h3>رابط الجسر السحابي (Cloudflare Worker)</h3>
+            </div>
+            <div class="input-with-btn">
+              <input type="url" id="int-bridge-url" class="input" dir="ltr" required>
+              <button type="button" id="btn-test-bridge-settings" class="btn btn-soft">فحص</button>
+              <button type="submit" class="btn btn-primary">حفظ الرابط</button>
             </div>
           </form>
 
           <form id="form-sysadmin-access" class="glass-panel form-card">
             <div class="card-head">
-              <div>
-                <span class="role-badge role-sys">إدارة سيادية</span>
-                <h3>إدارة بريد المالك الرسمي للدار</h3>
-                <p>تغيير البريد الرسمي لمالك/مديرة الدار عند الحاجة دون التأثير على صلاحياتك كمطور.</p>
-              </div>
+              <h3>بريد المالك الرسمي للدار (المديرة)</h3>
+              <p>يمتلك هذا البريد كافة الصلاحيات التشغيلية والإدارية عدا استوديو المطور.</p>
             </div>
-            <div class="field">
-              <label for="sys-owner-email">البريد الإلكتروني للمالك الحالي للدار</label>
-              <input type="email" id="sys-owner-email" class="input" dir="ltr" placeholder="safaqatkitabiya@gmail.com">
-            </div>
-            <div class="inline-actions">
-              <button type="submit" class="btn btn-danger btn-sm">تحديث بريد المالك الرسمي</button>
+            <div class="input-with-btn">
+              <input type="email" id="sys-owner-email" class="input" dir="ltr" required>
+              <button type="submit" class="btn btn-danger">تحديث المالك</button>
             </div>
           </form>
         </div>
@@ -987,10 +931,9 @@
   <!-- ========================================================= -->
   <!-- النوافذ المنبثقة (Modals)                                  -->
   <!-- ========================================================= -->
-
   <div id="modal-backdrop" class="modal-backdrop hidden" aria-hidden="true">
 
-    <!-- 1. نافذة إضافة / تعديل كتاب أو منتج -->
+    <!-- 1. نافذة إضافة / تعديل كتاب أو منتج (مع إنشاء مؤلف جديد من نفس المكان!) -->
     <div id="modal-product" class="modal-dialog modal-lg hidden" role="dialog" aria-modal="true" aria-labelledby="modal-product-title">
       <div class="modal-header">
         <h3 id="modal-product-title">إضافة عمل جديد</h3>
@@ -1001,19 +944,20 @@
         <input type="hidden" id="prod-cover-key">
         <input type="hidden" id="prod-preview-key">
         <input type="hidden" id="prod-epub-key">
+        <input type="hidden" id="prod-preview-url">
 
         <div class="form-grid">
           <div class="field">
-            <label for="prod-title">العنوان *</label>
+            <label for="prod-title">عنوان الكتاب / المنتج *</label>
             <input type="text" id="prod-title" class="input" required placeholder="مثال: رواية يمنستان">
           </div>
-          <div class="field hidden" data-perm="sysadmin_only">
+          <div class="field" data-perm="sysadmin_only">
             <label for="prod-slug">الرابط المختصر (Slug — للمطور فقط)</label>
             <input type="text" id="prod-slug" class="input" dir="ltr" placeholder="yemenistan">
           </div>
         </div>
 
-        <div class="form-grid form-grid-3">
+        <div class="form-grid">
           <div class="field">
             <label for="prod-section">القسم الرئيسي *</label>
             <select id="prod-section" class="input input-select" required></select>
@@ -1024,18 +968,80 @@
               <option value="">بدون تصنيف فرعي</option>
             </select>
           </div>
-          <div class="field">
+        </div>
+
+        <!-- اختيار المؤلف بالبحث + إنشاء مؤلف جديد مباشرة من داخل نافذة الكتاب -->
+        <div class="field author-picker-shell glass-inset">
+          <div class="author-picker-head">
             <label for="prod-author">المؤلف</label>
-            <select id="prod-author" class="input input-select">
-              <option value="">بدون مؤلف (منتج / إكسسوار)</option>
-            </select>
+            <button type="button" id="btn-toggle-inline-author" class="btn btn-soft btn-xs">+ إنشاء مؤلف جديد هنا</button>
+          </div>
+
+          <div class="form-grid" style="gap:8px;">
+            <input type="search" id="prod-author-search" class="input input-sm" placeholder="ابحث عن مؤلف مسجل أو اكتب اسماً جديداً...">
+            <select id="prod-author" class="input input-select"></select>
+          </div>
+
+          <!-- شريط اقتراح ذكي يظهر تلقائياً عند البحث عن اسم غير موجود -->
+          <div id="prod-author-notfound" class="inline-notfound hidden">
+            <span>لم يُعثر على مؤلف بهذا الاسم.</span>
+            <button type="button" id="btn-quick-create-named-author" class="btn btn-primary btn-xs">إنشاء مؤلف جديد بهذا الاسم</button>
+          </div>
+
+          <!-- لوحة إنشاء المؤلف الجديد المدمجة داخل نفس النافذة -->
+          <div id="inline-author-box" class="inline-author-box hidden">
+            <div class="inline-author-title">
+              <strong>إنشاء مؤلف جديد وربطه بالكتاب تلقائياً</strong>
+              <button type="button" id="btn-cancel-inline-author" class="btn btn-ghost btn-xs">إلغاء</button>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="ia-name">اسم المؤلف *</label>
+                <input type="text" id="ia-name" class="input input-sm" placeholder="الاسم الأدبي أو الحقيقي">
+              </div>
+              <div class="field">
+                <label for="ia-email">البريد الإلكتروني (اختياري)</label>
+                <input type="email" id="ia-email" class="input input-sm" dir="ltr" placeholder="author@example.com">
+              </div>
+            </div>
+
+            <div class="upload-box" style="padding:10px;">
+              <div class="upload-preview-wrap" style="width:62px;height:62px;border-radius:50%;">
+                <img id="preview-ia-photo" class="upload-preview-img hidden" style="border-radius:50%;width:100%;height:100%;object-fit:cover;" alt="">
+                <span id="preview-ia-photo-empty" class="upload-empty-label" style="font-size:.7rem;">الصورة</span>
+              </div>
+              <div class="upload-controls">
+                <label class="btn btn-soft btn-xs">
+                  <span>رفع صورة المؤلف</span>
+                  <input type="file" id="ia-file-photo" accept="image/jpeg,image/png,image/webp" hidden>
+                </label>
+                <input type="hidden" id="ia-photo-url">
+                <input type="hidden" id="ia-photo-key">
+                <span id="ia-photo-status" class="field-hint">اختياري — تُعرض صورته بجانب اسمه في صفحة الكتاب</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="ia-bio">نبذة مختصرة عن المؤلف</label>
+              <textarea id="ia-bio" class="input textarea" rows="2" placeholder="سيرة أدبية مختصرة..."></textarea>
+            </div>
+
+            <div class="inline-actions" style="justify-content:space-between;">
+              <label class="toggle-inline">
+                <input type="checkbox" id="ia-visible" checked>
+                <span>إظهار صفحة المؤلف في المتجر</span>
+              </label>
+              <button type="button" id="btn-save-inline-author" class="btn btn-primary btn-sm">حفظ المؤلف وربطه بالكتاب</button>
+            </div>
           </div>
         </div>
 
-        <div class="upload-box">
-          <div class="upload-preview-wrap">
-            <img id="preview-prod-cover" class="upload-cover-preview hidden" alt="غلاف العمل">
-            <div id="preview-prod-cover-empty" class="upload-empty">غلاف الكتاب أو صورة المنتج</div>
+        <!-- غلاف الكتاب -->
+        <div class="upload-box glass-inset">
+          <div class="upload-preview-wrap is-cover">
+            <img id="preview-prod-cover" class="upload-preview-img hidden" alt="غلاف العمل">
+            <span id="preview-prod-cover-empty" class="upload-empty-label">غلاف الكتاب أو صورة المنتج</span>
           </div>
           <div class="upload-controls">
             <label class="btn btn-soft btn-sm">
@@ -1046,124 +1052,106 @@
           </div>
         </div>
 
-        <!-- نوع توفر العمل (ورقي / رقمي / هجين) -->
-        <div class="glass-inset availability-box">
-          <div class="toggles-row">
-            <label class="toggle-row"><input type="checkbox" id="prod-published" checked><span>منشور في المتجر</span></label>
-            <label class="toggle-row"><input type="checkbox" id="prod-featured"><span>عمل مميز في الواجهة</span></label>
-            <label class="toggle-row"><input type="checkbox" id="prod-paper-available" checked><span>متاح ورقياً للشراء</span></label>
-            <label class="toggle-row" data-feature="digital"><input type="checkbox" id="prod-digital-available"><span>متاح رقمياً في المكتبة</span></label>
+        <!-- التوفر والظهور والتثبيت -->
+        <div class="toggles-grid">
+          <label class="toggle-card glass-inset">
+            <input type="checkbox" id="prod-published" checked>
+            <div><strong>منشور في المتجر</strong><span>عطّله لإبقائه كمسودة غير ظاهرة للزوار</span></div>
+          </label>
+          <label class="toggle-card glass-inset">
+            <input type="checkbox" id="prod-featured">
+            <div><strong>ضمن مختارات الدار</strong><span>يُبرز في واجهة المتجر وكتلة المختارات</span></div>
+          </label>
+          <label class="toggle-card glass-inset">
+            <input type="checkbox" id="prod-paper-available" checked>
+            <div><strong>متاح للشراء الورقي</strong><span>يُشحن مادياً ويظهر له سعر ومخزون</span></div>
+          </label>
+          <label class="toggle-card glass-inset hidden" data-feature="digital">
+            <input type="checkbox" id="prod-digital-available">
+            <div><strong>متاح ككتاب رقمي</strong><span>يظهر في المكتبة الرقمية وتطبيق القراءة</span></div>
+          </label>
+        </div>
+        <p id="prod-availability-hint" class="field-hint"></p>
+
+        <!-- السعر والمخزون وترتيب التثبيت -->
+        <div id="prod-paper-fields" class="form-grid-4">
+          <div class="field">
+            <label for="prod-price">السعر الأساسي</label>
+            <input type="number" id="prod-price" class="input" min="0" step="0.01" placeholder="49">
           </div>
-          <div id="prod-availability-hint" class="field-hint">الحالة: متاح للشراء الورقي فقط.</div>
+          <div class="field">
+            <label for="prod-sale-price">سعر الخصم (اختياري)</label>
+            <input type="number" id="prod-sale-price" class="input" min="0" step="0.01" placeholder="39">
+          </div>
+          <div class="field">
+            <label for="prod-stock">المخزون (فارغ = مفتوح)</label>
+            <input type="number" id="prod-stock" class="input" min="0" placeholder="غير محدود">
+          </div>
+          <div class="field">
+            <label for="prod-sort-order">ترتيب التثبيت (1 = أولاً)</label>
+            <input type="number" id="prod-sort-order" class="input" min="1" placeholder="تلقائي">
+          </div>
         </div>
 
-        <div id="prod-paper-fields" class="form-grid form-grid-3">
-          <div class="field">
-            <label for="prod-price">السعر الورقي / الأساسي</label>
-            <input type="number" step="0.01" min="0" id="prod-price" class="input" placeholder="45">
+        <!-- ملفات النسخة الرقمية -->
+        <div id="prod-digital-group" class="glass-inset hidden" data-feature="digital" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+          <div class="toggles-grid">
+            <label class="toggle-inline"><input type="checkbox" id="prod-free-read"><span>قراءة رقمية مجانية للجميع</span></label>
+            <label class="toggle-inline"><input type="checkbox" id="prod-author-free" checked><span>السماح للمؤلف بقراءة كتابه مجاناً</span></label>
           </div>
-          <div class="field">
-            <label for="prod-sale-price">سعر بعد الخصم (اختياري)</label>
-            <input type="number" step="0.01" min="0" id="prod-sale-price" class="input" placeholder="39">
+          <div class="inline-actions">
+            <label class="btn btn-soft btn-sm">
+              <span>رفع ملف الكتاب المحمي (EPUB / PDF)</span>
+              <input type="file" id="file-prod-epub" accept=".epub,.pdf" hidden>
+            </label>
+            <span id="label-prod-epub" class="field-hint">لم يتم رفع ملف</span>
           </div>
-          <div class="field">
-            <label for="prod-stock">المخزون (اتركه فارغاً لمفتوح)</label>
-            <input type="number" min="0" id="prod-stock" class="input" placeholder="50">
+          <div class="inline-actions">
+            <label class="btn btn-ghost btn-sm">
+              <span>رفع عينة قراءة مجانية (PDF)</span>
+              <input type="file" id="file-prod-preview" accept=".pdf" hidden>
+            </label>
+            <span id="label-prod-preview" class="field-hint">لا توجد عينة</span>
           </div>
         </div>
 
         <div class="field">
           <label for="prod-summary">نبذة عن العمل *</label>
-          <textarea id="prod-summary" class="input textarea" rows="3" placeholder="نبذة جذابة تظهر للقارئ في صفحة الكتاب..."></textarea>
+          <textarea id="prod-summary" class="input textarea" rows="3" placeholder="نبذة أدبية شيّقة عن الكتاب..."></textarea>
         </div>
 
-        <!-- كشف تدريجي 1: النسخة الرقمية (تظهر فقط عند تفعيل مفتاح المكتبة الرقمية) -->
-        <details id="prod-digital-group" class="disclosure-group" data-feature="digital">
-          <summary>ملفات النسخة الرقمية والعينة المجانية (EPUB / PDF)</summary>
-          <div class="disclosure-group-body">
-            <div class="toggles-row">
-              <label class="toggle-row"><input type="checkbox" id="prod-free-read"><span>قراءة مجانية للجميع بدون اشتراك</span></label>
-              <label class="toggle-row"><input type="checkbox" id="prod-author-free" checked><span>يحق لمؤلف العمل قراءته مجاناً</span></label>
-            </div>
+        <div class="form-grid-3">
+          <div class="field"><label for="prod-pages">عدد الصفحات</label><input type="number" id="prod-pages" class="input" min="1"></div>
+          <div class="field"><label for="prod-year">سنة الإصدار</label><input type="number" id="prod-year" class="input" min="1900" max="2100"></div>
+          <div class="field"><label for="prod-isbn">رقم الردمك (ISBN)</label><input type="text" id="prod-isbn" class="input" dir="ltr"></div>
+        </div>
 
-            <div class="form-grid">
-              <div class="field">
-                <label>ملف الكتاب الكامل المحمي (EPUB أو PDF)</label>
-                <div class="file-inline">
-                  <label class="btn btn-soft btn-sm">
-                    <span>رفع الملف المحمي</span>
-                    <input type="file" id="file-prod-epub" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
-                  </label>
-                  <span id="label-prod-epub" class="file-status">لم يتم رفع ملف</span>
-                </div>
-              </div>
-              <div class="field">
-                <label>عينة القراءة المجانية (اختياري للزوار)</label>
-                <div class="file-inline">
-                  <label class="btn btn-soft btn-sm">
-                    <span>رفع عينة مجانية</span>
-                    <input type="file" id="file-prod-preview" accept=".epub,.pdf,application/epub+zip,application/pdf" hidden>
-                  </label>
-                  <span id="label-prod-preview" class="file-status">لا توجد عينة</span>
-                </div>
-                <input type="hidden" id="prod-preview-url">
-              </div>
-            </div>
-          </div>
-        </details>
+        <div class="field">
+          <label for="prod-details">تفاصيل أو ملاحظات إضافية</label>
+          <textarea id="prod-details" class="input textarea" rows="2" placeholder="نوع الغلاف، الطبعة، الجوائز..."></textarea>
+        </div>
 
-        <!-- كشف تدريجي 2: بيانات النشر والطباعة -->
-        <details class="disclosure-group">
-          <summary>بيانات الطباعة والوصف التفصيلي (اختياري)</summary>
-          <div class="disclosure-group-body">
-            <div class="form-grid form-grid-3">
-              <div class="field">
-                <label for="prod-isbn">رقم الردمك (ISBN)</label>
-                <input type="text" id="prod-isbn" class="input" dir="ltr" placeholder="978-...">
-              </div>
-              <div class="field">
-                <label for="prod-pages">عدد الصفحات</label>
-                <input type="number" min="0" id="prod-pages" class="input" placeholder="280">
-              </div>
-              <div class="field">
-                <label for="prod-year">سنة الإصدار</label>
-                <input type="number" min="1900" max="2100" id="prod-year" class="input" placeholder="2026">
-              </div>
-            </div>
-            <div class="field">
-              <label for="prod-details">تفاصيل إضافية (اقتباس، جوائز، مواصفات المنتج)</label>
-              <textarea id="prod-details" class="input textarea" rows="3"></textarea>
-            </div>
-          </div>
-        </details>
+        <div class="field">
+          <label for="prod-tags">وسوم التصنيف والاقتراحات (مفصولة بفاصلة)</label>
+          <input type="text" id="prod-tags" class="input" placeholder="خيال، ديستوبيا، رواية عربية">
+        </div>
 
-        <!-- كشف تدريجي 3: SEO خاص بالعمل — للمطور فقط -->
-        <details class="disclosure-group hidden" data-perm="sysadmin_only">
-          <summary>إعدادات محركات البحث لهذا العمل (SEO — للمطور فقط)</summary>
-          <div class="disclosure-group-body">
-            <div class="field">
-              <label for="prod-seo-title">عنوان مخصص لجوجل (اختياري)</label>
-              <input type="text" id="prod-seo-title" class="input">
-            </div>
-            <div class="field">
-              <label for="prod-seo-desc">وصف مخصص لجوجل (اختياري)</label>
-              <textarea id="prod-seo-desc" class="input textarea" rows="2"></textarea>
-            </div>
-            <div class="field">
-              <label for="prod-tags">وسوم البحث (افصل بينها بفاصلة)</label>
-              <input type="text" id="prod-tags" class="input" placeholder="فانتازيا, رواية عربية, تاريخي">
-            </div>
+        <details class="seo-accordion glass-inset" data-perm="sysadmin_only">
+          <summary>إعدادات SEO مخصصة لهذا العمل (للمطور)</summary>
+          <div style="padding:12px;display:flex;flex-direction:column;gap:10px;">
+            <div class="field"><label for="prod-seo-title">عنوان مخصص لمحركات البحث</label><input type="text" id="prod-seo-title" class="input"></div>
+            <div class="field"><label for="prod-seo-desc">وصف مخصص لمحركات البحث</label><textarea id="prod-seo-desc" class="input textarea" rows="2"></textarea></div>
           </div>
         </details>
 
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
-          <button type="submit" class="btn btn-primary">حفظ العمل</button>
+          <button type="submit" class="btn btn-primary btn-lg">حفظ العمل</button>
         </div>
       </form>
     </div>
 
-    <!-- 2. نافذة إضافة / تعديل قسم ديناميكي -->
+    <!-- 2. نافذة القسم -->
     <div id="modal-section" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="modal-section-title">
       <div class="modal-header">
         <h3 id="modal-section-title">قسم جديد</h3>
@@ -1172,34 +1160,25 @@
       <form id="form-section" class="modal-body">
         <input type="hidden" id="sec-id">
         <div class="form-grid">
-          <div class="field">
-            <label for="sec-name">اسم القسم *</label>
-            <input type="text" id="sec-name" class="input" required placeholder="مثال: الروايات والقصص">
-          </div>
-          <div class="field hidden" data-perm="sysadmin_only">
-            <label for="sec-slug">المعرّف الإنجليزي (Slug — للمطور فقط)</label>
-            <input type="text" id="sec-slug" class="input" dir="ltr" placeholder="novels">
-          </div>
+          <div class="field"><label for="sec-name">اسم القسم *</label><input type="text" id="sec-name" class="input" required placeholder="مثال: الروايات والقصص"></div>
+          <div class="field" data-perm="sysadmin_only"><label for="sec-slug">المعرّف (Slug)</label><input type="text" id="sec-slug" class="input" dir="ltr"></div>
         </div>
         <div class="form-grid">
           <div class="field">
-            <label for="sec-type">طبيعة القسم</label>
+            <label for="sec-type">نوع القسم</label>
             <select id="sec-type" class="input input-select">
-              <option value="book">كتب وإصدارات أدبية</option>
-              <option value="accessory">إكسسوارات ومنتجات قراءة</option>
-              <option value="mixed">قسم مختلط</option>
+              <option value="book">كتب وإصدارات</option>
+              <option value="accessory">إكسسوارات ومنتجات</option>
+              <option value="mixed">مختلط</option>
             </select>
           </div>
-          <div class="field">
-            <label for="sec-order">ترتيب الظهور</label>
-            <input type="number" id="sec-order" class="input" value="1">
-          </div>
+          <div class="field"><label for="sec-order">الترتيب</label><input type="number" id="sec-order" class="input" min="1" value="1"></div>
         </div>
         <div class="field">
-          <label for="sec-subs">التصنيفات الفرعية (افصل بينها بفاصلة ،)</label>
-          <input type="text" id="sec-subs" class="input" placeholder="فانتازيا، تاريخي، اجتماعي، غموض">
+          <label for="sec-subs">التصنيفات الفرعية (مفصولة بفاصلة)</label>
+          <input type="text" id="sec-subs" class="input" placeholder="خيال، ديستوبيا، تاريخي، اجتماعي">
         </div>
-        <label class="toggle-row"><input type="checkbox" id="sec-visible" checked><span>إظهار القسم في المتجر</span></label>
+        <label class="toggle-inline"><input type="checkbox" id="sec-visible" checked><span>ظاهر للزوار في المتجر</span></label>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
           <button type="submit" class="btn btn-primary">حفظ القسم</button>
@@ -1207,10 +1186,10 @@
       </form>
     </div>
 
-    <!-- 3. نافذة إضافة / تعديل مؤلف وامتيازاته -->
+    <!-- 3. نافذة المؤلف -->
     <div id="modal-author" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="modal-author-title">
       <div class="modal-header">
-        <h3 id="modal-author-title">إضافة مؤلف</h3>
+        <h3 id="modal-author-title">إضافة مؤلف جديد</h3>
         <button type="button" class="icon-btn modal-close" aria-label="إغلاق">✕</button>
       </div>
       <form id="form-author" class="modal-body">
@@ -1218,74 +1197,43 @@
         <input type="hidden" id="auth-photo-key">
 
         <div class="form-grid">
-          <div class="field">
-            <label for="auth-name">اسم المؤلف *</label>
-            <input type="text" id="auth-name" class="input" required placeholder="مثال: راوي الشمال">
-          </div>
-          <div class="field hidden" data-perm="sysadmin_only">
-            <label for="auth-slug">الرابط المختصر (Slug — للمطور فقط)</label>
-            <input type="text" id="auth-slug" class="input" dir="ltr" placeholder="rawi-alshamal">
-          </div>
+          <div class="field"><label for="auth-name">اسم المؤلف *</label><input type="text" id="auth-name" class="input" required></div>
+          <div class="field" data-perm="sysadmin_only"><label for="auth-slug">المعرّف (Slug)</label><input type="text" id="auth-slug" class="input" dir="ltr"></div>
         </div>
 
-        <div class="upload-box">
-          <div class="upload-preview-wrap">
-            <img id="preview-auth-photo" class="upload-avatar-preview hidden" alt="صورة المؤلف">
-            <div id="preview-auth-photo-empty" class="upload-empty">صورة المؤلف</div>
+        <div class="upload-box glass-inset">
+          <div class="upload-preview-wrap" style="width:74px;height:74px;border-radius:50%;">
+            <img id="preview-auth-photo" class="upload-preview-img hidden" style="border-radius:50%;width:100%;height:100%;object-fit:cover;" alt="">
+            <span id="preview-auth-photo-empty" class="upload-empty-label">صورة</span>
           </div>
           <div class="upload-controls">
             <label class="btn btn-soft btn-sm">
-              <span>رفع صورة</span>
+              <span>رفع صورة المؤلف</span>
               <input type="file" id="file-auth-photo" accept="image/jpeg,image/png,image/webp" hidden>
             </label>
-            <input type="url" id="auth-photo-url" class="input input-sm" dir="ltr" placeholder="أو الصق رابط الصورة">
+            <input type="url" id="auth-photo-url" class="input input-sm" dir="ltr" placeholder="أو رابط الصورة">
           </div>
         </div>
 
-        <div class="field">
-          <label for="auth-email">البريد الإلكتروني المرتبط بحساب المؤلف</label>
-          <input type="email" id="auth-email" class="input" dir="ltr" placeholder="author@example.com">
-          <span class="field-hint">ربط البريد يتيح للكاتب ظهور قسم «كتبي» في حسابه.</span>
-        </div>
+        <div class="field"><label for="auth-email">البريد الإلكتروني للمؤلف (لربط حسابه وكتبه)</label><input type="email" id="auth-email" class="input" dir="ltr"></div>
+        <div class="field"><label for="auth-bio">نبذة أدبية</label><textarea id="auth-bio" class="input textarea" rows="3"></textarea></div>
+        <label class="toggle-inline"><input type="checkbox" id="auth-visible" checked><span>صفحة المؤلف ظاهرة في المتجر</span></label>
 
-        <div class="field">
-          <label for="auth-bio">نبذة عن المؤلف</label>
-          <textarea id="auth-bio" class="input textarea" rows="3"></textarea>
-        </div>
-
-        <label class="toggle-row"><input type="checkbox" id="auth-visible" checked><span>إظهار صفحة المؤلف للزوار</span></label>
-
-        <!-- امتيازات الكاتب الرقمية (تظهر عند تفعيل المكتبة الرقمية) -->
-        <details class="disclosure-group" data-feature="digital" open>
-          <summary>امتيازات الكاتب الرقمية (قراءة كتبه / مكافأة اشتراك)</summary>
-          <div class="disclosure-group-body">
-            <div id="auth-sub-status-box" class="info-row">
-              <span>حالة اشتراك الكاتب الحالية</span>
-              <strong id="auth-sub-status-text">—</strong>
-            </div>
-
-            <label class="toggle-row">
-              <input type="checkbox" id="auth-free-own-books" checked>
-              <span>السماح للكاتب بقراءة كتبه الخاصة المنشورة لدى الدار مجاناً</span>
-            </label>
-
-            <div class="divider-soft"></div>
-
-            <div class="field">
-              <label for="auth-reward-days">منح أو تمديد اشتراك مجاني كامل للكاتب كمكافأة (اختياري)</label>
-              <select id="auth-reward-days" class="input input-select">
-                <option value="none">بدون تغيير على الاشتراك الكامل حالياً</option>
-                <option value="7">منح / تجديد لمدة 7 أيام</option>
-                <option value="30">منح / تجديد لمدة شهر (30 يوماً)</option>
-                <option value="90">منح / تجديد لمدة 3 أشهر (90 يوماً)</option>
-                <option value="180">منح / تجديد لمدة 6 أشهر (180 يوماً)</option>
-                <option value="365">منح / تجديد لمدة سنة كاملة (365 يوماً)</option>
-                <option value="lifetime">منح اشتراك مفتوح بدون انتهاء</option>
-                <option value="revoke">إيقاف الاشتراك الكامل عن الكاتب</option>
-              </select>
-            </div>
+        <div class="glass-inset hidden" data-feature="digital" style="padding:12px;display:flex;flex-direction:column;gap:8px;">
+          <label class="toggle-inline"><input type="checkbox" id="auth-free-own-books" checked><span>السماح للكاتب بقراءة كتبه مجاناً</span></label>
+          <div class="field-hint">حالة الاشتراك الحالي: <strong id="auth-sub-status-text">—</strong></div>
+          <div class="field">
+            <label for="auth-reward-days">مكافأة اشتراك للكاتب في كامل المكتبة</label>
+            <select id="auth-reward-days" class="input input-select">
+              <option value="none">بدون تغيير</option>
+              <option value="30">منح 30 يوماً</option>
+              <option value="90">منح 3 أشهر</option>
+              <option value="365">منح سنة كاملة</option>
+              <option value="lifetime">اشتراك مفتوح مدى الحياة</option>
+              <option value="revoke">إيقاف المكافأة</option>
+            </select>
           </div>
-        </details>
+        </div>
 
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
@@ -1294,52 +1242,36 @@
       </form>
     </div>
 
-    <!-- 4. نافذة التفعيل اليدوي للاشتراك بالبريد الإلكتروني -->
+    <!-- 4. نافذة الاشتراك اليدوي -->
     <div id="modal-sub-manual" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="modal-sub-title">
       <div class="modal-header">
-        <h3 id="modal-sub-title">تفعيل أو تعديل اشتراك بالبريد</h3>
+        <h3 id="modal-sub-title">تفعيل اشتراك بالبريد</h3>
         <button type="button" class="icon-btn modal-close" aria-label="إغلاق">✕</button>
       </div>
       <form id="form-sub-manual" class="modal-body">
+        <div class="field"><label for="sub-email">البريد الإلكتروني للقارئ *</label><input type="email" id="sub-email" class="input" dir="ltr" required></div>
         <div class="field">
-          <label for="sub-email">البريد الإلكتروني للمشترك *</label>
-          <input type="email" id="sub-email" class="input" dir="ltr" required placeholder="reader@gmail.com">
+          <label for="sub-preset">مدة الاشتراك</label>
+          <select id="sub-preset" class="input input-select">
+            <option value="30">30 يوماً (شهر)</option>
+            <option value="90">90 يوماً (3 أشهر)</option>
+            <option value="180">180 يوماً (6 أشهر)</option>
+            <option value="365">365 يوماً (سنة)</option>
+            <option value="lifetime">مدى الحياة</option>
+            <option value="custom">تاريخ انتهاء مخصص</option>
+          </select>
         </div>
-
-        <div class="form-grid">
-          <div class="field">
-            <label for="sub-preset">مدة الاشتراك السريعة</label>
-            <select id="sub-preset" class="input input-select">
-              <option value="30">شهر واحد (30 يوماً)</option>
-              <option value="7">أسبوع تجريبي (7 أيام)</option>
-              <option value="90">3 أشهر (90 يوماً)</option>
-              <option value="180">6 أشهر (180 يوماً)</option>
-              <option value="365">سنة كاملة (365 يوماً)</option>
-              <option value="custom">تحديد تاريخ انتهاء مخصص</option>
-              <option value="lifetime">اشتراك مفتوح مدى الحياة</option>
-            </select>
-          </div>
-          <div class="field" id="sub-custom-date-wrap">
-            <label for="sub-expires-at">تاريخ الانتهاء</label>
-            <input type="date" id="sub-expires-at" class="input" dir="ltr">
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="sub-note">مصدر التفعيل / ملاحظة إدارية</label>
-          <input type="text" id="sub-note" class="input" placeholder="مثال: تفعيل يدوي، هدية كاتب، تحويل بنكي...">
-        </div>
-
-        <label class="toggle-row"><input type="checkbox" id="sub-active" checked><span>الاشتراك نشط حالياً</span></label>
-
+        <div id="sub-custom-date-wrap" class="field hidden"><label for="sub-expires-at">تاريخ الانتهاء</label><input type="date" id="sub-expires-at" class="input"></div>
+        <div class="field"><label for="sub-note">ملاحظة داخلية</label><input type="text" id="sub-note" class="input"></div>
+        <label class="toggle-inline"><input type="checkbox" id="sub-active" checked><span>الاشتراك نشط</span></label>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
-          <button type="submit" class="btn btn-primary">حفظ وتفعيل الاشتراك</button>
+          <button type="submit" class="btn btn-primary">حفظ الاشتراك</button>
         </div>
       </form>
     </div>
 
-    <!-- 5. نافذة إضافة / تعديل كوبون مرن -->
+    <!-- 5. نافذة الكوبون -->
     <div id="modal-coupon" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="modal-coupon-title">
       <div class="modal-header">
         <h3 id="modal-coupon-title">إنشاء كوبون جديد</h3>
@@ -1348,60 +1280,38 @@
       <form id="form-coupon" class="modal-body">
         <input type="hidden" id="coup-editing">
         <div class="field">
-          <label for="coup-code">رمز الكوبون (حروف إنجليزية وأرقام) *</label>
+          <label for="coup-code">رمز الكوبون *</label>
           <div class="input-with-btn">
-            <input type="text" id="coup-code" class="input" dir="ltr" required placeholder="SAFAQAT100">
-            <button type="button" id="btn-gen-coupon-code" class="btn btn-soft btn-sm">توليد تلقائي</button>
+            <input type="text" id="coup-code" class="input" dir="ltr" required placeholder="SAFAQAT-2026">
+            <button type="button" id="btn-gen-coupon-code" class="btn btn-soft btn-sm">توليد</button>
           </div>
         </div>
-
         <div class="form-grid">
           <div class="field">
-            <label for="coup-type">نوع الكوبون</label>
+            <label for="coup-type">نوع الخصم</label>
             <select id="coup-type" class="input input-select">
-              <option value="percent">خصم نسبة مئوية (%)</option>
-              <option value="fixed">خصم مبلغ ثابت</option>
+              <option value="percent">نسبة مئوية (%)</option>
+              <option value="fixed">مبلغ ثابت</option>
               <option value="free_sub" data-feature="digital">هدية اشتراك مجاني 100%</option>
             </select>
           </div>
-          <div class="field" id="coup-value-wrap">
-            <label for="coup-value">قيمة الخصم</label>
-            <input type="number" step="0.01" min="0" id="coup-value" class="input" value="15">
-          </div>
-          <div class="field hidden" id="coup-days-wrap">
-            <label for="coup-sub-days">مدة الاشتراك المجاني (بالأيام)</label>
-            <input type="number" min="1" id="coup-sub-days" class="input" value="30">
-          </div>
+          <div id="coup-value-wrap" class="field"><label for="coup-value">القيمة</label><input type="number" id="coup-value" class="input" min="1" step="0.5" value="15"></div>
+          <div id="coup-days-wrap" class="field hidden"><label for="coup-sub-days">أيام الاشتراك المجاني</label><input type="number" id="coup-sub-days" class="input" min="1" value="30"></div>
         </div>
-
         <div class="form-grid">
-          <div class="field">
-            <label for="coup-max-uses">الحد الأقصى لعدد الاستخدامات</label>
-            <input type="number" min="1" id="coup-max-uses" class="input" value="1">
-            <span class="field-hint">ضع 1 ليكون الكوبون للاستخدام مرة واحدة فقط.</span>
-          </div>
-          <div class="field">
-            <label for="coup-expires">تاريخ الانتهاء (اختياري)</label>
-            <input type="date" id="coup-expires" class="input" dir="ltr">
-          </div>
+          <div class="field"><label for="coup-max-uses">الحد الأقصى للاستخدام</label><input type="number" id="coup-max-uses" class="input" min="1" value="50"></div>
+          <div class="field"><label for="coup-expires">تاريخ الانتهاء (اختياري)</label><input type="date" id="coup-expires" class="input"></div>
         </div>
-
         <div class="field">
           <label for="coup-scope">نطاق الكوبون</label>
           <select id="coup-scope" class="input input-select">
-            <option value="all">الكتب والمنتجات والاشتراكات</option>
-            <option value="products">الكتب والمنتجات الورقية فقط</option>
+            <option value="products">الكتب والمنتجات</option>
+            <option value="all" data-feature="digital">الكل (الكتب والاشتراكات)</option>
             <option value="subscriptions" data-feature="digital">الاشتراكات الرقمية فقط</option>
           </select>
         </div>
-
-        <div class="field">
-          <label for="coup-note">ملاحظة داخلية (اختياري)</label>
-          <input type="text" id="coup-note" class="input" placeholder="مثال: كوبون هدية لقارئ أو حملة معرض الكتاب">
-        </div>
-
-        <label class="toggle-row"><input type="checkbox" id="coup-active" checked><span>الكوبون فعّال</span></label>
-
+        <div class="field"><label for="coup-note">ملاحظة</label><input type="text" id="coup-note" class="input"></div>
+        <label class="toggle-inline"><input type="checkbox" id="coup-active" checked><span>الكوبون فعّال</span></label>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
           <button type="submit" class="btn btn-primary">حفظ الكوبون</button>
@@ -1409,7 +1319,7 @@
       </form>
     </div>
 
-    <!-- 6. نافذة إضافة / تعديل باقة اشتراك -->
+    <!-- 6. نافذة باقة الاشتراك -->
     <div id="modal-plan" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="modal-plan-title">
       <div class="modal-header">
         <h3 id="modal-plan-title">باقة اشتراك جديدة</h3>
@@ -1418,34 +1328,16 @@
       <form id="form-plan" class="modal-body">
         <input type="hidden" id="plan-id">
         <div class="form-grid">
-          <div class="field">
-            <label for="plan-title">اسم الباقة *</label>
-            <input type="text" id="plan-title" class="input" required placeholder="الباقة الشهرية">
-          </div>
-          <div class="field">
-            <label for="plan-badge">شارة مميزة (اختياري)</label>
-            <input type="text" id="plan-badge" class="input" placeholder="الأكثر اختياراً">
-          </div>
+          <div class="field"><label for="plan-title">اسم الباقة *</label><input type="text" id="plan-title" class="input" required></div>
+          <div class="field"><label for="plan-badge">شارة مميزة (اختياري)</label><input type="text" id="plan-badge" class="input" placeholder="الأكثر طلباً"></div>
         </div>
-        <div class="form-grid form-grid-3">
-          <div class="field">
-            <label for="plan-price">السعر *</label>
-            <input type="number" step="0.01" min="0" id="plan-price" class="input" required placeholder="29">
-          </div>
-          <div class="field">
-            <label for="plan-days">المدة بالأيام *</label>
-            <input type="number" min="1" id="plan-days" class="input" required value="30">
-          </div>
-          <div class="field">
-            <label for="plan-order">الترتيب</label>
-            <input type="number" id="plan-order" class="input" value="1">
-          </div>
+        <div class="form-grid-3">
+          <div class="field"><label for="plan-price">السعر *</label><input type="number" id="plan-price" class="input" min="0" step="0.5" required></div>
+          <div class="field"><label for="plan-days">المدة (أيام) *</label><input type="number" id="plan-days" class="input" min="1" value="30" required></div>
+          <div class="field"><label for="plan-order">الترتيب</label><input type="number" id="plan-order" class="input" min="1" value="1"></div>
         </div>
-        <div class="field">
-          <label for="plan-features">مميزات الباقة (كل ميزة في سطر مستقل)</label>
-          <textarea id="plan-features" class="input textarea" rows="4" placeholder="قراءة غير محدودة لجميع كتب الدار&#10;مزامنة الإشارات المرجعية ومكتبتي&#10;قراءة بدون إنترنت داخل التطبيق"></textarea>
-        </div>
-        <label class="toggle-row"><input type="checkbox" id="plan-active" checked><span>إظهار الباقة للاشتراك</span></label>
+        <div class="field"><label for="plan-features">مزايا الباقة (كل ميزة في سطر)</label><textarea id="plan-features" class="input textarea" rows="3"></textarea></div>
+        <label class="toggle-inline"><input type="checkbox" id="plan-active" checked><span>الباقة مفعّلة</span></label>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
           <button type="submit" class="btn btn-primary">حفظ الباقة</button>
@@ -1453,35 +1345,32 @@
       </form>
     </div>
 
-    <!-- 7. نافذة تفاصيل الطلب والموقع الجغرافي والشحن -->
-    <div id="modal-order" class="modal-dialog modal-lg hidden" role="dialog" aria-modal="true" aria-labelledby="modal-order-title">
+    <!-- 7. نافذة مراجعة الطلب والشحن -->
+    <div id="modal-order" class="modal-dialog modal-lg hidden" role="dialog" aria-modal="true">
       <div class="modal-header">
-        <h3 id="modal-order-title">تفاصيل الطلب والفاتورة</h3>
+        <h3>مراجعة الفاتورة وتفاصيل الشحن</h3>
         <button type="button" class="icon-btn modal-close" aria-label="إغلاق">✕</button>
       </div>
       <div class="modal-body">
-        <div id="order-detail-content" class="detail-stack"></div>
+        <div id="order-detail-content" class="stack-list"></div>
 
-        <!-- أدوات تشغيلية سريعة للمندوب وخدمة العملاء -->
-        <div class="order-tools-bar glass-inset">
-          <a id="btn-order-map" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm hidden">
-            <span>فتح موقع العميل على خرائط جوجل</span>
-          </a>
-          <button type="button" id="btn-copy-shipping" class="btn btn-ghost btn-sm">نسخ بيانات الشحن للمندوب</button>
-          <a id="btn-order-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm hidden">
-            <span>مراسلة العميل عبر واتساب</span>
-          </a>
-          <a id="btn-order-mailto" href="#" class="btn btn-ghost btn-sm hidden">نسخة لبريد الدار</a>
+        <div class="inline-actions">
+          <button type="button" id="btn-copy-shipping" class="btn btn-soft btn-sm">نسخ بيانات الشحن للمندوب</button>
+          <a id="btn-order-map" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-soft btn-sm hidden">فتح الموقع في خرائط جوجل</a>
+          <a id="btn-order-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm hidden">مراسلة العميل واتساب</a>
+          <a id="btn-order-mailto" href="#" class="btn btn-ghost btn-sm hidden">إرسال نسخة للبريد</a>
         </div>
 
-        <div id="order-receipt-wrap" class="receipt-preview-box hidden">
-          <span class="field-hint">صورة إيصال التحويل المرفق:</span>
-          <a id="order-receipt-link" href="#" target="_blank" rel="noopener noreferrer">
-            <img id="order-receipt-img" class="receipt-img" alt="إيصال التحويل">
-          </a>
+        <div id="order-receipt-wrap" class="detail-block hidden">
+          <strong>صورة الإيصال المرفقة:</strong>
+          <div style="margin-top:8px;">
+            <a id="order-receipt-link" href="#" target="_blank" rel="noopener noreferrer">
+              <img id="order-receipt-img" style="max-height:240px;border-radius:12px;" alt="إيصال التحويل">
+            </a>
+          </div>
         </div>
 
-        <form id="form-order-status" class="detail-form">
+        <form id="form-order-status" class="stack-list">
           <input type="hidden" id="ord-id">
           <div class="form-grid">
             <div class="field">
@@ -1494,48 +1383,47 @@
               </select>
             </div>
             <div class="field">
-              <label for="ord-admin-note">ملاحظة للعميل أو رقم التتبع</label>
-              <input type="text" id="ord-admin-note" class="input" placeholder="مثال: تم الشحن برقم تتبع...">
+              <label for="ord-admin-note">ملاحظة تظهر للعميل (رقم تتبع / موعد توصيل)</label>
+              <input type="text" id="ord-admin-note" class="input" placeholder="مثال: تم الشحن عبر سمسا رقم ...">
             </div>
           </div>
-          <div class="modal-footer">
-            <button type="button" id="btn-del-order" class="btn btn-danger btn-sm hidden" data-perm="owner_only">حذف الطلب</button>
-            <button type="button" id="btn-approve-sub-order" class="btn btn-success hidden">اعتماد وتفعيل الاشتراك فوراً</button>
-            <button type="submit" class="btn btn-primary">حفظ الحالة</button>
+          <div class="modal-footer" style="justify-content:space-between;">
+            <div class="inline-actions">
+              <button type="button" id="btn-del-order" class="btn btn-danger btn-sm">حذف الطلب</button>
+              <button type="button" id="btn-approve-sub-order" class="btn btn-success btn-sm hidden">اعتماد وتفعيل الاشتراك فوراً</button>
+            </div>
+            <button type="submit" class="btn btn-primary">حفظ تحديث الطلب</button>
           </div>
         </form>
       </div>
     </div>
 
-    <!-- 8. نافذة الرد على تذكرة دعم فني -->
-    <div id="modal-ticket" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ticket-title">
+    <!-- 8. نافذة تذكرة الدعم -->
+    <div id="modal-ticket" class="modal-dialog hidden" role="dialog" aria-modal="true">
       <div class="modal-header">
-        <h3 id="modal-ticket-title">تذكرة دعم فني</h3>
+        <h3>الرد على تذكرة الدعم</h3>
         <button type="button" class="icon-btn modal-close" aria-label="إغلاق">✕</button>
       </div>
       <form id="form-ticket-reply" class="modal-body">
         <input type="hidden" id="tkt-id">
-        <div id="ticket-detail-content" class="detail-stack"></div>
-        <div class="field">
-          <label for="tkt-reply">رد الإدارة</label>
-          <textarea id="tkt-reply" class="input textarea" rows="4" placeholder="اكتب ردك الواضح للقارئ..."></textarea>
-        </div>
+        <div id="ticket-detail-content" class="stack-list"></div>
+        <div class="field"><label for="tkt-reply">رد الإدارة</label><textarea id="tkt-reply" class="input textarea" rows="3" required></textarea></div>
         <div class="field">
           <label for="tkt-status">حالة التذكرة</label>
           <select id="tkt-status" class="input input-select">
-            <option value="open">مفتوحة</option>
             <option value="replied">تم الرد</option>
             <option value="closed">مغلقة</option>
+            <option value="open">مفتوحة</option>
           </select>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-ghost modal-close">إغلاق</button>
-          <button type="submit" class="btn btn-primary">إرسال الرد وحفظ الحالة</button>
+          <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
+          <button type="submit" class="btn btn-primary">حفظ وإرسال الرد</button>
         </div>
       </form>
     </div>
 
-    <!-- 9. نافذة إضافة / تعديل فعالية -->
+    <!-- 9. نافذة الفعالية -->
     <div id="modal-event" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="modal-event-title">
       <div class="modal-header">
         <h3 id="modal-event-title">فعالية جديدة</h3>
@@ -1544,42 +1432,24 @@
       <form id="form-event" class="modal-body">
         <input type="hidden" id="ev-id">
         <input type="hidden" id="ev-image-key">
-        <div class="field">
-          <label for="ev-title">عنوان الفعالية أو الخبر *</label>
-          <input type="text" id="ev-title" class="input" required placeholder="مثال: مشاركة الدار في معرض الكتاب">
-        </div>
+        <div class="field"><label for="ev-title">عنوان الفعالية *</label><input type="text" id="ev-title" class="input" required></div>
         <div class="form-grid">
-          <div class="field">
-            <label for="ev-date">التاريخ</label>
-            <input type="date" id="ev-date" class="input" dir="ltr">
-          </div>
-          <div class="field">
-            <label for="ev-location">المكان / الجناح</label>
-            <input type="text" id="ev-location" class="input" placeholder="جناح الدار B14">
-          </div>
+          <div class="field"><label for="ev-date">التاريخ</label><input type="date" id="ev-date" class="input"></div>
+          <div class="field"><label for="ev-location">المكان / الجناح</label><input type="text" id="ev-location" class="input"></div>
         </div>
-        <div class="upload-box">
-          <div class="upload-preview-wrap">
-            <img id="preview-ev-img" class="upload-og-preview hidden" alt="صورة الفعالية">
-            <div id="preview-ev-empty" class="upload-empty">صورة الفعالية (اختياري)</div>
+        <div class="upload-box glass-inset">
+          <div class="upload-preview-wrap" style="width:92px;height:66px;">
+            <img id="preview-ev-img" class="upload-preview-img hidden" alt="">
+            <span id="preview-ev-empty" class="upload-empty-label">صورة</span>
           </div>
           <div class="upload-controls">
-            <label class="btn btn-soft btn-sm">
-              <span>رفع صورة</span>
-              <input type="file" id="file-ev-image" accept="image/jpeg,image/png,image/webp" hidden>
-            </label>
-            <input type="url" id="ev-image-url" class="input input-sm" dir="ltr" placeholder="أو رابط مباشر">
+            <label class="btn btn-soft btn-sm"><span>رفع صورة</span><input type="file" id="file-ev-image" accept="image/jpeg,image/png,image/webp" hidden></label>
+            <input type="url" id="ev-image-url" class="input input-sm" dir="ltr" placeholder="أو رابط الصورة">
           </div>
         </div>
-        <div class="field">
-          <label for="ev-content">التفاصيل</label>
-          <textarea id="ev-content" class="input textarea" rows="4"></textarea>
-        </div>
-        <div class="field">
-          <label for="ev-link">رابط خارجي للتسجيل أو الموقع (اختياري)</label>
-          <input type="url" id="ev-link" class="input" dir="ltr" placeholder="https://...">
-        </div>
-        <label class="toggle-row"><input type="checkbox" id="ev-published" checked><span>نشر الفعالية في المتجر</span></label>
+        <div class="field"><label for="ev-content">التفاصيل</label><textarea id="ev-content" class="input textarea" rows="3"></textarea></div>
+        <div class="field"><label for="ev-link">رابط خارجي (اختياري)</label><input type="url" id="ev-link" class="input" dir="ltr"></div>
+        <label class="toggle-inline"><input type="checkbox" id="ev-published" checked><span>منشورة في المتجر</span></label>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
           <button type="submit" class="btn btn-primary">حفظ الفعالية</button>
@@ -1587,31 +1457,22 @@
       </form>
     </div>
 
-    <!-- 10. نافذة إضافة / تعديل صفحة تعريفية أو قانونية -->
+    <!-- 10. نافذة الصفحة التعريفية -->
     <div id="modal-page" class="modal-dialog modal-lg hidden" role="dialog" aria-modal="true" aria-labelledby="modal-page-title">
       <div class="modal-header">
-        <h3 id="modal-page-title">تحرير صفحة</h3>
+        <h3 id="modal-page-title">صفحة تعريفية</h3>
         <button type="button" class="icon-btn modal-close" aria-label="إغلاق">✕</button>
       </div>
       <form id="form-page" class="modal-body">
         <input type="hidden" id="page-editing">
         <div class="form-grid">
-          <div class="field">
-            <label for="page-title">عنوان الصفحة *</label>
-            <input type="text" id="page-title" class="input" required placeholder="مثال: سياسة الاستخدام">
-          </div>
-          <div class="field hidden" data-perm="sysadmin_only">
-            <label for="page-slug">معرّف الرابط (Slug — للمطور فقط)</label>
-            <input type="text" id="page-slug" class="input" dir="ltr" placeholder="terms">
-          </div>
+          <div class="field"><label for="page-title">عنوان الصفحة *</label><input type="text" id="page-title" class="input" required></div>
+          <div class="field" data-perm="sysadmin_only"><label for="page-slug">المعرّف (Slug)</label><input type="text" id="page-slug" class="input" dir="ltr"></div>
         </div>
-        <div class="field">
-          <label for="page-content">محتوى الصفحة *</label>
-          <textarea id="page-content" class="input textarea" rows="10" required placeholder="اكتب نص الصفحة الكامل بفقرات منظمة..."></textarea>
-        </div>
-        <div class="toggles-row">
-          <label class="toggle-row"><input type="checkbox" id="page-published" checked><span>منشورة في الموقع</span></label>
-          <label class="toggle-row"><input type="checkbox" id="page-footer" checked><span>إظهار الرابط في تذييل الموقع</span></label>
+        <div class="field"><label for="page-content">محتوى الصفحة *</label><textarea id="page-content" class="input textarea" rows="8" required></textarea></div>
+        <div class="inline-actions">
+          <label class="toggle-inline"><input type="checkbox" id="page-published" checked><span>منشورة</span></label>
+          <label class="toggle-inline"><input type="checkbox" id="page-footer" checked><span>تظهر في التذييل</span></label>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
@@ -1620,61 +1481,44 @@
       </form>
     </div>
 
-    <!-- 11. نافذة إضافة / تعديل موظف مع التوصيات الذكية للصلاحيات -->
+    <!-- 11. نافذة الموظف واقتراح الصلاحيات -->
     <div id="modal-staff" class="modal-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="modal-staff-title">
       <div class="modal-header">
-        <h3 id="modal-staff-title">إضافة موظف</h3>
+        <h3 id="modal-staff-title">إضافة موظف جديد</h3>
         <button type="button" class="icon-btn modal-close" aria-label="إغلاق">✕</button>
       </div>
       <form id="form-staff" class="modal-body">
         <input type="hidden" id="stf-editing">
         <div class="form-grid">
-          <div class="field">
-            <label for="stf-email">البريد الإلكتروني (Google) *</label>
-            <input type="email" id="stf-email" class="input" dir="ltr" required placeholder="staff@gmail.com">
-          </div>
-          <div class="field">
-            <label for="stf-name">الاسم *</label>
-            <input type="text" id="stf-name" class="input" required placeholder="اسم الموظف">
-          </div>
+          <div class="field"><label for="stf-name">الاسم *</label><input type="text" id="stf-name" class="input" required></div>
+          <div class="field"><label for="stf-email">بريد Google للموظف *</label><input type="email" id="stf-email" class="input" dir="ltr" required></div>
         </div>
-
         <div class="form-grid">
           <div class="field">
-            <label for="stf-role-preset">الدور الوظيفي (يقترح الصلاحيات تلقائياً)</label>
+            <label for="stf-role-preset">القالب الوظيفي المقترح</label>
             <select id="stf-role-preset" class="input input-select">
-              <option value="custom">تخصيص يدوي</option>
-              <option value="support">موظف دعم فني وخدمة قراء</option>
+              <option value="custom">صلاحيات مخصصة</option>
+              <option value="support">دعم فني وخدمة قراء</option>
               <option value="editor">محرر محتوى وكتالوج</option>
               <option value="shipping">منسق طلبات وشحن</option>
               <option value="supervisor">مشرف تشغيل شامل</option>
             </select>
           </div>
-          <div class="field">
-            <label for="stf-title">المسمى الوظيفي الظاهر</label>
-            <input type="text" id="stf-title" class="input" placeholder="مثال: دعم فني وخدمة عملاء">
-          </div>
+          <div class="field"><label for="stf-title">المسمى الوظيفي</label><input type="text" id="stf-title" class="input"></div>
         </div>
-
-        <!-- بطاقة التوصية الذكية للصلاحيات -->
-        <div id="stf-recommendation-box" class="smart-tip-box hidden">
-          <strong id="stf-rec-title">توصية النظام لهذا الدور</strong>
+        <div id="stf-recommendation-box" class="rec-box hidden">
+          <strong id="stf-rec-title"></strong>
           <p id="stf-rec-text"></p>
         </div>
-
-        <div class="field">
-          <label>الصلاحيات الممنوحة (قابلة للتعديل بحرية)</label>
-          <div class="perms-grid">
-            <label class="toggle-row"><input type="checkbox" name="stf-perm" value="catalog" checked><span>إدارة الكتب والمنتجات</span></label>
-            <label class="toggle-row"><input type="checkbox" name="stf-perm" value="authors"><span>إدارة المؤلفين</span></label>
-            <label class="toggle-row"><input type="checkbox" name="stf-perm" value="orders"><span>إدارة الطلبات والشحن</span></label>
-            <label class="toggle-row"><input type="checkbox" name="stf-perm" value="tickets"><span>الرد على الدعم الفني</span></label>
-            <label class="toggle-row"><input type="checkbox" name="stf-perm" value="reviews"><span>مراجعة وتقييد التقييمات</span></label>
-            <label class="toggle-row"><input type="checkbox" name="stf-perm" value="events"><span>إدارة الفعاليات والأخبار</span></label>
-          </div>
+        <div class="perms-grid">
+          <label class="toggle-inline"><input type="checkbox" name="stf-perm" value="catalog"><span>الكتب والمنتجات</span></label>
+          <label class="toggle-inline"><input type="checkbox" name="stf-perm" value="authors"><span>المؤلفون</span></label>
+          <label class="toggle-inline"><input type="checkbox" name="stf-perm" value="orders"><span>الطلبات والشحن</span></label>
+          <label class="toggle-inline"><input type="checkbox" name="stf-perm" value="tickets"><span>الدعم الفني</span></label>
+          <label class="toggle-inline"><input type="checkbox" name="stf-perm" value="reviews"><span>رقابة التقييمات</span></label>
+          <label class="toggle-inline"><input type="checkbox" name="stf-perm" value="events"><span>الفعاليات</span></label>
         </div>
-
-        <label class="toggle-row"><input type="checkbox" id="stf-active" checked><span>حساب الموظف نشط</span></label>
+        <label class="toggle-inline"><input type="checkbox" id="stf-active" checked><span>الحساب نشط</span></label>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
           <button type="submit" class="btn btn-primary">حفظ الموظف</button>
@@ -1682,16 +1526,16 @@
       </form>
     </div>
 
-    <!-- 12. نافذة التأكيد الأمني الشاملة لكل إجراء حساس -->
+    <!-- 12. نافذة التأكيد الأمني -->
     <div id="modal-confirm" class="modal-dialog modal-sm hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="modal-header">
         <h3 id="confirm-title">تأكيد الإجراء</h3>
         <button type="button" class="icon-btn modal-close" aria-label="إغلاق">✕</button>
       </div>
       <div class="modal-body">
-        <p id="confirm-message" class="confirm-text">هل أنت متأكد من المتابعة؟</p>
+        <p id="confirm-message" style="margin:0;line-height:1.7;"></p>
         <div class="modal-footer">
-          <button type="button" class="btn btn-ghost modal-close">تراجع</button>
+          <button type="button" class="btn btn-ghost modal-close">إلغاء</button>
           <button type="button" id="btn-confirm-ok" class="btn btn-danger">تأكيد التنفيذ</button>
         </div>
       </div>
