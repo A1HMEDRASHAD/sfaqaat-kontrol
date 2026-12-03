@@ -43,10 +43,10 @@ const FIREBASE_CONFIG = {
 const DEFAULT_BRIDGE_URL = "https://safaqat-bridge.a1hmedrashad.workers.dev";
 const TRASH_RETENTION_DAYS = 30;
 
-// بريدا المطور المخفي الاحتياطيان (تُدمج تلقائياً مع المسجل في قاعدة البيانات settings/access)
+// بريدا المطور السيادي المعتمدان (تُدمج تلقائياً مع المسجل في قاعدة البيانات settings/access)
 const FALLBACK_SYSADMINS = [
   "a1hmedrashad@gmail.com",
-  "rawi.shamal.pro@gmail.com"
+  "rawialshamal@gmail.com"
 ];
 const FALLBACK_OWNER_EMAIL = "safaqatkitabiya@gmail.com";
 
