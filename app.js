@@ -1,10 +1,10 @@
 /* ==========================================================================
    دار صفقات كتابية — المحرك الكامل للوحة التحكم المركزية الموحدة (safaqat-admin)
-   - مفاتيح المطور السيادية (الكشف التدريجي للنظام المالي، المهام، أرباح المؤلفين)
-   - مؤشر اكتمال بيانات الكتاب المئوي + بصمة الموظف + تنبيهات النواقص التلقائية
-   - البكجات والعروض الجماعية + الكوبونات متعددة النطاق وحماية الحد الأدنى للسعر
-   - الأتمتة المالية والمخزنية عند إتمام الطلبات + نوافذ التحقق التحذيرية الإلزامية
-   - المستودعات المتعددة، عهدة الأمانة، الأرشيف، الحاسبة الذكية، وسجل التدقيق
+   الجزء الأول (1/2):
+   - المصادقة والصلاحيات الديناميكية ومفاتيح المطور السيادية (الكشف التدريجي)
+   - استوديو الألوان الثمانية الحي + التحكم بالتخطيط + رفع وحذف ملفات R2
+   - مؤشر اكتمال بيانات الكتاب المئوي + بصمة الموظف + نوافذ التحقق التحذيرية
+   - عرض النظرة العامة، الكتب، البكجات، الكوبونات، المؤلفين، وأتمتة الطلبات
    ========================================================================== */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -24,7 +24,6 @@ import {
   addDoc,
   setDoc,
   getDoc,
-  getDocs,
   updateDoc,
   deleteDoc,
   onSnapshot,
@@ -34,7 +33,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 /* ==========================================================================
-   1. إعدادات Firebase والهوية الافتراضية
+   1. الإعدادات التأسيسية والقيم الافتراضية الموحدة
    ========================================================================== */
 
 const FIREBASE_CONFIG = {
@@ -49,6 +48,34 @@ const DEFAULT_STORE_URL = "https://safaqatkitabiya.com";
 const FALLBACK_SYSADMINS = ["a1hmedrashad@gmail.com", "rawialshamal@gmail.com"];
 const FALLBACK_OWNER = "safaqatkitabiya@gmail.com";
 
+const DEFAULT_THEME = {
+  brand: "#8b1a2b",
+  accent: "#b88435",
+  ink: "#1c1617",
+  inkSec: "#5c4f51",
+  bg: "#f7f2ee",
+  bgAlt: "#ece2dc",
+  orb1: "#c98f46",
+  orb2: "#8b1a2b",
+  orb3: "#e3be9c",
+  glassAlpha: 72,
+  animatedBg: true
+};
+
+const DEFAULT_LAYOUT = {
+  gridCols: 4,
+  logoHeight: 40,
+  announcementEnabled: false,
+  announcementText: "",
+  announcementLink: "",
+  showAuthors: true,
+  showBookstores: true,
+  showEvents: true,
+  showReviews: true,
+  showRawiAssistant: false
+};
+
+/* جميع الأنظمة الإدارية الجديدة مغلقة افتراضياً وتُفعّل بضغطة زر من استوديو المطور */
 const DEFAULT_FEATURES = {
   erpSystem: false,
   showAuthorFinancials: false,
@@ -60,26 +87,26 @@ const DEFAULT_FEATURES = {
 };
 
 const TAB_TITLES = {
-  overview: ["نظرة عامة", "ملخص أداء الدار والنواقص والعمليات النشطة"],
-  tasks: ["مهام الفريق", "إصدار المهام للموظفين ومتابعة الإنجاز"],
+  overview: ["نظرة عامة", "ملخص أداء الدار ونواقص الكتب والعمليات النشطة"],
+  tasks: ["مهام الفريق", "إصدار المهام للموظفين ومتابعة تقارير الإنجاز"],
   orders: ["الطلبات والفواتير", "مراجعة الطلبات والاعتماد المؤتمت الآمن"],
-  catalog: ["الكتب والعقود", "إضافة سريعة للكتب مع مؤشر الاكتمال وبصمة الموظف"],
-  bundles: ["البكجات والعروض الجماعية", "باقات الكتب المخفّضة وتوزيع الأرباح العادل"],
-  coupons: ["الكوبونات الذكية", "كوبونات عامة ومخصصة لكتب محددة مع حماية السعر"],
-  authors: ["المؤلفون", "ملفات الكُتّاب والمحافظ وطلبات مراجعة الأسماء"],
+  catalog: ["الكتب والأقسام", "رفع سريع للكتب مع إنشاء كاتب فوري ومؤشر الاكتمال"],
+  bundles: ["البكجات والعروض الجماعية", "باقات الكتب المخفّضة وتوزيع الأرباح والمخزون بعدالة"],
+  coupons: ["الكوبونات الذكية", "كوبونات عامة ومخصصة لكتب محددة بحد كوبونين وحماية السعر"],
+  authors: ["المؤلفون", "ملفات الكُتّاب والمحافظ والتقارير الجاهزة عبر واتساب"],
   "erp-finance": ["المحفظة والسجل المالي", "المبيعات الورقية والرقمية والمصروفات والحوالات"],
   "erp-warehouses": ["المستودعات والطبعات", "الجرد الورقي والطبعات الجديدة والنقل المخزني"],
   "erp-archive": ["الأرشيف وملفات الطباعة", "الأغلفة الثلاثة وروابط العقود والطباعة على Drive"],
-  events: ["المعارض والفعاليات", "التحكم المستقل بين النشر العام والميزانية الداخلية"],
+  events: ["المعارض والفعاليات", "تحكم مستقل بين النشر العام والميزانية الداخلية"],
   bookstores: ["نقاط التوزيع والمكتبات", "الظهور للقراء وإدارة عهدة الأمانة والتصفية"],
   digital: ["المكتبة الرقمية والاشتراكات", "باقات الاشتراك وإدارة المشتركين"],
-  reviews: ["تقييمات القراء", "مراجعة آراء القراء الواردة من المتجر والتطبيق"],
-  tickets: ["التذاكر والرسائل", "الرد على استفسارات القراء والمؤلفين"],
+  reviews: ["تقييمات القراء", "مراجعة آراء القراء مع الإخفاء والإظهار والحذف"],
+  tickets: ["التذاكر والدعم", "قراءة الرسائل والرد الرسمي عليها وإغلاقها"],
   pages: ["الصفحات والسياسات", "إدارة الصفحات التعريفية والسياسات العامة"],
-  staff: ["الموظفون والصلاحيات", "توزيع الصلاحيات الديناميكية لفريق العمل"],
+  staff: ["الموظفون والصلاحيات", "توزيع الصلاحيات الديناميكية وفحص سجل كل موظف"],
   audit: ["سجل التدقيق والرقابة", "بصمة كل إجراء مالي أو إداري بالاسم والتاريخ"],
   settings: ["الهوية والعملة والشحن", "الإعدادات الموحدة للمتجر واللوحة والتطبيق"],
-  "dev-studio": ["استوديو المطور", "مفاتيح الكشف التدريجي والبنية التحتية"]
+  "dev-studio": ["استوديو المطور", "الألوان الثمانية، التخطيط، الكشف التدريجي، والبنية"]
 };
 
 const fbApp = initializeApp(FIREBASE_CONFIG);
@@ -89,7 +116,7 @@ const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
 /* ==========================================================================
-   2. الحالة المركزية للوحة التحكم (State)
+   2. الحالة المركزية للوحة التحكم (Central State)
    ========================================================================== */
 
 const state = {
@@ -98,6 +125,7 @@ const state = {
   perms: [],
   displayName: "",
   accessDoc: {},
+  sysadminEmails: [...FALLBACK_SYSADMINS],
   store: {},
   internal: {},
   bridgeUrl: DEFAULT_BRIDGE_URL,
@@ -124,6 +152,7 @@ const state = {
   expenses: [],
   payouts: [],
   tasks: [],
+  notifications: [],
   auditLogs: [],
 
   activeTab: "overview",
@@ -132,14 +161,18 @@ const state = {
   finRange: "all",
   finFrom: "",
   finTo: "",
+  chartType: "bar",
   taskFilter: "open",
+  inspectStaffEmail: "",
+  inspectStaffName: "",
   salesChart: null,
+  calcExpr: "",
   safetyCb: null,
   unsubs: []
 };
 
 /* ==========================================================================
-   3. أدوات مساعدة عامة + العملة الموحدة + مؤشر اكتمال الكتاب
+   3. أدوات مساعدة عامة + العملة الموحدة + مؤشر اكتمال الكتاب + R2
    ========================================================================== */
 
 const $ = (id) => document.getElementById(id);
@@ -158,7 +191,6 @@ function normEmail(e) { return String(e || "").trim().toLowerCase(); }
 function normAr(s) {
   return String(s || "").trim().toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ");
 }
-
 function todayStr() { return new Date().toISOString().split("T")[0]; }
 
 function toMs(val) {
@@ -185,14 +217,21 @@ function formatMoney(n) {
   return `${num.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currencySymbol()}`;
 }
 
+function buildWhatsAppUrl(phone, text = "") {
+  let clean = String(phone || "").replace(/[^\d+]/g, "");
+  if (!clean) return "";
+  if (clean.startsWith("01") && clean.length === 11) clean = `2${clean}`;
+  else if (clean.startsWith("05") && clean.length === 10) clean = `966${clean.slice(1)}`;
+  else if (clean.startsWith("+")) clean = clean.slice(1);
+  return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
+}
+
 function isAdmin() { return state.role === "sysadmin" || state.role === "owner"; }
 
 function hasPerm(permStr) {
   if (isAdmin()) return true;
-  if (!permStr) return true;
-  if (permStr === "audit_self") return true;
-  const list = String(permStr).split(",").map((s) => s.trim());
-  return list.some((p) => state.perms.includes(p));
+  if (!permStr || permStr === "audit_self") return true;
+  return String(permStr).split(",").map((s) => s.trim()).some((p) => state.perms.includes(p));
 }
 
 function sortDesc(arr) {
@@ -216,40 +255,47 @@ function showToast(title, msg = "", type = "info", ms = 3600) {
   if (ms > 0) setTimeout(close, ms);
 }
 
-/* حساب نسبة اكتمال بيانات الكتاب بدقة (0% إلى 100%) */
+/* حساب نسبة اكتمال بيانات الكتاب مع خريطة الحقول الناقصة للانتقال المباشر إليها */
 function computeBookCompleteness(b = {}) {
   const missing = [];
+  const missingFieldIds = [];
+  let missingEditorial = false;
+  let missingErp = false;
   let score = 0;
 
   // 1. البيانات الأساسية (40%)
-  if (String(b.title || "").trim()) score += 8; else missing.push("العنوان");
-  if (b.sectionId) score += 8; else missing.push("القسم");
-  if (b.authorId || b.authorName) score += 8; else missing.push("المؤلف");
-  if (b.coverUrl) score += 8; else missing.push("الغلاف الأمامي");
-  if (Number(b.price) > 0) score += 8; else missing.push("السعر");
+  if (String(b.title || "").trim()) score += 8; else { missing.push("العنوان"); missingFieldIds.push("prod-title"); }
+  if (b.sectionId) score += 8; else { missing.push("القسم"); missingFieldIds.push("prod-section"); }
+  if (b.authorId || b.authorName) score += 8; else { missing.push("المؤلف"); missingFieldIds.push("prod-author"); }
+  if (b.coverUrl) score += 8; else { missing.push("الغلاف الأمامي"); missingFieldIds.push("prod-cover-file"); }
+  if (Number(b.price) > 0) score += 8; else { missing.push("السعر"); missingFieldIds.push("prod-price"); }
 
   // 2. البيانات التحريرية والأغلفة (30%)
-  if (String(b.summary || "").trim().length >= 15) score += 6; else missing.push("النبذة");
-  if (Number(b.pages) > 0) score += 6; else missing.push("عدد الصفحات");
-  if (String(b.isbn || "").trim()) score += 6; else missing.push("ISBN");
-  if (b.backCoverUrl) score += 6; else missing.push("الغلاف الخلفي 360°");
-  if (b.spreadCoverUrl) score += 6; else missing.push("الغلاف المزدوج");
+  if (String(b.summary || "").trim().length >= 12) score += 6; else { missing.push("النبذة"); missingFieldIds.push("prod-summary"); missingEditorial = true; }
+  if (Number(b.pages) > 0) score += 6; else { missing.push("عدد الصفحات"); missingFieldIds.push("prod-pages"); missingEditorial = true; }
+  if (String(b.isbn || "").trim()) score += 6; else { missing.push("ISBN"); missingFieldIds.push("prod-isbn"); missingEditorial = true; }
+  if (b.backCoverUrl) score += 6; else { missing.push("الغلاف الخلفي 360°"); missingFieldIds.push("prod-back-cover-file"); missingEditorial = true; }
+  if (b.spreadCoverUrl) score += 6; else { missing.push("الغلاف المزدوج"); missingFieldIds.push("prod-spread-cover-file"); missingEditorial = true; }
 
-  // 3. بيانات العقد والمستودع (30%)
-  if (b.contractDate) score += 6; else missing.push("تاريخ العقد");
-  if (Number(b.contractMonths) > 0) score += 6; else missing.push("مدة العقد");
-  if (Number(b.royaltyRate) > 0) score += 6; else missing.push("نسبة المؤلف");
-  if (b.stock !== undefined && b.stock !== "" && b.stock !== null) score += 6; else missing.push("المخزون");
-  if (b.contractDriveUrl || b.printDriveUrl || b.epubKey) score += 6; else missing.push("ملف العقد/الطباعة");
+  // 3. بيانات العقد والمستودع (30% — تُحتسب عند تفعيل ERP، وإلا تُعاد معايرة النسبة على 70%)
+  if (state.features.erpSystem) {
+    if (b.contractDate) score += 6; else { missing.push("تاريخ العقد"); missingFieldIds.push("prod-contract-date"); missingErp = true; }
+    if (Number(b.contractMonths) > 0) score += 6; else { missing.push("مدة العقد"); missingFieldIds.push("prod-contract-months"); missingErp = true; }
+    if (Number(b.royaltyRate) > 0) score += 6; else { missing.push("نسبة المؤلف"); missingFieldIds.push("prod-royalty"); missingErp = true; }
+    if (b.stock !== undefined && b.stock !== "" && b.stock !== null) score += 6; else { missing.push("المخزون الورقي"); missingFieldIds.push("prod-stock"); missingErp = true; }
+    if (b.contractDriveUrl || b.printDriveUrl || b.epubKey) score += 6; else { missing.push("ملف العقد أو الطباعة"); missingFieldIds.push("prod-contract-drive"); missingErp = true; }
+  } else {
+    score = Math.round((score / 70) * 100);
+  }
 
   const pct = Math.min(100, Math.round(score));
   const cls = pct >= 90 ? "comp-high" : pct >= 55 ? "comp-mid" : "comp-low";
-  return { pct, missing, cls };
+  return { pct, missing, missingFieldIds, missingEditorial, missingErp, cls };
 }
 
 function getContractStatus(b) {
   if (b.isTerminated) return { label: "عقد مفسوخ", cls: "pill-danger", expiring: true };
-  if (!b.contractDate || !b.contractMonths) return { label: "غير موثق", cls: "pill-neutral", expiring: false };
+  if (!b.contractDate || !b.contractMonths) return { label: "عقد غير موثق", cls: "pill-neutral", expiring: false };
   const end = new Date(b.contractDate);
   end.setMonth(end.getMonth() + Number(b.contractMonths));
   const days = Math.ceil((end.getTime() - Date.now()) / 86400000);
@@ -258,7 +304,7 @@ function getContractStatus(b) {
   return { label: `ساري (${days} يوم)`, cls: "pill-ok", expiring: false };
 }
 
-/* رفع الملفات إلى Cloudflare R2 عبر الجسر السحابي */
+/* رفع وحذف الملفات على Cloudflare R2 عبر الجسر السحابي */
 async function uploadToR2(file, folder = "general") {
   if (!file || !state.user) return null;
   const token = await state.user.getIdToken();
@@ -274,6 +320,18 @@ async function uploadToR2(file, folder = "general") {
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.ok) throw new Error(data.error || "فشل رفع الملف إلى Cloudflare R2");
   return data; // { ok, key, url }
+}
+
+async function deleteFromR2(key) {
+  if (!key || !state.user) return;
+  try {
+    const token = await state.user.getIdToken();
+    await fetch(`${state.bridgeUrl.replace(/\/+$/, "")}/delete`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ key })
+    });
+  } catch { /* ignore */ }
 }
 
 /* توثيق كل إجراء في سجل التدقيق والرقابة */
@@ -324,20 +382,40 @@ function askSafetyConfirm({ title, desc = "", impacts = [], type = "warn", confi
 }
 
 /* ==========================================================================
-   5. تطبيق مفاتيح المطور السيادية والصلاحيات على الواجهة
+   5. تطبيق استوديو الألوان الثمانية الحي ومفاتيح المطور والصلاحيات
    ========================================================================== */
+
+function applyThemeLive(customTheme = null, customLogoH = null) {
+  const t = { ...DEFAULT_THEME, ...(state.store?.theme || {}), ...(customTheme || {}) };
+  const root = document.documentElement;
+  const alphaNum = Math.min(90, Math.max(40, Number(t.glassAlpha) || 72));
+  const logoH = Math.min(64, Math.max(30, Number(customLogoH ?? state.store?.layout?.logoHeight) || 40));
+
+  root.style.setProperty("--brand", t.brand);
+  root.style.setProperty("--accent", t.accent);
+  root.style.setProperty("--ink-primary", t.ink);
+  root.style.setProperty("--ink-secondary", t.inkSec);
+  root.style.setProperty("--bg-ivory", t.bg);
+  root.style.setProperty("--bg-parchment", t.bgAlt);
+  root.style.setProperty("--orb-1", t.orb1);
+  root.style.setProperty("--orb-2", t.orb2);
+  root.style.setProperty("--orb-3", t.orb3);
+  root.style.setProperty("--glass-alpha", (alphaNum / 100).toFixed(2));
+  root.style.setProperty("--logo-height", `${logoH}px`);
+  document.body.classList.toggle("no-animated-bg", t.animatedBg === false);
+}
 
 function applyFeatureFlagsAndPermissions() {
   const f = { ...DEFAULT_FEATURES, ...(state.store?.features || {}) };
   state.features = f;
 
-  // 1. إظهار / إخفاء العناصر حسب مفاتيح المطور
+  // 1. إظهار / إخفاء العناصر حسب مفاتيح المطور السيادية
   $$("[data-feature]").forEach((el) => {
     const key = el.dataset.feature;
     el.classList.toggle("hidden", !f[key]);
   });
 
-  // 2. إظهار / إخفاء العناصر حسب دور المستخدم (sysadmin / admin)
+  // 2. إظهار / إخفاء العناصر حسب الدور (sysadmin / admin)
   $$("[data-role]").forEach((el) => {
     const req = el.dataset.role;
     if (req === "sysadmin") el.classList.toggle("hidden", state.role !== "sysadmin");
@@ -350,7 +428,8 @@ function applyFeatureFlagsAndPermissions() {
     if (!hasPerm(el.dataset.perm)) el.classList.add("hidden");
   });
 
-  // تحديث الهوية والعملة والألوان
+  applyThemeLive();
+
   const s = state.store || {};
   const name = s.storeName || "دار صفقات كتابية";
   document.title = `لوحة التحكم | ${name}`;
@@ -362,25 +441,27 @@ function applyFeatureFlagsAndPermissions() {
   $("print-domain-stamp").textContent = window.location.hostname;
   $("print-footer-url").textContent = window.location.origin;
 
-  if (s.theme?.brand) document.documentElement.style.setProperty("--brand", s.theme.brand);
-  if (s.theme?.accent) document.documentElement.style.setProperty("--accent", s.theme.accent);
   if (s.faviconUrl) $("admin-favicon")?.setAttribute("href", s.faviconUrl);
 
-  if (s.logoUrl) {
+  const hasLogo = Boolean(s.logoUrl);
+  $("sidebar-logo-img").classList.toggle("hidden", !hasLogo);
+  $("sidebar-brand-text").classList.toggle("hidden", hasLogo);
+  $("auth-logo-img").classList.toggle("hidden", !hasLogo);
+  $("auth-logo-fallback").classList.toggle("hidden", hasLogo);
+  if (hasLogo) {
     $("sidebar-logo-img").src = s.logoUrl;
-    $("sidebar-logo-img").classList.remove("hidden");
-    $("sidebar-brand-text").classList.add("hidden");
     $("auth-logo-img").src = s.logoUrl;
-    $("auth-logo-img").classList.remove("hidden");
-    $("auth-logo-fallback").classList.add("hidden");
   }
 
-  const storeUrl = String(s.storeUrl || s.siteUrl || DEFAULT_STORE_URL).replace(/\/+$/, "");
-  $("btn-visit-store").href = storeUrl;
+  $("btn-visit-store").href = String(s.storeUrl || s.siteUrl || DEFAULT_STORE_URL).replace(/\/+$/, "");
+
+  // إذا كان التبويب النشط أُخفي للتو، نعود لنظرة عامة
+  const activeNav = document.querySelector(`.nav-item[data-tab="${state.activeTab}"]`);
+  if (activeNav && activeNav.classList.contains("hidden")) switchTab("overview");
 }
 
 /* ==========================================================================
-   6. المصادقة وحارس الدخول + الاستماع الحي لجميع الجداول
+   6. المصادقة وحارس الدخول + الاستماع الحي لكافة الجداول
    ========================================================================== */
 
 function clearListeners() {
@@ -398,11 +479,12 @@ async function resolveUserRole(user) {
   const access = accessSnap?.exists() ? accessSnap.data() : {};
   state.accessDoc = access;
 
-  const sysList = [
+  const sysList = Array.from(new Set([
     ...FALLBACK_SYSADMINS,
     ...(Array.isArray(access.sysadminEmails) ? access.sysadminEmails : []),
     ...(Array.isArray(access.sysadmins) ? access.sysadmins : [])
-  ].map(normEmail);
+  ].map(normEmail).filter(Boolean)));
+  state.sysadminEmails = sysList;
 
   const ownerEmail = normEmail(access.ownerEmail || FALLBACK_OWNER);
 
@@ -443,12 +525,23 @@ function startRealtimeListeners() {
     }
   }));
 
+  state.unsubs.push(onSnapshot(doc(db, "settings", "access"), (snap) => {
+    if (snap.exists()) {
+      state.accessDoc = snap.data();
+      state.sysadminEmails = Array.from(new Set([
+        ...FALLBACK_SYSADMINS,
+        ...(Array.isArray(state.accessDoc.sysadminEmails) ? state.accessDoc.sysadminEmails : [])
+      ].map(normEmail).filter(Boolean)));
+      renderSysadminsList();
+    }
+  }));
+
   listen("sections", (d) => { state.sections = d; renderSectionsModalList(); });
   listen("products", (d) => { state.products = d; renderAll(); });
   listen("bundles", (d) => { state.bundles = d; renderBundles(); });
   listen("coupons", (d) => { state.coupons = d; renderCoupons(); });
-  listen("authors", (d) => { state.authors = d; renderAuthors(); renderOverview(); });
-  listen("orders", (d) => { state.orders = d; renderOrders(); renderOverview(); });
+  listen("authors", (d) => { state.authors = d; renderAuthors(); renderOverview(); updateBadges(); });
+  listen("orders", (d) => { state.orders = d; renderOrders(); renderOverview(); updateBadges(); });
   listen("events", (d) => { state.events = d; renderEvents(); });
   listen("bookstores", (d) => { state.bookstores = d; renderBookstores(); });
   listen("plans", (d) => { state.plans = d; renderDigital(); });
@@ -458,9 +551,9 @@ function startRealtimeListeners() {
   listen("pages", (d) => { state.pages = d; renderPages(); });
   listen("staff", (d) => { state.staff = d; renderStaff(); });
   listen("tasks", (d) => { state.tasks = d; renderTasks(); renderOverview(); updateBadges(); });
-  listen("activity_logs", (d) => { state.auditLogs = d; renderAuditLogs(); });
+  listen("notifications", (d) => { state.notifications = d; renderOverview(); updateBadges(); });
+  listen("activity_logs", (d) => { state.auditLogs = d; renderAuditLogs(); renderStaff(); });
 
-  // جداول النظام المالي والمستودعات
   listen("warehouses", async (d) => {
     state.warehouses = d;
     if (d.length === 0 && isAdmin()) {
@@ -470,7 +563,7 @@ function startRealtimeListeners() {
   });
   listen("editions", (d) => { state.editions = d; renderWarehouses(); });
   listen("library_transactions", (d) => { state.libraryTransactions = d; renderBookstores(); renderWarehouses(); });
-  listen("sales", (d) => { state.sales = d; renderErpFinance(); renderOverview(); });
+  listen("sales", (d) => { state.sales = d; renderErpFinance(); renderAuthors(); renderOverview(); });
   listen("expenses", (d) => { state.expenses = d; renderErpFinance(); renderOverview(); });
   listen("payouts", (d) => { state.payouts = d; renderErpFinance(); renderAuthors(); renderOverview(); });
 }
@@ -498,7 +591,7 @@ function renderAll() {
 }
 
 /* ==========================================================================
-   7. حسابات المالية والمحافظ والشارات والتنبيهات
+   7. الحسابات المالية والشارات الذكية
    ========================================================================== */
 
 function computeErpTotals() {
@@ -516,14 +609,22 @@ function computeErpTotals() {
   return { rev, paperCopies, digCopies, authorsEarned, paid, unpaid, exp, net };
 }
 
+function getMyNotifications() {
+  const me = normEmail(state.user?.email);
+  return state.notifications.filter((n) => isAdmin() || n.target === "all" || normEmail(n.target) === me);
+}
+
 function updateBadges() {
   const activeBooks = state.products.filter((p) => !p.trashed);
   const incompleteCount = activeBooks.filter((b) => computeBookCompleteness(b).pct < 100).length;
   const lowStockCount = activeBooks.filter((b) => b.stock !== undefined && Number(b.stock) <= 15).length;
-  const pendingOrders = state.orders.filter((o) => o.status === "pending").length;
+  const pendingOrders = state.orders.filter((o) => (o.status || "pending") === "pending").length;
   const openTickets = state.tickets.filter((t) => t.status !== "closed").length;
   const authorReqs = state.authors.filter((a) => !!a.pendingNameRequest).length;
-  const myOpenTasks = state.tasks.filter((t) => t.status !== "done" && (isAdmin() || (Array.isArray(t.assignedTo) && (t.assignedTo.includes(normEmail(state.user?.email)) || t.assignedTo.includes("all"))))).length;
+  const me = normEmail(state.user?.email);
+  const myOpenTasks = state.tasks.filter((t) =>
+    t.status !== "done" && (isAdmin() || (Array.isArray(t.assignedTo) && (t.assignedTo.includes(me) || t.assignedTo.includes("all"))))
+  ).length;
 
   const setB = (id, n) => {
     const el = $(id);
@@ -539,12 +640,13 @@ function updateBadges() {
   setB("nav-badge-author-reqs", authorReqs);
   setB("nav-badge-tasks", myOpenTasks);
 
-  const totalNotifs = incompleteCount + authorReqs + (state.features.erpSystem ? lowStockCount : 0) + (state.features.teamTasks ? myOpenTasks : 0);
+  const urgentNotifs = getMyNotifications().filter((n) => n.priority === "urgent").length;
+  const totalNotifs = incompleteCount + authorReqs + urgentNotifs + (state.features.erpSystem ? lowStockCount : 0) + (state.features.teamTasks ? myOpenTasks : 0);
   setB("topbar-notif-badge", totalNotifs);
 }
 
 /* ==========================================================================
-   8. عرض التبويبات: نظرة عامة، الكتب، البكجات، الكوبونات، المؤلفون، الطلبات
+   8. عرض: النظرة العامة، الكتب، البكجات، الكوبونات، المؤلفين، الطلبات
    ========================================================================== */
 
 function renderOverview() {
@@ -558,7 +660,7 @@ function renderOverview() {
   $("kpi-books-count").textContent = activeBooks.length;
   $("kpi-books-incomplete").textContent = `${incompleteBooks.length} تحتاج استكمال بيانات`;
 
-  const pendingOrders = state.orders.filter((o) => o.status === "pending").length;
+  const pendingOrders = state.orders.filter((o) => (o.status || "pending") === "pending").length;
   $("kpi-pending-orders").textContent = pendingOrders;
   $("kpi-total-orders").textContent = `إجمالي الطلبات: ${state.orders.length}`;
 
@@ -569,7 +671,6 @@ function renderOverview() {
   $("kpi-erp-net").className = `kpi-val ${totals.net >= 0 ? "money-pos" : "money-neg"}`;
   $("kpi-erp-unpaid").textContent = `مستحقات المؤلفين: ${formatMoney(totals.unpaid)}`;
 
-  // شريط التنبيهات الذكية
   const alerts = [];
   const nameReqs = state.authors.filter((a) => !!a.pendingNameRequest);
   if (nameReqs.length) {
@@ -580,28 +681,35 @@ function renderOverview() {
     if (lowStock.length) {
       alerts.push(`<div class="alert-box alert-danger"><span class="ms-icon">inventory</span><span>تنبيه مخزون: يوجد (${lowStock.length}) كتاب ورقي وصل رصيده إلى 15 نسخة أو أقل.</span><button type="button" class="btn btn-danger btn-xs" style="margin-right:auto;" data-jump-tab="erp-warehouses">المستودعات</button></div>`);
     }
+    const expContracts = activeBooks.filter((b) => getContractStatus(b).expiring);
+    if (expContracts.length) {
+      alerts.push(`<div class="alert-box alert-warn"><span class="ms-icon">gavel</span><span>تنبيه عقود: يوجد (${expContracts.length}) عقد كتاب قارب على الانتهاء أو منتهٍ.</span><button type="button" class="btn btn-soft btn-xs" style="margin-right:auto;" data-jump-cat="expiring">مراجعة العقود</button></div>`);
+    }
   }
   $("ov-alerts-stack").innerHTML = alerts.join("");
 
-  // قائمة الكتب غير المكتملة (لإشغال الموظفين)
   $("ov-incomplete-books-list").innerHTML = incompleteBooks.length
     ? incompleteBooks.slice(0, 6).map(({ book, comp }) => `
         <div class="row-item">
           <div class="row-item-main">
             <strong class="safe-text">${esc(book.title)}</strong>
-            <span class="field-hint">نواقص: ${esc(comp.missing.slice(0, 3).join("، "))}</span>
+            <span class="field-hint">نواقص: ${esc(comp.missing.slice(0, 3).join("، "))}${comp.missing.length > 3 ? ` (+${comp.missing.length - 3})` : ""}</span>
             <div class="progress-track" style="margin-top:6px;"><span class="progress-fill ${comp.cls}" style="width:${comp.pct}%"></span></div>
           </div>
           <div class="row-item-actions">
             <span class="pill-tag pill-warn">${comp.pct}%</span>
-            <button type="button" class="btn btn-soft btn-xs" data-edit-product="${esc(book.id)}">استكمال</button>
+            <button type="button" class="btn btn-primary btn-xs" data-complete-product="${esc(book.id)}">استكمال البيانات</button>
           </div>
         </div>`).join("")
-    : `<div class="alert-box alert-ok"><span class="ms-icon">verified</span><span>رائع! جميع كتب الدار مكتملة البيانات بنسبة 100%.</span></div>`;
+    : `<div class="alert-box alert-ok"><span class="ms-icon">verified</span><span>ممتاز! جميع كتب الدار مكتملة البيانات بنسبة 100%.</span></div>`;
 
-  // أحدث الطلبات والمهام
   const recent = [
-    ...state.orders.slice(0, 4).map((o) => ({
+    ...getMyNotifications().slice(0, 2).map((n) => ({
+      title: `توجيه: ${n.title}`,
+      sub: `${n.body || ""} · ${n.dateString || fmtDate(n.createdAt)}`,
+      btn: `<span class="pill-tag ${n.priority === "urgent" ? "pill-danger" : "pill-info"}">${n.priority === "urgent" ? "عاجل" : "توجيه"}</span>`
+    })),
+    ...state.orders.slice(0, 3).map((o) => ({
       title: `طلب #${o.id.slice(0, 6)} — ${o.customerName || o.userEmail || "عميل"}`,
       sub: `${formatMoney(o.total)} · ${o.status || "pending"}`,
       btn: `<button type="button" class="btn btn-ghost btn-xs" data-open-order="${esc(o.id)}">فتح</button>`
@@ -613,11 +721,10 @@ function renderOverview() {
     })) : [])
   ];
   $("ov-recent-activity").innerHTML = recent.length
-    ? recent.map((r) => `<div class="row-item"><div class="row-item-main"><strong class="safe-text">${esc(r.title)}</strong><span class="field-hint">${esc(r.sub)}</span></div>${r.btn}</div>`).join("")
+    ? recent.map((r) => `<div class="row-item"><div class="row-item-main"><strong class="safe-text">${esc(r.title)}</strong><span class="field-hint safe-text">${esc(r.sub)}</span></div>${r.btn}</div>`).join("")
     : `<p class="field-hint" style="text-align:center;padding:18px;">لا توجد أنشطة حديثة بعد.</p>`;
 }
 
-/* --- الكتب والعقود --- */
 function renderCatalog() {
   const q = normAr($("catalog-search")?.value || "");
   const all = state.products;
@@ -661,10 +768,11 @@ function renderCatalog() {
             </div>
             <h4 class="safe-text">${esc(b.title)}</h4>
             <div class="item-card-meta">${esc(b.authorName || "—")} · <strong>${formatMoney(b.price)}</strong>${state.features.erpSystem ? ` · مخزون: ${Number(b.stock || 0)}` : ""}</div>
+            ${comp.missing.length ? `<div class="field-hint">ناقص: ${esc(comp.missing.slice(0, 3).join("، "))}</div>` : ""}
           </div>
         </div>
 
-        <div class="progress-track" title="نسبة اكتمال بيانات الكتاب"><span class="progress-fill ${comp.cls}" style="width:${comp.pct}%"></span></div>
+        <div class="progress-track" title="اكتمال بيانات الكتاب"><span class="progress-fill ${comp.cls}" style="width:${comp.pct}%"></span></div>
 
         <div class="stamp-line">
           <span><span class="ms-icon" style="font-size:14px;">person</span> أضافه: <strong>${esc(b.createdByName || "الإدارة")}</strong></span>
@@ -672,9 +780,12 @@ function renderCatalog() {
         </div>
 
         <div class="item-card-foot">
-          <button type="button" class="btn btn-soft btn-xs" data-edit-product="${esc(b.id)}">
-            <span class="ms-icon">edit</span><span>${comp.pct < 100 ? "استكمال وتعديل" : "تعديل"}</span>
-          </button>
+          <div class="inline-actions">
+            ${comp.pct < 100
+              ? `<button type="button" class="btn btn-primary btn-xs" data-complete-product="${esc(b.id)}"><span class="ms-icon">checklist</span><span>استكمال البيانات</span></button>`
+              : `<button type="button" class="btn btn-soft btn-xs" data-edit-product="${esc(b.id)}"><span class="ms-icon">edit</span><span>تعديل</span></button>`}
+            ${state.features.erpSystem ? `<button type="button" class="btn btn-ghost btn-xs" data-book-detail="${esc(b.id)}" title="التحليل المالي والعقد والمستودع"><span class="ms-icon">analytics</span><span>التفاصيل</span></button>` : ""}
+          </div>
           <div class="inline-actions">
             ${b.trashed
               ? `<button type="button" class="btn btn-success btn-xs" data-restore-product="${esc(b.id)}">استعادة</button>`
@@ -685,7 +796,6 @@ function renderCatalog() {
   }).join("");
 }
 
-/* --- البكجات والعروض الجماعية --- */
 function renderBundles() {
   const grid = $("bundles-grid");
   if (!grid) return;
@@ -717,13 +827,12 @@ function renderBundles() {
         <div class="field-hint safe-text">الكتب: ${esc(books.map((b) => b.title).join(" + ") || "—")}</div>
         <div class="item-card-foot">
           <button type="button" class="btn btn-soft btn-xs" data-edit-bundle="${esc(bn.id)}">تعديل</button>
-          <button type="button" class="btn btn-danger btn-xs" data-del-doc="bundles|${esc(bn.id)}|${esc(bn.title)}">حذف</button>
+          <button type="button" class="btn btn-danger btn-xs" data-del-doc="bundles|${esc(bn.id)}|البكج ${esc(bn.title)}">حذف</button>
         </div>
       </article>`;
   }).join("");
 }
 
-/* --- الكوبونات الذكية --- */
 function renderCoupons() {
   const grid = $("coupons-list");
   if (!grid) return;
@@ -758,7 +867,6 @@ function renderCoupons() {
     </article>`).join("");
 }
 
-/* --- المؤلفون والمحافظ --- */
 function renderAuthors() {
   const reqBar = $("author-name-requests-bar");
   const pendingReqs = state.authors.filter((a) => !!a.pendingNameRequest);
@@ -780,10 +888,11 @@ function renderAuthors() {
   }
 
   grid.innerHTML = list.map((a) => {
-    const booksCount = state.products.filter((p) => !p.trashed && (p.authorId === a.id || normEmail(p.authorEmail) === normEmail(a.email))).length;
-    const earned = state.sales.filter((s) => s.authorId === a.id || normEmail(s.authorEmail) === normEmail(a.email)).reduce((sum, s) => sum + Number(s.authorCut || 0), 0);
+    const booksCount = state.products.filter((p) => !p.trashed && (p.authorId === a.id || (a.email && normEmail(p.authorEmail) === normEmail(a.email)))).length;
+    const earned = state.sales.filter((s) => s.authorId === a.id || (a.email && normEmail(s.authorEmail) === normEmail(a.email))).reduce((sum, s) => sum + Number(s.authorCut || 0), 0);
     const paid = state.payouts.filter((p) => p.authorId === a.id).reduce((sum, p) => sum + Number(p.amount || 0), 0);
     const bal = Math.max(0, earned - paid);
+    const waUrl = a.phone ? buildWhatsAppUrl(a.phone, `السلام عليكم أ. ${a.name}، نتواصل معكم من إدارة ${state.store?.storeName || "دار صفقات كتابية"}...`) : "";
 
     return `
       <article class="item-card">
@@ -791,7 +900,7 @@ function renderAuthors() {
           <div class="item-cover-sm" style="height:62px;border-radius:50%;">${a.photoUrl ? `<img src="${esc(a.photoUrl)}" alt="">` : esc((a.name || "م").slice(0, 1))}</div>
           <div class="item-card-body">
             <h4 class="safe-text">${esc(a.name)}</h4>
-            <div class="item-card-meta" dir="ltr" style="text-align:right;">${esc(a.email || "")}</div>
+            <div class="item-card-meta" dir="ltr" style="text-align:right;">${esc(a.email || "بدون بريد بعد")}</div>
             <div class="inline-actions" style="margin-top:4px;">
               <span class="pill-tag pill-neutral">${booksCount} أعمال</span>
               ${a.restricted ? `<span class="pill-tag pill-danger">مقيّد</span>` : ""}
@@ -800,14 +909,20 @@ function renderAuthors() {
           </div>
         </div>
         <div class="item-card-foot">
-          <button type="button" class="btn btn-soft btn-xs" data-edit-author="${esc(a.id)}">تعديل</button>
-          ${state.features.erpSystem ? `<button type="button" class="btn btn-primary btn-xs" data-open-wallet="${esc(a.id)}">المحفظة والحوالات</button>` : ""}
+          <div class="inline-actions">
+            <button type="button" class="btn btn-soft btn-xs" data-edit-author="${esc(a.id)}">تعديل</button>
+            ${state.features.erpSystem ? `<button type="button" class="btn btn-primary btn-xs" data-open-wallet="${esc(a.id)}">المحفظة</button>` : ""}
+            <button type="button" class="btn btn-ghost btn-xs" data-open-author-report="${esc(a.id)}">تقرير / رسالة</button>
+          </div>
+          <div class="inline-actions">
+            ${waUrl ? `<a href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-xs" title="واتساب مباشر"><span class="ms-icon">chat</span></a>` : ""}
+            <button type="button" class="btn btn-danger btn-xs" data-toggle-author-restrict="${esc(a.id)}" title="${a.restricted ? "فك التقييد" : "تقييد المؤلف"}">${a.restricted ? "تفعيل" : "تقييد"}</button>
+          </div>
         </div>
       </article>`;
   }).join("");
 }
 
-/* --- الطلبات والفواتير (مع الأتمتة الآمنة عند الاعتماد) --- */
 function renderOrders() {
   const box = $("orders-list");
   if (!box) return;
@@ -907,23 +1022,18 @@ function openOrderDetailModal(orderId) {
   openModal("modal-order-detail");
 }
 
-/* الأتمتة المالية والمخزنية عند إتمام الطلب (بما في ذلك تفكيك البكجات وتوزيع أرباح المؤلفين) */
 async function completeOrderWithErpAutomation(order) {
   const defaultWh = state.warehouses.find((w) => w.isDefault) || state.warehouses[0];
 
   if (state.features.erpSystem && !order.erpSynced) {
     for (const item of order.items || []) {
       const qty = Math.max(1, Number(item.qty || 1));
-
-      // إذا كان العنصر بكج عرض جماعي: نفككه ونوزع سعره على الكتب بنسبة سعر كل كتاب
       if (item.isBundle && Array.isArray(item.bookIds) && item.bookIds.length) {
         const subBooks = item.bookIds.map((id) => state.products.find((p) => p.id === id)).filter(Boolean);
         const origSum = subBooks.reduce((s, b) => s + Number(b.price || 0), 0) || 1;
         const bundleLineTotal = qty * Number(item.price || 0);
-
         for (const b of subBooks) {
-          const shareRatio = Number(b.price || 0) / origSum;
-          const bookAmount = Number((bundleLineTotal * shareRatio).toFixed(2));
+          const bookAmount = Number((bundleLineTotal * (Number(b.price || 0) / origSum)).toFixed(2));
           const authorCut = Number((bookAmount * (Number(b.royaltyRate || 0) / 100)).toFixed(2));
           await recordSingleSaleAndStock(b, "paper", qty, bookAmount, authorCut, `متجر (بكج: ${item.title})`, defaultWh?.id);
         }
@@ -981,9 +1091,17 @@ async function recordSingleSaleAndStock(book, copyFormat, qty, totalAmount, auth
     createdAt: serverTimestamp()
   });
 }
+/* ==========================================================================
+   دار صفقات كتابية — المحرك الكامل للوحة التحكم المركزية الموحدة (safaqat-admin)
+   الجزء الثاني والأخير (2/2):
+   - المالية (مع إلغاء البيعة الخاطئة واسترجاع المخزون)، المستودعات، والأرشيف
+   - المهام (مع تقرير الإنجاز)، التذاكر والرد عليها، التقييمات، وفحص سجل الموظف
+   - إنشاء الكاتب السريع داخل نافذة الكتاب + زر الاستكمال المباشر وتظليل النواقص
+   - التحليل المالي للكتاب، تقارير المؤلفين وواتساب، استوديو المطور الكامل، والتشغيل
+   ========================================================================== */
 
 /* ==========================================================================
-   9. عرض أقسام النظام المالي: المالية، المستودعات، الأرشيف، المهام، والباقي
+   9. عرض: المالية، المستودعات، الأرشيف، المهام، المعارض، المكتبات، التفاعل، والرقابة
    ========================================================================== */
 
 function renderErpFinance() {
@@ -996,30 +1114,12 @@ function renderErpFinance() {
   $("fin-stat-unpaid").textContent = formatMoney(t.unpaid);
   $("fin-stat-paid").textContent = `تم تحويل: ${formatMoney(t.paid)}`;
   $("fin-stat-exp").textContent = formatMoney(t.exp);
+  $("fin-stat-sub-rev").textContent = state.features.subRevenueShare
+    ? "صندوق توزيع الاشتراكات مفعّل"
+    : "الاشتراكات: أرباح تشغيلية 100%";
 
-  // الرسم البياني
-  const canvas = $("erp-sales-chart");
-  if (canvas && typeof window.Chart !== "undefined") {
-    const top = [...state.products].filter((p) => !p.trashed)
-      .sort((a, b) => (Number(b.copiesSold || 0) + Number(b.digitalCopiesSold || 0)) - (Number(a.copiesSold || 0) + Number(a.digitalCopiesSold || 0)))
-      .slice(0, 6);
-    if (state.salesChart) state.salesChart.destroy();
-    state.salesChart = new window.Chart(canvas, {
-      type: "bar",
-      data: {
-        labels: top.length ? top.map((b) => b.title.slice(0, 22)) : ["لا مبيعات بعد"],
-        datasets: [{
-          label: "النسخ المباعة (ورقي + رقمي)",
-          data: top.length ? top.map((b) => Number(b.copiesSold || 0) + Number(b.digitalCopiesSold || 0)) : [0],
-          backgroundColor: "rgba(139, 26, 43, 0.78)",
-          borderRadius: 8
-        }]
-      },
-      options: { responsive: true, maintainAspectRatio: false }
-    });
-  }
+  renderErpChart();
 
-  // السجل الزمني المفلتر
   const items = sortDesc([
     ...state.sales.map((s) => ({ ...s, kind: "sale" })),
     ...state.expenses.map((e) => ({ ...e, kind: "expense" })),
@@ -1031,18 +1131,89 @@ function renderErpFinance() {
     return true;
   });
 
+  let periodIn = 0;
+  let periodOut = 0;
+  items.forEach((it) => {
+    if (it.kind === "sale") periodIn += Number(it.totalAmount || 0);
+    else periodOut += Number(it.amount || 0);
+  });
+  const periodNet = periodIn - periodOut;
+  $("fin-period-in").textContent = formatMoney(periodIn);
+  $("fin-period-out").textContent = formatMoney(periodOut);
+  $("fin-period-net").textContent = formatMoney(periodNet);
+  $("fin-period-net").className = periodNet >= 0 ? "money-pos" : "money-neg";
+
   const listEl = $("fin-timeline-list");
   listEl.innerHTML = items.length
-    ? items.slice(0, 80).map((it) => {
+    ? items.slice(0, 100).map((it) => {
         if (it.kind === "sale") {
-          return `<div class="row-item"><div class="row-item-main"><strong>بيع (${it.qty} ${it.copyFormat === "digital" ? "رقمي" : "ورقي"}): ${esc(it.bookTitle)}</strong><span class="field-hint">${esc(it.channel)} · بواسطة: ${esc(it.soldByName || "")} · ${it.dateString || ""}</span></div><span class="pill-tag pill-ok">+${formatMoney(it.totalAmount)}</span></div>`;
+          return `
+            <div class="row-item">
+              <div class="row-item-main">
+                <strong>بيع (${it.qty} ${it.copyFormat === "digital" ? "رقمي" : "ورقي"}): ${esc(it.bookTitle)}</strong>
+                <span class="field-hint">${esc(it.channel)} · المؤلف: ${esc(it.authorName || "—")} · بواسطة: ${esc(it.soldByName || "")} · ${it.dateString || ""}</span>
+              </div>
+              <div class="row-item-actions">
+                <span class="pill-tag pill-ok">+${formatMoney(it.totalAmount)}</span>
+                ${isAdmin() ? `<button type="button" class="btn btn-danger btn-xs" data-undo-sale="${esc(it.id)}" title="إلغاء البيعة واسترجاع المخزون">إلغاء</button>` : ""}
+              </div>
+            </div>`;
         }
         if (it.kind === "payout") {
-          return `<div class="row-item"><div class="row-item-main"><strong>دفعة لمؤلف: ${esc(it.authorName)}</strong><span class="field-hint">${esc(it.method)} · ${it.dateString || ""}${it.receiptUrl ? ` · <a href="${esc(it.receiptUrl)}" target="_blank" style="color:var(--brand);font-weight:700;">عرض الإيصال</a>` : ""}</span></div><span class="pill-tag pill-danger">-${formatMoney(it.amount)}</span></div>`;
+          return `
+            <div class="row-item">
+              <div class="row-item-main">
+                <strong>دفعة لمؤلف: ${esc(it.authorName)}</strong>
+                <span class="field-hint">${esc(it.method)} · ${it.dateString || ""}${it.receiptUrl ? ` · <a href="${esc(it.receiptUrl)}" target="_blank" style="color:var(--brand);font-weight:700;">عرض الإيصال</a>` : ""}</span>
+              </div>
+              <div class="row-item-actions">
+                <span class="pill-tag pill-danger">-${formatMoney(it.amount)}</span>
+                ${isAdmin() ? `<button type="button" class="btn btn-danger btn-xs" data-del-doc="payouts|${esc(it.id)}|دفعة ${esc(it.authorName)}">حذف</button>` : ""}
+              </div>
+            </div>`;
         }
-        return `<div class="row-item"><div class="row-item-main"><strong>مصروف: ${esc(it.title)}</strong><span class="field-hint">${esc(it.category)} · ${it.dateString || ""}</span></div><span class="pill-tag pill-danger">-${formatMoney(it.amount)}</span></div>`;
+        return `
+          <div class="row-item">
+            <div class="row-item-main">
+              <strong>مصروف: ${esc(it.title)}</strong>
+              <span class="field-hint">${esc(it.category)} · بواسطة: ${esc(it.addedBy || "")} · ${it.dateString || ""}</span>
+            </div>
+            <div class="row-item-actions">
+              <span class="pill-tag pill-danger">-${formatMoney(it.amount)}</span>
+              ${hasPerm("erp_expenses,erp_finance") ? `<button type="button" class="btn btn-danger btn-xs" data-del-doc="expenses|${esc(it.id)}|مصروف ${esc(it.title)}">حذف</button>` : ""}
+            </div>
+          </div>`;
       }).join("")
     : `<div class="empty-state"><span class="ms-icon">account_balance_wallet</span><p>لا توجد حركات مالية ضمن هذه الفترة.</p></div>`;
+}
+
+function renderErpChart() {
+  const canvas = $("erp-sales-chart");
+  if (!canvas || typeof window.Chart === "undefined") return;
+  const top = state.products.filter((p) => !p.trashed)
+    .sort((a, b) => (Number(b.copiesSold || 0) + Number(b.digitalCopiesSold || 0)) - (Number(a.copiesSold || 0) + Number(a.digitalCopiesSold || 0)))
+    .slice(0, 7);
+
+  if (state.salesChart) state.salesChart.destroy();
+  const brandColor = getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() || "#8b1a2b";
+
+  state.salesChart = new window.Chart(canvas, {
+    type: state.chartType || "bar",
+    data: {
+      labels: top.length ? top.map((b) => b.title.slice(0, 22)) : ["لا مبيعات بعد"],
+      datasets: [{
+        label: "إجمالي النسخ المباعة (ورقي + إلكتروني)",
+        data: top.length ? top.map((b) => Number(b.copiesSold || 0) + Number(b.digitalCopiesSold || 0)) : [0],
+        backgroundColor: state.chartType === "line" ? "rgba(139, 26, 43, 0.16)" : brandColor,
+        borderColor: brandColor,
+        borderWidth: 2,
+        borderRadius: 8,
+        fill: state.chartType === "line",
+        tension: 0.32
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
 }
 
 function renderWarehouses() {
@@ -1060,15 +1231,32 @@ function renderWarehouses() {
 
   $("warehouses-grid").innerHTML = state.warehouses.map((w) => {
     let sum = 0;
+    const tags = [];
     activeBooks.forEach((b) => {
-      sum += Number((b.warehouseStocks && b.warehouseStocks[w.id]) ?? (w.isDefault && !b.warehouseStocks ? b.stock : 0) ?? 0);
+      const q = Number((b.warehouseStocks && b.warehouseStocks[w.id]) ?? (w.isDefault && !b.warehouseStocks ? b.stock : 0) ?? 0);
+      if (q > 0) { sum += q; tags.push(`<span class="pill-tag pill-neutral">${esc(b.title.slice(0, 18))}: ${q}</span>`); }
     });
-    return `<article class="item-card"><div class="inline-actions" style="justify-content:space-between;"><strong>${esc(w.name)}</strong><span class="pill-tag pill-ok">${sum} نسخة</span></div><span class="field-hint">${esc(w.location || "مستودع معتمد")}</span></article>`;
+    return `
+      <article class="item-card">
+        <div class="inline-actions" style="justify-content:space-between;">
+          <strong>${esc(w.name)}</strong>
+          <span class="pill-tag pill-ok">${sum} نسخة</span>
+        </div>
+        <span class="field-hint">${esc(w.location || "مستودع معتمد")}</span>
+        <div class="inline-actions">${tags.slice(0, 6).join("") || `<span class="field-hint">لا توجد نسخ مسجلة هنا بعد</span>`}</div>
+      </article>`;
   }).join("");
 
   $("editions-list").innerHTML = state.editions.length
-    ? state.editions.slice(0, 30).map((e) => `<div class="row-item"><div class="row-item-main"><strong>${e.opType === "transfer" ? "نقل مخزني" : "طبعة جديدة"}: ${esc(e.bookTitle)}</strong><span class="field-hint">${esc(e.title || "")} · بواسطة: ${esc(e.addedBy || "")} · ${e.dateString || ""}</span></div><span class="pill-tag pill-ok">+${e.qty} نسخة</span></div>`).join("")
-    : `<p class="field-hint" style="text-align:center;">لا توجد حركات طبعات مسجلة بعد.</p>`;
+    ? state.editions.slice(0, 35).map((e) => `
+        <div class="row-item">
+          <div class="row-item-main">
+            <strong>${e.opType === "transfer" ? "نقل مخزني" : "طبعة جديدة"}: ${esc(e.bookTitle)}</strong>
+            <span class="field-hint">${esc(e.title || "")} · بواسطة: ${esc(e.addedBy || "")} · ${e.dateString || ""}</span>
+          </div>
+          <span class="pill-tag pill-ok">+${e.qty} نسخة</span>
+        </div>`).join("")
+    : `<p class="field-hint" style="text-align:center;">لا توجد حركات طبعات أو نقل مسجلة بعد.</p>`;
 }
 
 function renderArchive() {
@@ -1079,53 +1267,68 @@ function renderArchive() {
   grid.innerHTML = list.length
     ? list.map((b) => `
         <article class="item-card">
-          <div><h4 class="safe-text" style="margin:0;">${esc(b.title)}</h4><span class="field-hint">${esc(b.authorName || "")}</span></div>
+          <div>
+            <h4 class="safe-text" style="margin:0;">${esc(b.title)}</h4>
+            <span class="field-hint">${esc(b.authorName || "")}</span>
+          </div>
           <div class="cover-trio-grid">
             <div class="cover-trio-slot">${b.coverUrl ? `<a href="${esc(b.coverUrl)}" target="_blank"><img src="${esc(b.coverUrl)}" alt=""></a>` : `<div style="height:82px;display:flex;align-items:center;justify-content:center;opacity:0.4;">—</div>`}<span>أمامي</span></div>
             <div class="cover-trio-slot">${b.backCoverUrl ? `<a href="${esc(b.backCoverUrl)}" target="_blank"><img src="${esc(b.backCoverUrl)}" alt=""></a>` : `<div style="height:82px;display:flex;align-items:center;justify-content:center;opacity:0.4;">—</div>`}<span>خلفي 360°</span></div>
             <div class="cover-trio-slot">${b.spreadCoverUrl ? `<a href="${esc(b.spreadCoverUrl)}" target="_blank"><img src="${esc(b.spreadCoverUrl)}" alt=""></a>` : `<div style="height:82px;display:flex;align-items:center;justify-content:center;opacity:0.4;">—</div>`}<span>مزدوج</span></div>
           </div>
           <div class="item-card-foot">
-            ${b.contractDriveUrl ? `<a href="${esc(b.contractDriveUrl)}" target="_blank" class="btn btn-soft btn-xs">العقد PDF</a>` : `<span class="field-hint">بلا عقد</span>`}
-            ${b.printDriveUrl ? `<a href="${esc(b.printDriveUrl)}" target="_blank" class="btn btn-primary btn-xs">ملف الطباعة</a>` : `<span class="field-hint">بلا ملف طباعة</span>`}
+            <div class="inline-actions">
+              ${b.contractDriveUrl ? `<a href="${esc(b.contractDriveUrl)}" target="_blank" class="btn btn-soft btn-xs">العقد PDF</a>` : `<span class="field-hint">بلا عقد</span>`}
+              ${b.printDriveUrl ? `<a href="${esc(b.printDriveUrl)}" target="_blank" class="btn btn-primary btn-xs">ملف الطباعة</a>` : `<span class="field-hint">بلا ملف طباعة</span>`}
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" data-edit-product="${esc(b.id)}">تحديث</button>
           </div>
         </article>`).join("")
-    : `<div class="empty-state"><span class="ms-icon">folder_managed</span><p>لا توجد ملفات أرشيفية.</p></div>`;
+    : `<div class="empty-state"><span class="ms-icon">folder_managed</span><p>لا توجد ملفات أرشيفية مطابقة.</p></div>`;
 }
 
-/* --- مهام الفريق --- */
 function renderTasks() {
   if (!state.features.teamTasks) return;
   const myEmail = normEmail(state.user?.email);
-  let list = state.tasks.filter((t) => isAdmin() || (Array.isArray(t.assignedTo) && (t.assignedTo.includes(myEmail) || t.assignedTo.includes("all"))));
+  let list = state.tasks.filter((t) =>
+    isAdmin() || hasPerm("tasks_manage") || (Array.isArray(t.assignedTo) && (t.assignedTo.includes(myEmail) || t.assignedTo.includes("all")))
+  );
   if (state.taskFilter === "open") list = list.filter((t) => t.status !== "done");
+  else if (state.taskFilter === "in_progress") list = list.filter((t) => t.status === "in_progress");
   else if (state.taskFilter === "done") list = list.filter((t) => t.status === "done");
 
+  const statusLbl = { open: ["جديدة", "pill-info"], in_progress: ["قيد التنفيذ", "pill-warn"], done: ["تم الإنجاز", "pill-ok"] };
   const box = $("tasks-list");
   box.innerHTML = list.length
-    ? list.map((t) => `
-        <div class="row-item task-card ${t.priority === "urgent" ? "task-urgent" : ""} ${t.status === "done" ? "task-done" : ""}">
-          <div class="row-item-main">
-            <div class="inline-actions" style="margin-bottom:4px;">
-              <span class="pill-tag ${t.priority === "urgent" ? "pill-danger" : "pill-info"}">${t.priority === "urgent" ? "عاجلة" : "عادية"}</span>
-              <span class="pill-tag ${t.status === "done" ? "pill-ok" : "pill-warn"}">${t.status === "done" ? "تم الإنجاز" : "قيد التنفيذ"}</span>
-              ${t.dueDate ? `<span class="field-hint">الاستحقاق: ${t.dueDate}</span>` : ""}
+    ? list.map((t) => {
+        const [sl, sc] = statusLbl[t.status || "open"] || statusLbl.open;
+        const linkedBook = t.bookId ? state.products.find((p) => p.id === t.bookId) : null;
+        return `
+          <div class="row-item task-card ${t.priority === "urgent" ? "task-urgent" : ""} ${t.status === "in_progress" ? "task-in-progress" : ""} ${t.status === "done" ? "task-done" : ""}">
+            <div class="row-item-main">
+              <div class="inline-actions" style="margin-bottom:4px;">
+                <span class="pill-tag ${t.priority === "urgent" ? "pill-danger" : "pill-info"}">${t.priority === "urgent" ? "عاجلة" : "عادية"}</span>
+                <span class="pill-tag ${sc}">${sl}</span>
+                ${t.dueDate ? `<span class="field-hint">الاستحقاق: ${t.dueDate}</span>` : ""}
+              </div>
+              <strong class="safe-text">${esc(t.title)}</strong>
+              ${t.description ? `<p class="field-hint safe-text">${esc(t.description)}</p>` : ""}
+              ${t.completionNote ? `<div class="alert-box alert-ok" style="margin-top:6px;padding:7px 10px;font-size:0.78rem;"><strong>تقرير الإنجاز (${esc(t.completedBy || "")}):</strong> ${esc(t.completionNote)}</div>` : ""}
+              <span class="field-hint">المكلّفون: ${esc((t.assignedTo || []).join("، "))} · أصدرها: ${esc(t.createdBy || "الإدارة")}</span>
             </div>
-            <strong class="safe-text">${esc(t.title)}</strong>
-            ${t.description ? `<p class="field-hint safe-text">${esc(t.description)}</p>` : ""}
-            <span class="field-hint">المكلّفون: ${esc((t.assignedTo || []).join("، "))}${t.completedBy ? ` · أنجزها: ${esc(t.completedBy)}` : ""}</span>
-          </div>
-          <div class="row-item-actions">
-            ${t.status !== "done"
-              ? `<button type="button" class="btn btn-success btn-xs" data-done-task="${esc(t.id)}">إتمام المهمة</button>`
-              : `<button type="button" class="btn btn-ghost btn-xs" data-reopen-task="${esc(t.id)}">إعادة فتح</button>`}
-            ${isAdmin() ? `<button type="button" class="btn btn-danger btn-xs" data-del-doc="tasks|${esc(t.id)}|المهمة">حذف</button>` : ""}
-          </div>
-        </div>`).join("")
+            <div class="row-item-actions">
+              ${linkedBook ? `<button type="button" class="btn btn-soft btn-xs" data-complete-product="${esc(linkedBook.id)}">فتح الكتاب</button>` : ""}
+              ${t.status === "open" ? `<button type="button" class="btn btn-soft btn-xs" data-start-task="${esc(t.id)}">بدء التنفيذ</button>` : ""}
+              ${t.status !== "done"
+                ? `<button type="button" class="btn btn-success btn-xs" data-open-complete-task="${esc(t.id)}">إتمام المهمة</button>`
+                : `<button type="button" class="btn btn-ghost btn-xs" data-reopen-task="${esc(t.id)}">إعادة فتح</button>`}
+              ${hasPerm("tasks_manage") ? `<button type="button" class="btn btn-danger btn-xs" data-del-doc="tasks|${esc(t.id)}|المهمة">حذف</button>` : ""}
+            </div>
+          </div>`;
+      }).join("")
     : `<div class="empty-state"><span class="ms-icon">task_alt</span><p>لا توجد مهام في هذه القائمة حالياً.</p></div>`;
 }
 
-/* --- المعارض، المكتبات، الرقمية، التقييمات، التذاكر، الصفحات، الموظفون، التدقيق --- */
 function renderEvents() {
   const grid = $("events-grid");
   if (!grid) return;
@@ -1164,7 +1367,7 @@ function renderBookstores() {
           <article class="item-card">
             <div class="inline-actions">
               <span class="pill-tag ${bs.visible !== false ? "pill-ok" : "pill-neutral"}">${bs.visible !== false ? "ظاهر للقراء" : "داخلي فقط"}</span>
-              ${state.features.erpSystem && bs.consignment !== false ? `<span class="pill-tag ${rem > 0 ? "pill-warn" : "pill-ok"}">عهدة: ${rem} نسخة</span>` : ""}
+              ${state.features.erpSystem && bs.consignment !== false ? `<span class="pill-tag ${rem > 0 ? "pill-warn" : "pill-ok"}">عهدة أمانة: ${rem} نسخة</span>` : ""}
             </div>
             <h4 class="safe-text" style="margin:0;">${esc(bs.name)}</h4>
             <span class="field-hint">${esc(bs.city || "")} ${bs.phone ? `· ${esc(bs.phone)}` : ""}</span>
@@ -1185,11 +1388,21 @@ function renderBookstores() {
 function renderDigital() {
   if (!state.features.digitalLibrary) return;
   $("plans-list").innerHTML = state.plans.length
-    ? state.plans.map((p) => `<div class="row-item"><div class="row-item-main"><strong>${esc(p.name)}</strong><span class="field-hint">${formatMoney(p.price)} · ${p.days || 30} يوم</span></div><button type="button" class="btn btn-danger btn-xs" data-del-doc="plans|${esc(p.id)}|${esc(p.name)}">حذف</button></div>`).join("")
+    ? state.plans.map((p) => `<div class="row-item"><div class="row-item-main"><strong>${esc(p.name)}</strong><span class="field-hint">${formatMoney(p.price)} · ${p.days || 30} يوم</span></div><button type="button" class="btn btn-danger btn-xs" data-del-doc="plans|${esc(p.id)}|باقة ${esc(p.name)}">حذف</button></div>`).join("")
     : `<p class="field-hint">لا توجد باقات بعد.</p>`;
 
   $("subs-list").innerHTML = state.subscriptions.length
-    ? state.subscriptions.map((s) => `<div class="row-item"><div class="row-item-main"><strong dir="ltr">${esc(s.email || s.id)}</strong><span class="field-hint">${s.lifetime ? "مدى الحياة" : `ينتهي: ${fmtDate(s.expiresAt)}`}</span></div><span class="pill-tag ${s.active ? "pill-ok" : "pill-danger"}">${s.active ? "نشط" : "متوقف"}</span></div>`).join("")
+    ? state.subscriptions.map((s) => `
+        <div class="row-item">
+          <div class="row-item-main">
+            <strong dir="ltr">${esc(s.email || s.id)}</strong>
+            <span class="field-hint">${s.lifetime ? "مدى الحياة" : `ينتهي: ${fmtDate(s.expiresAt)}`}${s.note ? ` · ${esc(s.note)}` : ""}</span>
+          </div>
+          <div class="row-item-actions">
+            <span class="pill-tag ${s.active ? "pill-ok" : "pill-danger"}">${s.active ? "نشط" : "متوقف"}</span>
+            <button type="button" class="btn btn-soft btn-xs" data-toggle-sub="${esc(s.id)}">${s.active ? "إيقاف" : "تفعيل"}</button>
+          </div>
+        </div>`).join("")
     : `<p class="field-hint">لا يوجد مشتركون بعد.</p>`;
 }
 
@@ -1197,7 +1410,20 @@ function renderReviews() {
   const box = $("reviews-list");
   if (!box) return;
   box.innerHTML = state.reviews.length
-    ? state.reviews.map((r) => `<div class="row-item"><div class="row-item-main"><strong>${esc(r.productTitle || "كتاب")} — ${"★".repeat(Number(r.rating || 5))}</strong><span class="field-hint">${esc(r.userName || "")}: ${esc(r.comment || "")}</span></div><button type="button" class="btn btn-danger btn-xs" data-del-doc="reviews|${esc(r.id)}|التقييم">حذف</button></div>`).join("")
+    ? state.reviews.map((r) => `
+        <div class="row-item">
+          <div class="row-item-main">
+            <div class="inline-actions" style="margin-bottom:4px;">
+              <strong>${esc(r.productTitle || "كتاب")} — ${"★".repeat(Number(r.rating || 5))}</strong>
+              <span class="pill-tag ${r.hidden ? "pill-danger" : "pill-ok"}">${r.hidden ? "مخفي عن الجمهور" : "ظاهر بالموقع"}</span>
+            </div>
+            <span class="field-hint safe-text">${esc(r.userName || "")}: ${esc(r.comment || "")}</span>
+          </div>
+          <div class="row-item-actions">
+            <button type="button" class="btn btn-soft btn-xs" data-toggle-review="${esc(r.id)}">${r.hidden ? "إظهار" : "إخفاء"}</button>
+            <button type="button" class="btn btn-danger btn-xs" data-del-doc="reviews|${esc(r.id)}|التقييم">حذف</button>
+          </div>
+        </div>`).join("")
     : `<div class="empty-state"><span class="ms-icon">reviews</span><p>لا توجد تقييمات بعد.</p></div>`;
 }
 
@@ -1205,7 +1431,22 @@ function renderTickets() {
   const box = $("tickets-list");
   if (!box) return;
   box.innerHTML = state.tickets.length
-    ? state.tickets.map((t) => `<div class="row-item"><div class="row-item-main"><strong>${esc(t.subject || "رسالة")} — ${esc(t.userName || t.userEmail || "")}</strong><span class="field-hint safe-text">${esc(t.message || "")}</span></div><div class="row-item-actions"><span class="pill-tag ${t.status === "closed" ? "pill-ok" : "pill-warn"}">${t.status === "closed" ? "مغلقة" : "مفتوحة"}</span>${t.status !== "closed" ? `<button type="button" class="btn btn-success btn-xs" data-close-ticket="${esc(t.id)}">إغلاق</button>` : ""}</div></div>`).join("")
+    ? state.tickets.map((t) => `
+        <div class="row-item">
+          <div class="row-item-main">
+            <div class="inline-actions" style="margin-bottom:4px;">
+              <strong>${esc(t.subject || "رسالة")} — ${esc(t.userName || t.userEmail || "")}</strong>
+              <span class="pill-tag ${t.status === "closed" ? "pill-ok" : t.adminReply ? "pill-info" : "pill-warn"}">${t.status === "closed" ? "مغلقة" : t.adminReply ? "تم الرد" : "بانتظار الرد"}</span>
+            </div>
+            <p class="field-hint safe-text">${esc(t.message || "")}</p>
+            ${t.adminReply ? `<div class="alert-box alert-info" style="margin-top:6px;padding:7px 10px;font-size:0.78rem;"><strong>رد الإدارة:</strong> ${esc(t.adminReply)}</div>` : ""}
+          </div>
+          <div class="row-item-actions">
+            <button type="button" class="btn btn-primary btn-xs" data-reply-ticket="${esc(t.id)}">${t.adminReply ? "تعديل الرد" : "الرد على التذكرة"}</button>
+            ${t.status !== "closed" ? `<button type="button" class="btn btn-success btn-xs" data-close-ticket="${esc(t.id)}">إغلاق</button>` : `<button type="button" class="btn btn-ghost btn-xs" data-reopen-ticket="${esc(t.id)}">إعادة فتح</button>`}
+            <button type="button" class="btn btn-danger btn-xs" data-del-doc="tickets|${esc(t.id)}|التذكرة">حذف</button>
+          </div>
+        </div>`).join("")
     : `<div class="empty-state"><span class="ms-icon">support_agent</span><p>لا توجد تذاكر دعم حالياً.</p></div>`;
 }
 
@@ -1213,7 +1454,7 @@ function renderPages() {
   const grid = $("pages-list");
   if (!grid) return;
   grid.innerHTML = state.pages.length
-    ? state.pages.map((pg) => `<article class="item-card"><h4 style="margin:0;">${esc(pg.title)}</h4><span class="field-hint">${pg.published !== false ? "منشورة" : "مسودة"}</span><div class="item-card-foot"><button type="button" class="btn btn-soft btn-xs" data-edit-page="${esc(pg.id)}">تعديل</button><button type="button" class="btn btn-danger btn-xs" data-del-doc="pages|${esc(pg.id)}|${esc(pg.title)}">حذف</button></div></article>`).join("")
+    ? state.pages.map((pg) => `<article class="item-card"><h4 style="margin:0;">${esc(pg.title)}</h4><span class="field-hint">${pg.published !== false ? "منشورة بالموقع" : "مسودة"}</span><div class="item-card-foot"><button type="button" class="btn btn-soft btn-xs" data-edit-page="${esc(pg.id)}">تعديل</button><button type="button" class="btn btn-danger btn-xs" data-del-doc="pages|${esc(pg.id)}|صفحة ${esc(pg.title)}">حذف</button></div></article>`).join("")
     : `<div class="empty-state"><span class="ms-icon">article</span><p>لا توجد صفحات مضافة.</p></div>`;
 }
 
@@ -1221,19 +1462,29 @@ function renderStaff() {
   const grid = $("staff-grid");
   if (!grid) return;
   grid.innerHTML = state.staff.length
-    ? state.staff.map((s) => `
-        <article class="item-card">
-          <div class="inline-actions" style="justify-content:space-between;">
-            <strong>${esc(s.name || s.id)}</strong>
-            <span class="pill-tag ${s.active !== false ? "pill-ok" : "pill-danger"}">${s.active !== false ? "نشط" : "موقوف"}</span>
-          </div>
-          <span class="field-hint" dir="ltr" style="text-align:right;">${esc(s.id)}</span>
-          <span class="field-hint">${esc(s.title || "موظف")} · ${(s.perms || []).length} صلاحيات</span>
-          <div class="item-card-foot">
-            <button type="button" class="btn btn-soft btn-xs" data-edit-staff="${esc(s.id)}">تعديل الصلاحيات</button>
-            <button type="button" class="btn btn-danger btn-xs" data-del-doc="staff|${esc(s.id)}|الموظف ${esc(s.name || s.id)}">حذف</button>
-          </div>
-        </article>`).join("")
+    ? state.staff.map((s) => {
+        const opsCount = state.auditLogs.filter((l) => normEmail(l.actorEmail) === normEmail(s.id)).length;
+        return `
+          <article class="item-card">
+            <div class="inline-actions" style="justify-content:space-between;">
+              <strong>${esc(s.name || s.id)}</strong>
+              <span class="pill-tag ${s.active !== false ? "pill-ok" : "pill-danger"}">${s.active !== false ? "نشط" : "موقوف"}</span>
+            </div>
+            <span class="field-hint" dir="ltr" style="text-align:right;">${esc(s.id)}</span>
+            <div class="inline-actions">
+              <span class="pill-tag pill-neutral">${esc(s.title || "موظف")}</span>
+              <span class="pill-tag pill-info">${(s.perms || []).length} صلاحيات</span>
+              <span class="pill-tag pill-accent">${opsCount} عملية موثقة</span>
+            </div>
+            <div class="item-card-foot">
+              <div class="inline-actions">
+                <button type="button" class="btn btn-primary btn-xs" data-inspect-staff="${esc(s.id)}|${esc(s.name || s.id)}">فحص سجل عملياته</button>
+                <button type="button" class="btn btn-soft btn-xs" data-edit-staff="${esc(s.id)}">الصلاحيات</button>
+              </div>
+              <button type="button" class="btn btn-danger btn-xs" data-del-doc="staff|${esc(s.id)}|الموظف ${esc(s.name || s.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
     : `<div class="empty-state"><span class="ms-icon">badge</span><p>لم يُضف أي موظف بعد.</p></div>`;
 }
 
@@ -1243,21 +1494,38 @@ function renderAuditLogs() {
   const q = normAr($("audit-search")?.value || "");
   const from = $("audit-date-from")?.value || "";
   const to = $("audit-date-to")?.value || "";
+
+  const inspectBanner = $("audit-inspect-banner");
+  if (state.inspectStaffEmail) {
+    inspectBanner.classList.remove("hidden");
+    $("audit-inspect-label").textContent = `فحص سجل عمليات الموظف: ${state.inspectStaffName} (${state.inspectStaffEmail})`;
+  } else {
+    inspectBanner.classList.add("hidden");
+  }
+
   const list = state.auditLogs.filter((l) => {
     if (!isAdmin() && normEmail(l.actorEmail) !== normEmail(state.user?.email)) return false;
+    if (state.inspectStaffEmail && normEmail(l.actorEmail) !== normEmail(state.inspectStaffEmail)) return false;
     if (from && (l.dateString || "") < from) return false;
     if (to && (l.dateString || "") > to) return false;
-    if (q && !normAr(`${l.actorName} ${l.action} ${l.details}`).includes(q)) return false;
+    if (q && !normAr(`${l.actorName} ${l.actorEmail} ${l.action} ${l.details}`).includes(q)) return false;
     return true;
   });
 
   box.innerHTML = list.length
-    ? list.slice(0, 100).map((l) => `<div class="row-item"><div class="row-item-main"><strong>${esc(l.action)} — <span style="color:var(--brand);">${esc(l.actorName)}</span></strong><span class="field-hint safe-text">${esc(l.details)}</span></div><span class="pill-tag pill-neutral">${l.dateString || fmtDate(l.createdAt)}</span></div>`).join("")
+    ? list.slice(0, 120).map((l) => `
+        <div class="row-item">
+          <div class="row-item-main">
+            <strong>${esc(l.action)} — <span style="color:var(--brand);">${esc(l.actorName)}</span></strong>
+            <span class="field-hint safe-text">${esc(l.details)}</span>
+          </div>
+          <span class="pill-tag pill-neutral">${l.dateString || fmtDate(l.createdAt)}</span>
+        </div>`).join("")
     : `<div class="empty-state"><span class="ms-icon">history</span><p>لا توجد سجلات مطابقة.</p></div>`;
 }
 
 /* ==========================================================================
-   10. نوافذ الإدخال والتعديل (الكتاب المرن، البكج، الكوبون، المؤلف، إلخ)
+   10. النوافذ الذكية: الكتاب + الاستكمال المباشر + الكاتب السريع + التفاصيل + التقارير
    ========================================================================== */
 
 function openModal(id) {
@@ -1319,21 +1587,29 @@ function updateLiveProductCompleteness() {
   };
   const c = computeBookCompleteness(draft);
   $("mp-comp-pct").textContent = `${c.pct}%`;
+  $("mp-comp-pct").className = `pill-tag ${c.pct === 100 ? "pill-ok" : "pill-warn"}`;
   $("mp-comp-fill").style.width = `${c.pct}%`;
   $("mp-comp-fill").className = `progress-fill ${c.cls}`;
-  $("mp-comp-missing").textContent = c.missing.length ? `المتبقي للاكتمال: ${c.missing.join("، ")}` : "مكتمل 100% — ممتاز!";
+  $("mp-comp-missing").textContent = c.missing.length ? `الحقول المتبقية للاكتمال: ${c.missing.join("، ")}` : "مكتمل 100% — ممتاز!";
 }
 
-function openProductModal(editId = "") {
+/* فتح نافذة الكتاب؛ وعند focusMissing=true تفتح الأقسام الناقصة تلقائياً وتُبرز حقولها الفارغة */
+function openProductModal(editId = "", focusMissing = false) {
   populateSelectsForModals();
   $("form-product").reset();
   $("prod-dup-warning").classList.add("hidden");
+  $("quick-author-inline").classList.add("hidden");
+  $$(".field-missing-highlight", $("form-product")).forEach((el) => el.classList.remove("field-missing-highlight"));
   ["prod-cover-preview", "prod-back-cover-preview", "prod-spread-cover-preview"].forEach((id) => $(id).classList.add("hidden"));
+  $("details-prod-editorial").open = false;
+  if ($("details-prod-erp")) $("details-prod-erp").open = false;
 
   const b = editId ? state.products.find((p) => p.id === editId) : null;
   $("prod-id").value = b ? b.id : "";
-  $("mp-heading").textContent = b ? `تعديل واستكمال: ${b.title}` : "إضافة كتاب جديد (سريع ومرن)";
-  $("mp-meta-stamp").textContent = b ? `أضافه: ${b.createdByName || "الإدارة"} · آخر تحديث: ${b.updatedByName || "—"}` : "أدخل البيانات الأساسية أولاً، ويمكن استكمال الباقي لاحقاً";
+  $("mp-heading").textContent = b ? (focusMissing ? `استكمال نواقص: ${b.title}` : `تعديل: ${b.title}`) : "إضافة كتاب جديد (سريع ومرن)";
+  $("mp-meta-stamp").textContent = b
+    ? `أضافه: ${b.createdByName || "الإدارة"} · آخر تحديث: ${b.updatedByName || "—"}`
+    : "أدخل الأساسيات للنشر الفوري أو أنشئ الكاتب سريعاً من نفس الشاشة، ويمكن استكمال الباقي لاحقاً";
 
   if (b) {
     $("prod-title").value = b.title || "";
@@ -1358,13 +1634,127 @@ function openProductModal(editId = "") {
     $("prod-author-access").value = b.authorAccessMode || "full_download";
     $("prod-contract-notes").value = b.contractNotes || "";
     $("prod-epub-status").textContent = b.epubKey ? `✓ مرفوع في R2 (${b.epubKey})` : "";
+    $("prod-preview-status").textContent = b.previewUrl ? "✓ عينة PDF مرفوعة" : "";
 
     if (b.coverUrl) { $("prod-cover-preview").src = b.coverUrl; $("prod-cover-preview").classList.remove("hidden"); }
     if (b.backCoverUrl) { $("prod-back-cover-preview").src = b.backCoverUrl; $("prod-back-cover-preview").classList.remove("hidden"); }
     if (b.spreadCoverUrl) { $("prod-spread-cover-preview").src = b.spreadCoverUrl; $("prod-spread-cover-preview").classList.remove("hidden"); }
   }
+
   updateLiveProductCompleteness();
   openModal("modal-product");
+
+  if (focusMissing && b) {
+    const comp = computeBookCompleteness(b);
+    if (comp.missingEditorial) $("details-prod-editorial").open = true;
+    if (comp.missingErp && state.features.erpSystem && $("details-prod-erp")) $("details-prod-erp").open = true;
+
+    comp.missingFieldIds.forEach((fid) => $(fid)?.classList.add("field-missing-highlight"));
+    const firstMissing = comp.missingFieldIds.map((fid) => $(fid)).find(Boolean);
+    if (firstMissing) {
+      setTimeout(() => {
+        firstMissing.scrollIntoView({ behavior: "smooth", block: "center" });
+        firstMissing.focus();
+      }, 120);
+    }
+  }
+}
+
+/* نافذة التحليل المالي والمخزني الكامل للكتاب الواحد + فسخ العقد */
+function openBookDetailModal(bookId) {
+  const b = state.products.find((p) => p.id === bookId);
+  if (!b) return;
+  const bookSales = state.sales.filter((s) => s.bookId === b.id);
+  const rev = bookSales.reduce((s, x) => s + Number(x.totalAmount || 0), 0);
+  const authCut = bookSales.reduce((s, x) => s + Number(x.authorCut || 0), 0);
+  let allocExp = 0;
+  state.expenses.forEach((e) => {
+    if (Array.isArray(e.bookIds) && e.bookIds.includes(b.id)) allocExp += Number(e.amount || 0) / e.bookIds.length;
+  });
+  const netBook = rev - authCut - allocExp;
+  const contract = getContractStatus(b);
+
+  $("mbd-title").textContent = `تحليل وتفاصيل الكتاب: ${b.title}`;
+  $("mbd-body").innerHTML = `
+    <div class="wallet-summary-grid">
+      <div class="calc-res-box"><span>إجمالي المبيعات</span><strong class="money-pos">${formatMoney(rev)}</strong></div>
+      <div class="calc-res-box"><span>نصيب المؤلف (${b.royaltyRate || 0}%)</span><strong>${formatMoney(authCut)}</strong></div>
+      <div class="calc-res-box"><span>مصاريف وحملات</span><strong class="money-neg">${formatMoney(allocExp)}</strong></div>
+    </div>
+    <div class="glass-inset" style="padding:12px;font-size:0.84rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;">
+      <div>
+        <strong>صافي ربح الدار من الكتاب:</strong> <span class="${netBook >= 0 ? "money-pos" : "money-neg"}">${formatMoney(netBook)}</span><br>
+        <strong>المبيعات:</strong> ${Number(b.copiesSold || 0)} ورقية · ${Number(b.digitalCopiesSold || 0)} رقمية · <strong>المخزون الورقي:</strong> ${Number(b.stock || 0)} نسخة
+      </div>
+      <div>
+        <span class="pill-tag ${contract.cls}">${contract.label}</span>
+        <div class="field-hint" style="margin-top:4px;">بداية العقد: ${b.contractDate || "—"} (${b.contractMonths || 24} شهر)</div>
+      </div>
+    </div>
+    <div class="inline-actions" style="justify-content:flex-end;padding-top:10px;border-top:1px solid var(--border-subtle);">
+      <button type="button" class="btn btn-soft btn-sm" id="btn-mbd-edit">تعديل واستكمال</button>
+      <button type="button" class="btn btn-success btn-sm" id="btn-mbd-sell">تسجيل بيع للكتاب</button>
+      ${isAdmin() ? `<button type="button" class="btn btn-danger btn-sm" id="btn-mbd-term">${b.isTerminated ? "إعادة تفعيل العقد" : "فسخ العقد"}</button>` : ""}
+    </div>`;
+
+  $("btn-mbd-edit")?.addEventListener("click", () => openProductModal(b.id, true));
+  $("btn-mbd-sell")?.addEventListener("click", () => { openDirectSaleModal(b.id); });
+  $("btn-mbd-term")?.addEventListener("click", () => {
+    askSafetyConfirm({
+      title: b.isTerminated ? "إعادة تفعيل عقد الكتاب" : "فسخ عقد الكتاب",
+      type: b.isTerminated ? "ok" : "danger",
+      impacts: [{ kind: b.isTerminated ? "pos" : "neg", text: b.isTerminated ? "سيعود العقد سارياً للكتاب." : "سيُوسم العقد كمفسوخ ويُوقف البيع الورقي للكتاب." }],
+      onConfirm: async () => {
+        await updateDoc(doc(db, "products", b.id), { isTerminated: !b.isTerminated, updatedAt: serverTimestamp() });
+        await logAudit("تحديث حالة عقد", `${!b.isTerminated ? "فسخ" : "تفعيل"} عقد كتاب «${b.title}»`, b.id);
+        showToast("تم تحديث حالة العقد", "", "success");
+      }
+    });
+  });
+
+  openModal("modal-book-detail");
+}
+
+/* نافذة التقارير الجاهزة للمؤلف (ترحيب + كشف حساب + تحديث بنكي) مع واتساب وبريد */
+function openAuthorReportModal(authorId) {
+  const a = state.authors.find((x) => x.id === authorId);
+  if (!a) return;
+  $("mar-author-id").value = a.id;
+  $("mar-title").textContent = `تقرير ورسالة رسمية للمؤلف: ${a.name}`;
+  buildAuthorReportText();
+  openModal("modal-author-report");
+}
+
+function buildAuthorReportText() {
+  const a = state.authors.find((x) => x.id === $("mar-author-id").value);
+  if (!a) return;
+  const type = $("mar-type").value;
+  const storeName = state.store?.storeName || "دار صفقات كتابية";
+  const storeUrl = state.store?.storeUrl || DEFAULT_STORE_URL;
+  const aBooks = state.products.filter((p) => !p.trashed && (p.authorId === a.id || (a.email && normEmail(p.authorEmail) === normEmail(a.email))));
+  const aSales = state.sales.filter((s) => s.authorId === a.id || (a.email && normEmail(s.authorEmail) === normEmail(a.email)));
+  const aPayouts = state.payouts.filter((p) => p.authorId === a.id);
+
+  const earned = aSales.reduce((s, x) => s + Number(x.authorCut || 0), 0);
+  const paid = aPayouts.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const bal = Math.max(0, earned - paid);
+  const paper = aSales.filter((s) => s.copyFormat !== "digital").reduce((s, x) => s + Number(x.qty || 0), 0);
+  const dig = aSales.filter((s) => s.copyFormat === "digital").reduce((s, x) => s + Number(x.qty || 0), 0);
+
+  let txt = "";
+  if (type === "welcome") {
+    txt = `السلام عليكم أ. ${a.name}\nأهلاً بك في ${storeName}.\n\nتم اعتماد ملفك وربط أعمالك بحسابك الموحّد في موقع الدار:\n${storeUrl}\nالبريد المعتمد للدخول: ${a.email || "—"}\n\nنتمنى لك كل التوفيق والانتشار الدائم لإصداراتك.`;
+  } else if (type === "bank_fix") {
+    txt = `تحية طيبة أ. ${a.name}،\nنرجو منكم تزويدنا ببياناتكم البنكية أو تحديثها (الاسم الرباعي، اسم البنك أو المحفظة، رقم الحساب / IBAN، والدولة) لنتمكن من تحويل مستحقاتكم المالية من ${storeName} دون تأخير.`;
+  } else {
+    const lines = aBooks.map((b) => {
+      const bSales = aSales.filter((s) => s.bookId === b.id);
+      const bCut = bSales.reduce((s, x) => s + Number(x.authorCut || 0), 0);
+      return `• ${b.title}: ورقي (${Number(b.copiesSold || 0)}) · رقمي (${Number(b.digitalCopiesSold || 0)}) · حصتكم: ${formatMoney(bCut)}`;
+    }).join("\n");
+    txt = `كشف حساب المؤلف | أ. ${a.name}\n${storeName} • ${todayStr()}\n\n${lines || "• لا توجد مبيعات مسجلة بعد"}\n\n- إجمالي النسخ الورقية المباعة: ${paper}\n- إجمالي النسخ الإلكترونية المباعة: ${dig}\n- إجمالي الأرباح المحققة: ${formatMoney(earned)}\n- إجمالي الحوالات المسددة: ${formatMoney(paid)}\n- الرصيد المتبقي للسحب: ${formatMoney(bal)}`;
+  }
+  $("mar-text").value = txt;
 }
 
 function renderSectionsModalList() {
@@ -1416,12 +1806,19 @@ function populateSettingsForms() {
   $("set-pg-provider").value = s.paymentGateway?.provider || "none";
   $("set-pg-public-key").value = s.paymentGateway?.publicKey || "";
 
-  if (s.logoUrl) { $("set-logo-preview").src = s.logoUrl; $("set-logo-preview").classList.remove("hidden"); }
+  const hasLogo = Boolean(s.logoUrl);
+  $("set-logo-preview").classList.toggle("hidden", !hasLogo);
+  $("btn-del-logo").classList.toggle("hidden", !hasLogo);
+  if (hasLogo) $("set-logo-preview").src = s.logoUrl;
+
   populateDevForm();
 }
 
 function populateDevForm() {
   const f = { ...DEFAULT_FEATURES, ...(state.store?.features || {}) };
+  const t = { ...DEFAULT_THEME, ...(state.store?.theme || {}) };
+  const l = { ...DEFAULT_LAYOUT, ...(state.store?.layout || {}) };
+
   $("dev-feat-erp").checked = Boolean(f.erpSystem);
   $("dev-feat-author-fin").checked = Boolean(f.showAuthorFinancials);
   $("dev-feat-sub-share").checked = Boolean(f.subRevenueShare);
@@ -1430,17 +1827,57 @@ function populateDevForm() {
   $("dev-feat-digital").checked = Boolean(f.digitalLibrary);
   $("dev-feat-payments").checked = Boolean(f.onlinePayments);
 
-  $("dev-bridge-url").value = state.bridgeUrl || DEFAULT_BRIDGE_URL;
-  $("dev-color-brand").value = state.store?.theme?.brand || "#8b1a2b";
-  $("dev-color-accent").value = state.store?.theme?.accent || "#b88435";
-  $("dev-owner-email").value = state.accessDoc?.ownerEmail || FALLBACK_OWNER;
+  $("dev-color-brand").value = t.brand;
+  $("dev-color-accent").value = t.accent;
+  $("dev-color-ink").value = t.ink;
+  $("dev-color-ink-sec").value = t.inkSec;
+  $("dev-color-bg").value = t.bg;
+  $("dev-color-bg-alt").value = t.bgAlt;
+  $("dev-color-orb1").value = t.orb1;
+  $("dev-color-orb2").value = t.orb2;
+  $("dev-color-orb3").value = t.orb3;
+  $("dev-glass-alpha").value = t.glassAlpha;
+  $("dev-glass-alpha-val").textContent = `${t.glassAlpha}%`;
+  $("dev-animated-bg").checked = t.animatedBg !== false;
 
-  if (state.store?.faviconUrl) { $("dev-favicon-preview").src = state.store.faviconUrl; $("dev-favicon-preview").classList.remove("hidden"); }
-  if (state.store?.ogImageUrl) { $("dev-og-preview").src = state.store.ogImageUrl; $("dev-og-preview").classList.remove("hidden"); }
+  $("dev-layout-cols").value = String(l.gridCols || 4);
+  $("dev-layout-logo-h").value = l.logoHeight || 40;
+  $("dev-logo-h-val").textContent = `${l.logoHeight || 40}px`;
+  $("dev-ann-enabled").checked = Boolean(l.announcementEnabled);
+  $("dev-ann-text").value = l.announcementText || "";
+  $("dev-ann-link").value = l.announcementLink || "";
+  $("dev-show-authors").checked = l.showAuthors !== false;
+  $("dev-show-bookstores").checked = l.showBookstores !== false;
+  $("dev-show-events").checked = l.showEvents !== false;
+  $("dev-show-reviews").checked = l.showReviews !== false;
+  $("dev-show-rawi").checked = Boolean(l.showRawiAssistant);
+
+  const setImg = (url, prevId, btnId) => {
+    const ok = Boolean(url);
+    $(prevId).classList.toggle("hidden", !ok);
+    $(btnId).classList.toggle("hidden", !ok);
+    if (ok) $(prevId).src = url;
+  };
+  setImg(state.store?.faviconUrl, "dev-favicon-preview", "btn-del-favicon");
+  setImg(state.store?.ogImageUrl, "dev-og-preview", "btn-del-og");
+  setImg(state.store?.siteIconUrl, "dev-siteicon-preview", "btn-del-siteicon");
+
+  $("dev-bridge-url").value = state.bridgeUrl || DEFAULT_BRIDGE_URL;
+  $("dev-owner-email").value = state.accessDoc?.ownerEmail || FALLBACK_OWNER;
+  renderSysadminsList();
+}
+
+function renderSysadminsList() {
+  const box = $("dev-sysadmins-list");
+  if (!box) return;
+  box.innerHTML = state.sysadminEmails.map((em) => {
+    const locked = FALLBACK_SYSADMINS.includes(em);
+    return `<span class="sysadmin-chip" dir="ltr">${esc(em)}${locked ? "" : `<button type="button" data-del-sysadmin="${esc(em)}" title="إزالة">✕</button>`}</span>`;
+  }).join("");
 }
 
 /* ==========================================================================
-   11. ربط الأحداث وحفظ النماذج
+   11. ربط الأحداث والتفاعلات الكاملة
    ========================================================================== */
 
 function switchTab(tabId) {
@@ -1456,7 +1893,6 @@ function switchTab(tabId) {
 }
 
 function bindEvents() {
-  // الدخول والخروج
   $("btn-google-login")?.addEventListener("click", async () => {
     try { await signInWithPopup(auth, googleProvider); }
     catch (err) {
@@ -1466,13 +1902,14 @@ function bindEvents() {
   });
   $("btn-logout")?.addEventListener("click", () => signOut(auth));
 
-  // القائمة الجانبية والتنقل
   $("btn-open-sidebar")?.addEventListener("click", () => { $("admin-sidebar").classList.add("open"); $("sidebar-backdrop").classList.remove("hidden"); });
   $("btn-close-sidebar")?.addEventListener("click", () => { $("admin-sidebar").classList.remove("open"); $("sidebar-backdrop").classList.add("hidden"); });
   $("sidebar-backdrop")?.addEventListener("click", () => { $("admin-sidebar").classList.remove("open"); $("sidebar-backdrop").classList.add("hidden"); });
-  $$(".nav-item[data-tab]").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+  $$(".nav-item[data-tab]").forEach((btn) => btn.addEventListener("click", () => {
+    if (btn.dataset.tab === "audit") { state.inspectStaffEmail = ""; state.inspectStaffName = ""; }
+    switchTab(btn.dataset.tab);
+  }));
 
-  // إغلاق النوافذ
   $$(".modal-close").forEach((b) => b.addEventListener("click", closeAllModals));
   $("btn-sc-cancel")?.addEventListener("click", closeAllModals);
   $("modal-backdrop")?.addEventListener("click", (e) => { if (e.target === $("modal-backdrop")) closeAllModals(); });
@@ -1482,13 +1919,13 @@ function bindEvents() {
     if (cb) await cb();
   });
 
-  // أزرار سريعة في النظرة العامة
+  // أزرار سريعة
   $("btn-ov-quick-book")?.addEventListener("click", () => openProductModal());
   $("btn-ov-quick-sale")?.addEventListener("click", () => openDirectSaleModal());
   $("btn-ov-quick-task")?.addEventListener("click", () => openTaskModal());
   $("btn-ov-goto-incomplete")?.addEventListener("click", () => { state.catFilter = "incomplete"; switchTab("catalog"); renderCatalog(); });
 
-  // الكتب والأقسام
+  // الكتب والأقسام + إنشاء الكاتب السريع من داخل نافذة الكتاب
   $("btn-add-product")?.addEventListener("click", () => openProductModal());
   $("btn-add-section")?.addEventListener("click", () => { renderSectionsModalList(); openModal("modal-sections"); });
   $("catalog-search")?.addEventListener("input", renderCatalog);
@@ -1498,7 +1935,46 @@ function bindEvents() {
     renderCatalog();
   }));
 
-  // حساب اكتمال الكتاب لحظياً + كاشف التكرار الذكي
+  $("btn-quick-author-toggle")?.addEventListener("click", () => {
+    $("quick-author-inline").classList.toggle("hidden");
+    if (!$("quick-author-inline").classList.contains("hidden")) $("qa-name").focus();
+  });
+  $("btn-qa-close")?.addEventListener("click", () => $("quick-author-inline").classList.add("hidden"));
+  $("btn-qa-save")?.addEventListener("click", async () => {
+    const name = $("qa-name").value.trim();
+    if (!name) return showToast("أدخل اسم الكاتب", "", "warning");
+    const btn = $("btn-qa-save");
+    btn.disabled = true;
+    try {
+      const ref = await addDoc(collection(db, "authors"), {
+        name,
+        email: normEmail($("qa-email").value),
+        phone: $("qa-phone").value.trim(),
+        visible: true,
+        restricted: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      // إضافة فورية في القائمة واختياره مباشرة دون مغادرة شاشة الكتاب
+      const opt = document.createElement("option");
+      opt.value = ref.id;
+      opt.textContent = name;
+      $("prod-author").appendChild(opt);
+      $("prod-author").value = ref.id;
+      $("qa-name").value = "";
+      $("qa-email").value = "";
+      $("qa-phone").value = "";
+      $("quick-author-inline").classList.add("hidden");
+      updateLiveProductCompleteness();
+      await logAudit("إضافة كاتب سريع", `إنشاء الكاتب «${name}» من داخل نافذة الكتاب`, ref.id);
+      showToast("تم إنشاء الكاتب واختياره", name, "success");
+    } catch (err) {
+      showToast("تعذّر إنشاء الكاتب", err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $("form-product")?.addEventListener("input", updateLiveProductCompleteness);
   $("form-product")?.addEventListener("change", updateLiveProductCompleteness);
   $("prod-title")?.addEventListener("input", () => {
@@ -1560,19 +2036,17 @@ function bindEvents() {
       const fBack = $("prod-back-cover-file").files[0];
       const fSpread = $("prod-spread-cover-file").files[0];
       const fEpub = $("prod-epub-file").files[0];
+      const fPreview = $("prod-preview-file").files[0];
 
-      if (fFront) payload.coverUrl = (await uploadToR2(fFront, "covers")).url;
-      if (fBack) payload.backCoverUrl = (await uploadToR2(fBack, "covers")).url;
-      if (fSpread) payload.spreadCoverUrl = (await uploadToR2(fSpread, "covers")).url;
-      if (fEpub) {
-        const up = await uploadToR2(fEpub, "books");
-        payload.epubKey = up.key;
-        payload.digitalAvailable = true;
-      }
+      if (fFront) { const u = await uploadToR2(fFront, "covers"); payload.coverUrl = u.url; payload.coverKey = u.key; }
+      if (fBack) { const u = await uploadToR2(fBack, "covers"); payload.backCoverUrl = u.url; payload.backCoverKey = u.key; }
+      if (fSpread) { const u = await uploadToR2(fSpread, "covers"); payload.spreadCoverUrl = u.url; payload.spreadCoverKey = u.key; }
+      if (fEpub) { const u = await uploadToR2(fEpub, "books"); payload.epubKey = u.key; payload.digitalAvailable = true; }
+      if (fPreview) { const u = await uploadToR2(fPreview, "previews"); payload.previewUrl = u.url; payload.previewKey = u.key; }
 
       if (id) {
         await updateDoc(doc(db, "products", id), payload);
-        await logAudit("تحديث كتاب", `تعديل واستكمال كتاب «${payload.title}»`, id);
+        await logAudit("تحديث واستكمال كتاب", `تحديث كتاب «${payload.title}»`, id);
       } else {
         payload.createdByName = state.displayName;
         payload.createdByEmail = normEmail(state.user.email);
@@ -1594,7 +2068,7 @@ function bindEvents() {
     }
   });
 
-  // البكجات
+  // البكجات والكوبونات والمؤلفون وتقاريرهم
   $("btn-add-bundle")?.addEventListener("click", () => openBundleModal());
   $("bundle-books-checklist")?.addEventListener("change", recalcBundleSavings);
   $("bundle-price")?.addEventListener("input", recalcBundleSavings);
@@ -1605,7 +2079,7 @@ function bindEvents() {
   $("form-bundle")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const bookIds = $$("#bundle-books-checklist input:checked").map((c) => c.value);
-    if (bookIds.length < 2) return showToast("اختر كتابين على الأقل", "البكج الجماعي يجب أن يضم كتابين فأكثر.", "warning");
+    if (bookIds.length < 2) return showToast("اختر كتابين على الأقل", "البكج الجماعي يضم كتابين فأكثر.", "warning");
     const id = $("bundle-id").value;
     const payload = {
       title: $("bundle-title").value.trim(),
@@ -1624,24 +2098,18 @@ function bindEvents() {
     showToast("تم حفظ البكج بنجاح", "", "success");
   });
 
-  // الكوبونات
-  $("btn-add-coupon")?.addEventListener("click", () => {
-    populateSelectsForModals();
-    $("form-coupon").reset();
-    $("cp-books-wrap").classList.add("hidden");
-    openModal("modal-coupon");
-  });
+  $("btn-add-coupon")?.addEventListener("click", () => { populateSelectsForModals(); $("form-coupon").reset(); $("cp-books-wrap").classList.add("hidden"); openModal("modal-coupon"); });
   $("cp-type")?.addEventListener("change", (e) => {
     const v = e.target.value;
     $("cp-books-wrap").classList.toggle("hidden", !v.startsWith("book_"));
-    $("cp-val-label").textContent = v === "free_sub" ? "عدد أيام الاشتراك المجاني *" : v.includes("percent") ? "نسبة الخصم (%) *" : "مبلغ الخصم الثابت *";
+    $("cp-val-label").textContent = v === "free_sub" ? "عدد أيام الاشتراك *" : v.includes("percent") ? "نسبة الخصم (%) *" : "مبلغ الخصم الثابت *";
   });
   $("form-coupon")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const code = $("cp-code").value.trim().toUpperCase().replace(/\s+/g, "");
     const type = $("cp-type").value;
     const bookIds = type.startsWith("book_") ? $$("#cp-books-checklist input:checked").map((c) => c.value) : [];
-    if (type.startsWith("book_") && !bookIds.length) return showToast("اختر الكتب المستهدفة", "", "warning");
+    if (type.startsWith("book_") && !bookIds.length) return showToast("اختر الكتب المستهدفة للكوبون", "", "warning");
     await setDoc(doc(db, "coupons", code), {
       type,
       value: Number($("cp-value").value || 0),
@@ -1654,12 +2122,11 @@ function bindEvents() {
       active: $("cp-active").checked,
       createdAt: serverTimestamp()
     });
-    await logAudit("إنشاء كوبون ذكي", `الكوبون ${code} (${type})`);
+    await logAudit("إنشاء كوبون ذكي", `${code} (${type})`);
     closeAllModals();
     showToast("تم حفظ الكوبون", code, "success");
   });
 
-  // المؤلفون
   $("btn-add-author")?.addEventListener("click", () => { $("form-author").reset(); $("auth-id").value = ""; $("ma-heading").textContent = "إضافة مؤلف جديد"; openModal("modal-author"); });
   $("authors-search")?.addEventListener("input", renderAuthors);
   $("form-author")?.addEventListener("submit", async (e) => {
@@ -1687,15 +2154,33 @@ function bindEvents() {
     showToast("تم حفظ ملف المؤلف", "", "success");
   });
 
-  // الطلبات
+  $("mar-type")?.addEventListener("change", buildAuthorReportText);
+  $("btn-mar-copy")?.addEventListener("click", () => { navigator.clipboard.writeText($("mar-text").value); showToast("تم نسخ النص", "", "success"); });
+  $("btn-mar-whatsapp")?.addEventListener("click", () => {
+    const a = state.authors.find((x) => x.id === $("mar-author-id").value);
+    if (!a?.phone) return showToast("لا يوجد رقم واتساب محفوظ لهذا المؤلف", "يمكنك نسخ النص أو إضافة الرقم من تعديل المؤلف.", "warning");
+    window.open(buildWhatsAppUrl(a.phone, $("mar-text").value), "_blank");
+  });
+  $("btn-mar-email")?.addEventListener("click", () => {
+    const a = state.authors.find((x) => x.id === $("mar-author-id").value);
+    if (!a?.email) return showToast("لا يوجد بريد محفوظ لهذا المؤلف", "", "warning");
+    window.location.href = `mailto:${encodeURIComponent(a.email)}?subject=${encodeURIComponent("بيان رسمي | " + (state.store?.storeName || "دار صفقات كتابية"))}&body=${encodeURIComponent($("mar-text").value)}`;
+  });
+
+  // الطلبات والمالية
   $$("[data-ord-filter]").forEach((b) => b.addEventListener("click", () => {
     state.ordFilter = b.dataset.ordFilter;
     $$("[data-ord-filter]").forEach((x) => x.classList.toggle("active", x === b));
     renderOrders();
   }));
 
-  // المالية: البيع المباشر، المصروفات، الدفعات، الفلاتر، وتوزيع الاشتراكات
-  $("btn-erp-new-sale")?.addEventListener("click", openDirectSaleModal);
+  $$(".js-chart-type").forEach((b) => b.addEventListener("click", () => {
+    state.chartType = b.dataset.ctype;
+    $$(".js-chart-type").forEach((x) => { x.className = `btn ${x === b ? "btn-primary" : "btn-ghost"} btn-xs js-chart-type`; });
+    renderErpChart();
+  }));
+
+  $("btn-erp-new-sale")?.addEventListener("click", () => openDirectSaleModal());
   $("btn-erp-new-expense")?.addEventListener("click", () => { populateSelectsForModals(); $("form-expense").reset(); $("exp-books-wrap").classList.add("hidden"); $("exp-event-wrap").classList.add("hidden"); openModal("modal-expense"); });
   $("btn-erp-new-payout")?.addEventListener("click", () => { populateSelectsForModals(); $("form-payout").reset(); $("pay-bank-preview").textContent = "اختر المؤلف لعرض بياناته البنكية."; openModal("modal-payout"); });
 
@@ -1706,7 +2191,7 @@ function bindEvents() {
     if (!b) return;
     const fmt = $("ds-format").value;
     const qty = Math.max(1, Number($("ds-qty").value || 1));
-    if (fmt === "paper" && Number(b.stock || 0) < qty) return showToast("مخزون غير كافٍ", `المتوفر بالمستودع (${Number(b.stock || 0)}) نسخة فقط.`, "error");
+    if (fmt === "paper" && Number(b.stock || 0) < qty) return showToast("مخزون غير كافٍ", `المتوفر (${Number(b.stock || 0)}) نسخة فقط.`, "error");
     const disc = Number($("ds-disc").value || 0);
     const unit = fmt === "digital" ? Number(b.digitalPrice || b.price || 0) : Number(b.price || 0);
     const total = Number((qty * unit * (1 - disc / 100)).toFixed(2));
@@ -1719,8 +2204,8 @@ function bindEvents() {
       title: "تأكيد تسجيل عملية البيع",
       type: "ok",
       impacts: [
-        { kind: "pos", text: `إضافة ${formatMoney(total)} إلى السجل المالي (نصيب المؤلف: ${formatMoney(authorCut)}).` },
-        fmt === "paper" ? { kind: "neg", text: `خصم (${qty}) نسخة ورقية من مخزون «${b.title}».` } : { kind: "pos", text: "نسخة إلكترونية: لا يُخصم من المخزون الورقي." }
+        { kind: "pos", text: `إضافة ${formatMoney(total)} للسجل المالي (نصيب المؤلف: ${formatMoney(authorCut)}).` },
+        fmt === "paper" ? { kind: "neg", text: `خصم (${qty}) نسخة ورقية من مخزون «${b.title}».` } : { kind: "pos", text: "نسخة إلكترونية: لا تخصم من المخزون الورقي." }
       ],
       onConfirm: async () => {
         await recordSingleSaleAndStock(b, fmt, qty, total, authorCut, channel, whId, eventId);
@@ -1771,7 +2256,7 @@ function bindEvents() {
     askSafetyConfirm({
       title: "تأكيد صرف دفعة لمؤلف",
       type: "warn",
-      impacts: [{ kind: "neg", text: `تسجيل حوالة بمبلغ ${formatMoney(amount)} للمؤلف «${a.name}» وخصمها من رصيده المتبقي.` }],
+      impacts: [{ kind: "neg", text: `تسجيل حوالة بمبلغ ${formatMoney(amount)} للمؤلف «${a.name}» وخصمها من رصيده.` }],
       onConfirm: async () => {
         const receiptUrl = file ? (await uploadToR2(file, "receipts")).url : "";
         await addDoc(collection(db, "payouts"), { authorId: a.id, authorName: a.name, authorEmail: normEmail(a.email), amount, method, notes, receiptUrl, paidBy: state.displayName, dateString: todayStr(), createdAt: serverTimestamp() });
@@ -1849,6 +2334,15 @@ function bindEvents() {
     });
   });
 
+  ["lt-book", "lt-qty"].forEach((id) => $(id)?.addEventListener("input", () => {
+    if ($("lt-type").value !== "settle") return;
+    const lib = state.bookstores.find((x) => x.id === $("lt-lib-id").value);
+    const b = state.products.find((p) => p.id === $("lt-book").value);
+    if (!lib || !b) return;
+    const qty = Math.max(1, Number($("lt-qty").value || 1));
+    $("lt-amount").value = Number((qty * Number(b.price || 0) * (1 - Number(lib.discount || 0) / 100)).toFixed(2));
+  }));
+
   $("form-lib-tx")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const lib = state.bookstores.find((x) => x.id === $("lt-lib-id").value);
@@ -1859,7 +2353,6 @@ function bindEvents() {
     const whId = $("lt-wh").value;
     const amount = Number($("lt-amount").value || 0);
     const notes = $("lt-notes").value.trim();
-
     if (txType === "supply" && Number(b.stock || 0) < qty) return showToast("مخزون غير كافٍ للتوريد", "", "error");
 
     askSafetyConfirm({
@@ -1883,8 +2376,15 @@ function bindEvents() {
     });
   });
 
-  // المعارض، المكتبات، المهام، الموظفون، الرقمية، الصفحات
+  // المعارض (مع كاشف التكرار)، المكتبات، المهام + تقرير الإنجاز، التذاكر، التوجيهات، الموظفون
   $("btn-add-event")?.addEventListener("click", () => { populateSelectsForModals(); $("form-event").reset(); $("ev-id").value = ""; $("ev-dup-warning").classList.add("hidden"); openModal("modal-event"); });
+  $("ev-title")?.addEventListener("input", () => {
+    const q = normAr($("ev-title").value);
+    const id = $("ev-id").value;
+    const m = q.length >= 3 ? state.events.find((ev) => ev.id !== id && normAr(ev.title).includes(q)) : null;
+    $("ev-dup-warning").classList.toggle("hidden", !m);
+    if (m) $("ev-dup-msg").textContent = `تنبيه ذكي: يوجد معرض بعنوان مشابه «${m.title}» بتاريخ ${m.startDate || "—"}.`;
+  });
   $("form-event")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("ev-id").value;
@@ -1954,19 +2454,70 @@ function bindEvents() {
     showToast("تم إصدار المهمة للفريق", "", "success");
   });
 
+  $("form-task-complete")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("tc-task-id").value;
+    const note = $("tc-note").value.trim();
+    await updateDoc(doc(db, "tasks", id), {
+      status: "done",
+      completionNote: note,
+      completedBy: state.displayName,
+      completedAt: serverTimestamp()
+    });
+    await logAudit("إتمام مهمة", `أنجز «${$("tc-task-title").textContent}»${note ? ` — ${note}` : ""}`, id);
+    closeAllModals();
+    showToast("أحسنت! تم إتمام المهمة وتوثيق التقرير", "", "success");
+  });
+
+  $("form-ticket-reply")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("tr-ticket-id").value;
+    const reply = $("tr-reply-text").value.trim();
+    const closeAfter = $("tr-close-after").checked;
+    await updateDoc(doc(db, "tickets", id), {
+      adminReply: reply,
+      repliedBy: state.displayName,
+      repliedAt: serverTimestamp(),
+      status: closeAfter ? "closed" : "open",
+      updatedAt: serverTimestamp()
+    });
+    await logAudit("الرد على تذكرة", `الرد على التذكرة ${id.slice(0, 6)}`, id);
+    closeAllModals();
+    showToast("تم حفظ الرد على التذكرة", "", "success");
+  });
+
+  const openSendNotifModal = () => {
+    $("form-send-notif").reset();
+    const opts = `<option value="all">جميع الموظفين وفريق العمل</option>` +
+      state.staff.map((s) => `<option value="${esc(s.id)}">موظف: ${esc(s.name || s.id)}</option>`).join("") +
+      state.authors.filter((a) => a.email).map((a) => `<option value="${esc(normEmail(a.email))}">مؤلف: ${esc(a.name)}</option>`).join("");
+    $("sn-target").innerHTML = opts;
+    openModal("modal-send-notif");
+  };
+  $("btn-open-send-notif")?.addEventListener("click", openSendNotifModal);
+  $("btn-staff-directive")?.addEventListener("click", openSendNotifModal);
+  $("form-send-notif")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await addDoc(collection(db, "notifications"), {
+      target: $("sn-target").value,
+      priority: $("sn-priority").value,
+      title: $("sn-title").value.trim(),
+      body: $("sn-body").value.trim(),
+      senderName: state.displayName,
+      dateString: todayStr(),
+      createdAt: serverTimestamp()
+    });
+    await logAudit("إرسال توجيه إداري", `${$("sn-title").value.trim()} ← ${$("sn-target").value}`);
+    closeAllModals();
+    showToast("تم إرسال التوجيه بنجاح", "", "success");
+  });
+
   $("btn-add-staff")?.addEventListener("click", () => { $("form-staff").reset(); $("st-email").readOnly = false; $("ms-heading").textContent = "إضافة موظف جديد"; openModal("modal-staff"); });
   $("form-staff")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const email = normEmail($("st-email").value);
     const perms = $$("#staff-perms-grid input:checked").map((c) => c.value);
-    await setDoc(doc(db, "staff", email), {
-      name: $("st-name").value.trim(),
-      email,
-      title: $("st-title").value.trim(),
-      perms,
-      active: $("st-active").checked,
-      updatedAt: serverTimestamp()
-    }, { merge: true });
+    await setDoc(doc(db, "staff", email), { name: $("st-name").value.trim(), email, title: $("st-title").value.trim(), perms, active: $("st-active").checked, updatedAt: serverTimestamp() }, { merge: true });
     await logAudit("حفظ صلاحيات موظف", `${$("st-name").value.trim()} (${email})`);
     closeAllModals();
     showToast("تم اعتماد الموظف وصلاحياته", "", "success");
@@ -2009,13 +2560,16 @@ function bindEvents() {
     showToast("تم حفظ الصفحة", "", "success");
   });
 
-  // الإعدادات والعملة الموحدة + استوديو المطور
+  // الإعدادات والعملة وحذف الشعار
   $("set-currency-preset")?.addEventListener("change", (e) => {
     const [code, sym] = e.target.value.split("|");
-    if (code !== "CUSTOM") {
-      $("set-currency-code").value = code;
-      $("set-currency-symbol").value = sym;
-    }
+    if (code !== "CUSTOM") { $("set-currency-code").value = code; $("set-currency-symbol").value = sym; }
+  });
+
+  $("btn-del-logo")?.addEventListener("click", async () => {
+    if (state.store?.logoKey) await deleteFromR2(state.store.logoKey);
+    await setDoc(doc(db, "settings", "store"), { logoUrl: "", logoKey: "" }, { merge: true });
+    showToast("تم حذف الشعار", "", "info");
   });
 
   $("form-store-settings")?.addEventListener("submit", async (e) => {
@@ -2036,75 +2590,202 @@ function bindEvents() {
       updatedAt: serverTimestamp()
     };
     const f = $("set-logo-file").files[0];
-    if (f) payload.logoUrl = (await uploadToR2(f, "branding")).url;
+    if (f) { const u = await uploadToR2(f, "branding"); payload.logoUrl = u.url; payload.logoKey = u.key; }
     await setDoc(doc(db, "settings", "store"), payload, { merge: true });
     await logAudit("تحديث إعدادات المتجر", `العملة: ${payload.currencySymbol} (${payload.currencyCode})`);
     showToast("تم حفظ الإعدادات وتعميمها", "", "success");
   });
 
-  $("form-dev-studio")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const features = {
-      erpSystem: $("dev-feat-erp").checked,
-      showAuthorFinancials: $("dev-feat-author-fin").checked,
-      subRevenueShare: $("dev-feat-sub-share").checked,
-      teamTasks: $("dev-feat-tasks").checked,
-      bundlesEnabled: $("dev-feat-bundles").checked,
-      digitalLibrary: $("dev-feat-digital").checked,
-      onlinePayments: $("dev-feat-payments").checked
-    };
-    const storePatch = {
-      features,
-      theme: { ...(state.store?.theme || {}), brand: $("dev-color-brand").value, accent: $("dev-color-accent").value },
-      updatedAt: serverTimestamp()
-    };
-    const fFav = $("dev-favicon-file").files[0];
-    const fOg = $("dev-og-file").files[0];
-    if (fFav) storePatch.faviconUrl = (await uploadToR2(fFav, "branding")).url;
-    if (fOg) storePatch.ogImageUrl = (await uploadToR2(fOg, "branding")).url;
+  // استوديو المطور الكامل: معاينة الألوان الـ 8 حياً + التخطيط + حذف صور R2 + فحص الجسر + المطورون
+  const previewDevTheme = () => {
+    $("dev-glass-alpha-val").textContent = `${$("dev-glass-alpha").value}%`;
+    $("dev-logo-h-val").textContent = `${$("dev-layout-logo-h").value}px`;
+    applyThemeLive({
+      brand: $("dev-color-brand").value,
+      accent: $("dev-color-accent").value,
+      ink: $("dev-color-ink").value,
+      inkSec: $("dev-color-ink-sec").value,
+      bg: $("dev-color-bg").value,
+      bgAlt: $("dev-color-bg-alt").value,
+      orb1: $("dev-color-orb1").value,
+      orb2: $("dev-color-orb2").value,
+      orb3: $("dev-color-orb3").value,
+      glassAlpha: Number($("dev-glass-alpha").value),
+      animatedBg: $("dev-animated-bg").checked
+    }, Number($("dev-layout-logo-h").value));
+  };
+  ["dev-color-brand", "dev-color-accent", "dev-color-ink", "dev-color-ink-sec", "dev-color-bg", "dev-color-bg-alt", "dev-color-orb1", "dev-color-orb2", "dev-color-orb3", "dev-glass-alpha", "dev-animated-bg", "dev-layout-logo-h"]
+    .forEach((id) => $(id)?.addEventListener("input", previewDevTheme));
 
-    await Promise.all([
-      setDoc(doc(db, "settings", "store"), storePatch, { merge: true }),
-      setDoc(doc(db, "settings", "internal"), { bridgeUrl: $("dev-bridge-url").value.trim() || DEFAULT_BRIDGE_URL }, { merge: true }),
-      setDoc(doc(db, "settings", "access"), { ownerEmail: normEmail($("dev-owner-email").value || FALLBACK_OWNER) }, { merge: true })
-    ]);
-    showToast("تم تطبيق إعدادات المطور فوراً", "تحدّثت الصلاحيات والأقسام على مستوى المنظومة.", "success");
+  $("btn-dev-reset-theme")?.addEventListener("click", () => {
+    $("dev-color-brand").value = DEFAULT_THEME.brand;
+    $("dev-color-accent").value = DEFAULT_THEME.accent;
+    $("dev-color-ink").value = DEFAULT_THEME.ink;
+    $("dev-color-ink-sec").value = DEFAULT_THEME.inkSec;
+    $("dev-color-bg").value = DEFAULT_THEME.bg;
+    $("dev-color-bg-alt").value = DEFAULT_THEME.bgAlt;
+    $("dev-color-orb1").value = DEFAULT_THEME.orb1;
+    $("dev-color-orb2").value = DEFAULT_THEME.orb2;
+    $("dev-color-orb3").value = DEFAULT_THEME.orb3;
+    $("dev-glass-alpha").value = DEFAULT_THEME.glassAlpha;
+    $("dev-animated-bg").checked = true;
+    previewDevTheme();
+    showToast("تمت استعادة الألوان الافتراضية للمعاينة", "اضغط حفظ لتعميمها.", "info");
   });
 
-  // الحاسبة الذكية ومركز التنبيهات والتدقيق
+  const bindDelBrandImg = (btnId, urlField, keyField) => {
+    $(btnId)?.addEventListener("click", async () => {
+      if (state.store?.[keyField]) await deleteFromR2(state.store[keyField]);
+      await setDoc(doc(db, "settings", "store"), { [urlField]: "", [keyField]: "" }, { merge: true });
+      showToast("تم حذف الصورة من R2", "", "info");
+    });
+  };
+  bindDelBrandImg("btn-del-favicon", "faviconUrl", "faviconKey");
+  bindDelBrandImg("btn-del-og", "ogImageUrl", "ogImageKey");
+  bindDelBrandImg("btn-del-siteicon", "siteIconUrl", "siteIconKey");
+
+  $("btn-test-bridge")?.addEventListener("click", async () => {
+    const url = ($("dev-bridge-url").value.trim() || state.bridgeUrl).replace(/\/+$/, "");
+    const out = $("bridge-health-result");
+    out.textContent = "جاري فحص الجسر السحابي...";
+    try {
+      const r = await fetch(`${url}/health`);
+      const d = await r.json().catch(() => ({}));
+      out.textContent = r.ok ? `✓ الاتصال سليم (${d.status || "OK"} · R2 متصل)` : `✗ خطأ (رمز ${r.status})`;
+    } catch (err) {
+      out.textContent = `✗ تعذّر الوصول للجسر: ${err.message}`;
+    }
+  });
+
+  $("btn-add-sysadmin")?.addEventListener("click", () => {
+    const em = normEmail($("dev-new-sysadmin-email").value);
+    if (!em || !em.includes("@")) return showToast("أدخل بريداً صحيحاً", "", "warning");
+    if (!state.sysadminEmails.includes(em)) state.sysadminEmails.push(em);
+    $("dev-new-sysadmin-email").value = "";
+    renderSysadminsList();
+  });
+
+  $("form-dev-studio")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("btn-save-dev-studio");
+    btn.disabled = true;
+    try {
+      const features = {
+        erpSystem: $("dev-feat-erp").checked,
+        showAuthorFinancials: $("dev-feat-author-fin").checked,
+        subRevenueShare: $("dev-feat-sub-share").checked,
+        teamTasks: $("dev-feat-tasks").checked,
+        bundlesEnabled: $("dev-feat-bundles").checked,
+        digitalLibrary: $("dev-feat-digital").checked,
+        onlinePayments: $("dev-feat-payments").checked
+      };
+      const theme = {
+        brand: $("dev-color-brand").value,
+        accent: $("dev-color-accent").value,
+        ink: $("dev-color-ink").value,
+        inkSec: $("dev-color-ink-sec").value,
+        bg: $("dev-color-bg").value,
+        bgAlt: $("dev-color-bg-alt").value,
+        orb1: $("dev-color-orb1").value,
+        orb2: $("dev-color-orb2").value,
+        orb3: $("dev-color-orb3").value,
+        glassAlpha: Number($("dev-glass-alpha").value || 72),
+        animatedBg: $("dev-animated-bg").checked
+      };
+      const layout = {
+        gridCols: Number($("dev-layout-cols").value || 4),
+        logoHeight: Number($("dev-layout-logo-h").value || 40),
+        announcementEnabled: $("dev-ann-enabled").checked,
+        announcementText: $("dev-ann-text").value.trim(),
+        announcementLink: $("dev-ann-link").value.trim(),
+        showAuthors: $("dev-show-authors").checked,
+        showBookstores: $("dev-show-bookstores").checked,
+        showEvents: $("dev-show-events").checked,
+        showReviews: $("dev-show-reviews").checked,
+        showRawiAssistant: $("dev-show-rawi").checked
+      };
+
+      const storePatch = { features, theme, layout, updatedAt: serverTimestamp() };
+      const fFav = $("dev-favicon-file").files[0];
+      const fOg = $("dev-og-file").files[0];
+      const fSite = $("dev-siteicon-file").files[0];
+      if (fFav) { const u = await uploadToR2(fFav, "branding"); storePatch.faviconUrl = u.url; storePatch.faviconKey = u.key; }
+      if (fOg) { const u = await uploadToR2(fOg, "branding"); storePatch.ogImageUrl = u.url; storePatch.ogImageKey = u.key; }
+      if (fSite) { const u = await uploadToR2(fSite, "branding"); storePatch.siteIconUrl = u.url; storePatch.siteIconKey = u.key; }
+
+      await Promise.all([
+        setDoc(doc(db, "settings", "store"), storePatch, { merge: true }),
+        setDoc(doc(db, "settings", "internal"), { bridgeUrl: $("dev-bridge-url").value.trim() || DEFAULT_BRIDGE_URL }, { merge: true }),
+        setDoc(doc(db, "settings", "access"), {
+          ownerEmail: normEmail($("dev-owner-email").value || FALLBACK_OWNER),
+          sysadminEmails: state.sysadminEmails
+        }, { merge: true })
+      ]);
+      await logAudit("تحديث استوديو المطور", `ERP: ${features.erpSystem ? "مفعّل" : "مغلق"} · المهام: ${features.teamTasks ? "مفعّل" : "مغلق"}`);
+      showToast("تم تطبيق إعدادات المطور فوراً", "تحدّثت الصلاحيات والألوان والتخطيط على مستوى المنظومة.", "success");
+    } catch (err) {
+      showToast("تعذّر حفظ إعدادات المطور", err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // الحاسبة الذكية (الكتب + الأزرار الرقمية)، مركز التنبيهات، والتدقيق
   $("btn-open-calc")?.addEventListener("click", () => { populateSelectsForModals(); recalcSmartCalc(); openModal("modal-calc"); });
   ["calc-book", "calc-format", "calc-qty", "calc-disc"].forEach((id) => $(id)?.addEventListener("input", recalcSmartCalc));
+  $$("[data-ckey]").forEach((btn) => btn.addEventListener("click", () => {
+    const k = btn.dataset.ckey;
+    const scr = $("calc-screen");
+    if (k === "C") { state.calcExpr = ""; scr.value = "0"; }
+    else if (k === "=") {
+      try {
+        const safe = state.calcExpr.replace(/[^0-9+\-*/.()]/g, "");
+        const res = Function(`"use strict"; return (${safe || 0})`)();
+        scr.value = Number(Number(res).toFixed(2));
+        state.calcExpr = String(scr.value);
+      } catch { scr.value = "Error"; state.calcExpr = ""; }
+    } else { state.calcExpr += k; scr.value = state.calcExpr; }
+  }));
+
   $("btn-open-notifs")?.addEventListener("click", openNotificationsCenter);
   $("archive-search")?.addEventListener("input", renderArchive);
   $("audit-search")?.addEventListener("input", renderAuditLogs);
   $("btn-audit-filter")?.addEventListener("click", renderAuditLogs);
+  $("btn-audit-reset")?.addEventListener("click", () => { $("audit-search").value = ""; $("audit-date-from").value = ""; $("audit-date-to").value = ""; renderAuditLogs(); });
+  $("btn-audit-clear-inspect")?.addEventListener("click", () => { state.inspectStaffEmail = ""; state.inspectStaffName = ""; renderAuditLogs(); });
 
-  // تفويض النقرات الديناميكية
+  // تفويض النقرات الديناميكية لكافة البطاقات
   document.addEventListener("click", async (e) => {
-    const el = e.target.closest("[data-jump-tab],[data-edit-product],[data-trash-product],[data-restore-product],[data-edit-bundle],[data-toggle-coupon],[data-edit-author],[data-open-wallet],[data-approve-aname],[data-reject-aname],[data-open-order],[data-edit-event],[data-edit-bs],[data-lib-tx],[data-done-task],[data-reopen-task],[data-close-ticket],[data-edit-page],[data-edit-staff],[data-del-doc]");
+    const el = e.target.closest(
+      "[data-jump-tab],[data-jump-cat],[data-edit-product],[data-complete-product],[data-book-detail],[data-trash-product],[data-restore-product],[data-edit-bundle],[data-toggle-coupon],[data-edit-author],[data-open-wallet],[data-open-author-report],[data-toggle-author-restrict],[data-approve-aname],[data-reject-aname],[data-open-order],[data-undo-sale],[data-edit-event],[data-edit-bs],[data-lib-tx],[data-start-task],[data-open-complete-task],[data-reopen-task],[data-toggle-sub],[data-toggle-review],[data-reply-ticket],[data-close-ticket],[data-reopen-ticket],[data-edit-page],[data-edit-staff],[data-inspect-staff],[data-del-sysadmin],[data-del-doc]"
+    );
     if (!el) return;
 
     if (el.dataset.jumpTab) { closeAllModals(); return switchTab(el.dataset.jumpTab); }
-    if (el.dataset.editProduct) return openProductModal(el.dataset.editProduct);
+    if (el.dataset.jumpCat) { closeAllModals(); state.catFilter = el.dataset.jumpCat; switchTab("catalog"); return renderCatalog(); }
+    if (el.dataset.editProduct) return openProductModal(el.dataset.editProduct, false);
+    if (el.dataset.completeProduct) return openProductModal(el.dataset.completeProduct, true);
+    if (el.dataset.bookDetail) return openBookDetailModal(el.dataset.bookDetail);
+
     if (el.dataset.trashProduct) {
       const id = el.dataset.trashProduct;
+      const b = state.products.find((p) => p.id === id);
       return askSafetyConfirm({
         title: "نقل الكتاب إلى المحذوفات",
+        desc: `سيتم إخفاء «${b?.title || ""}» من المتجر العام والبقاء في المحذوفات.`,
         type: "danger",
-        impacts: [{ kind: "neg", text: "سيختفي الكتاب من المتجر العام فوراً مع إمكانية استعادته لاحقاً." }],
-        onConfirm: async () => { await updateDoc(doc(db, "products", id), { trashed: true, published: false }); await logAudit("حذف كتاب", id, id); showToast("نُقل إلى المحذوفات", "", "warning"); }
+        impacts: [{ kind: "neg", text: "سيختفي الكتاب من المتجر العام والبكجات المرتبطة به فوراً." }],
+        onConfirm: async () => { await updateDoc(doc(db, "products", id), { trashed: true, published: false }); await logAudit("حذف كتاب", b?.title || id, id); showToast("نُقل إلى المحذوفات", "", "warning"); }
       });
     }
-    if (el.dataset.restoreProduct) {
-      await updateDoc(doc(db, "products", el.dataset.restoreProduct), { trashed: false });
-      return showToast("تمت استعادة الكتاب", "", "success");
-    }
+    if (el.dataset.restoreProduct) { await updateDoc(doc(db, "products", el.dataset.restoreProduct), { trashed: false }); return showToast("تمت استعادة الكتاب", "", "success"); }
     if (el.dataset.editBundle) return openBundleModal(el.dataset.editBundle);
     if (el.dataset.toggleCoupon) {
       const c = state.coupons.find((x) => x.id === el.dataset.toggleCoupon);
       if (c) await updateDoc(doc(db, "coupons", c.id), { active: c.active === false });
       return;
     }
+
     if (el.dataset.editAuthor) {
       const a = state.authors.find((x) => x.id === el.dataset.editAuthor);
       if (!a) return;
@@ -2124,22 +2805,51 @@ function bindEvents() {
       return openModal("modal-author");
     }
     if (el.dataset.openWallet) return openAuthorWalletModal(el.dataset.openWallet);
+    if (el.dataset.openAuthorReport) return openAuthorReportModal(el.dataset.openAuthorReport);
+    if (el.dataset.toggleAuthorRestrict) {
+      const a = state.authors.find((x) => x.id === el.dataset.toggleAuthorRestrict);
+      if (!a) return;
+      return askSafetyConfirm({
+        title: a.restricted ? "فك تقييد المؤلف" : "تقييد حساب المؤلف",
+        type: a.restricted ? "ok" : "danger",
+        impacts: [{ kind: a.restricted ? "pos" : "neg", text: a.restricted ? `إعادة فتح وصول «${a.name}».` : `منع «${a.name}» من الوصول لبياناته مؤقتاً.` }],
+        onConfirm: async () => { await updateDoc(doc(db, "authors", a.id), { restricted: !a.restricted }); await logAudit("حالة مؤلف", `${!a.restricted ? "تقييد" : "تفعيل"} ${a.name}`, a.id); showToast("تم التحديث", "", "success"); }
+      });
+    }
     if (el.dataset.approveAname) {
       const a = state.authors.find((x) => x.id === el.dataset.approveAname);
       if (!a?.pendingNameRequest) return;
       const newName = a.pendingNameRequest;
       await updateDoc(doc(db, "authors", a.id), { name: newName, pendingNameRequest: "" });
-      for (const b of state.products.filter((p) => p.authorId === a.id)) {
-        await updateDoc(doc(db, "products", b.id), { authorName: newName });
-      }
+      for (const b of state.products.filter((p) => p.authorId === a.id)) { await updateDoc(doc(db, "products", b.id), { authorName: newName }); }
       await logAudit("اعتماد اسم مؤلف", `تغيير اسم المؤلف إلى ${newName}`, a.id);
-      return showToast("تم اعتماد الاسم الجديد", newName, "success");
+      return showToast("تم اعتماد الاسم الجديد وتحديث الكتب", newName, "success");
     }
-    if (el.dataset.rejectAname) {
-      await updateDoc(doc(db, "authors", el.dataset.rejectAname), { pendingNameRequest: "" });
-      return showToast("تم رفض طلب تغيير الاسم", "", "info");
-    }
+    if (el.dataset.rejectAname) { await updateDoc(doc(db, "authors", el.dataset.rejectAname), { pendingNameRequest: "" }); return showToast("تم رفض طلب التعديل", "", "info"); }
+
     if (el.dataset.openOrder) return openOrderDetailModal(el.dataset.openOrder);
+    if (el.dataset.undoSale) {
+      const s = state.sales.find((x) => x.id === el.dataset.undoSale);
+      if (!s) return;
+      return askSafetyConfirm({
+        title: "إلغاء عملية بيع خاطئة واسترجاع المخزون",
+        type: "danger",
+        impacts: [
+          { kind: "neg", text: `حذف مبلغ ${formatMoney(s.totalAmount)} من الإيرادات وخصم نصيب المؤلف (${formatMoney(s.authorCut)}).` },
+          s.copyFormat !== "digital" ? { kind: "pos", text: `إعادة (${s.qty}) نسخة ورقية إلى مخزون «${s.bookTitle}».` } : { kind: "pos", text: "تخفيض عدّاد المبيعات الرقمية للكتاب." }
+        ],
+        onConfirm: async () => {
+          await deleteDoc(doc(db, "sales", s.id));
+          if (s.bookId) {
+            if (s.copyFormat === "digital") await updateDoc(doc(db, "products", s.bookId), { digitalCopiesSold: increment(-Number(s.qty || 1)) }).catch(() => {});
+            else await updateDoc(doc(db, "products", s.bookId), { copiesSold: increment(-Number(s.qty || 1)), stock: increment(Number(s.qty || 1)) }).catch(() => {});
+          }
+          await logAudit("إلغاء عملية بيع", `إلغاء بيع (${s.qty}) نسخة من «${s.bookTitle}»`, s.id);
+          showToast("تم إلغاء البيعة واسترجاع الأرصدة", "", "warning");
+        }
+      });
+    }
+
     if (el.dataset.editEvent) {
       const ev = state.events.find((x) => x.id === el.dataset.editEvent);
       if (!ev) return;
@@ -2180,19 +2890,41 @@ function bindEvents() {
       $("lt-amt-wrap").classList.toggle("hidden", txType !== "settle");
       return openModal("modal-lib-tx");
     }
-    if (el.dataset.doneTask) {
-      await updateDoc(doc(db, "tasks", el.dataset.doneTask), { status: "done", completedBy: state.displayName, completedAt: serverTimestamp() });
-      await logAudit("إنجاز مهمة", el.dataset.doneTask);
-      return showToast("أحسنت! تم إتمام المهمة", "", "success");
+
+    if (el.dataset.startTask) { await updateDoc(doc(db, "tasks", el.dataset.startTask), { status: "in_progress" }); return showToast("المهمة الآن قيد التنفيذ", "", "info"); }
+    if (el.dataset.openCompleteTask) {
+      const t = state.tasks.find((x) => x.id === el.dataset.openCompleteTask);
+      if (!t) return;
+      $("tc-task-id").value = t.id;
+      $("tc-task-title").textContent = t.title;
+      $("tc-note").value = "";
+      return openModal("modal-task-complete");
     }
-    if (el.dataset.reopenTask) {
-      await updateDoc(doc(db, "tasks", el.dataset.reopenTask), { status: "open" });
+    if (el.dataset.reopenTask) { await updateDoc(doc(db, "tasks", el.dataset.reopenTask), { status: "open" }); return; }
+
+    if (el.dataset.toggleSub) {
+      const s = state.subscriptions.find((x) => x.id === el.dataset.toggleSub);
+      if (s) await updateDoc(doc(db, "subscriptions", s.id), { active: !s.active, updatedAt: serverTimestamp() });
       return;
     }
-    if (el.dataset.closeTicket) {
-      await updateDoc(doc(db, "tickets", el.dataset.closeTicket), { status: "closed", updatedAt: serverTimestamp() });
-      return showToast("تم إغلاق التذكرة", "", "success");
+    if (el.dataset.toggleReview) {
+      const r = state.reviews.find((x) => x.id === el.dataset.toggleReview);
+      if (r) await updateDoc(doc(db, "reviews", r.id), { hidden: !r.hidden });
+      return;
     }
+    if (el.dataset.replyTicket) {
+      const t = state.tickets.find((x) => x.id === el.dataset.replyTicket);
+      if (!t) return;
+      $("tr-ticket-id").value = t.id;
+      $("mtr-title").textContent = `الرد على: ${t.subject || "تذكرة"}`;
+      $("tr-original-msg").innerHTML = `<strong>${esc(t.userName || t.userEmail || "")}:</strong><br>${esc(t.message || "")}`;
+      $("tr-reply-text").value = t.adminReply || "";
+      $("tr-close-after").checked = true;
+      return openModal("modal-ticket-reply");
+    }
+    if (el.dataset.closeTicket) { await updateDoc(doc(db, "tickets", el.dataset.closeTicket), { status: "closed", updatedAt: serverTimestamp() }); return showToast("تم إغلاق التذكرة", "", "success"); }
+    if (el.dataset.reopenTicket) { await updateDoc(doc(db, "tickets", el.dataset.reopenTicket), { status: "open", updatedAt: serverTimestamp() }); return; }
+
     if (el.dataset.editPage) {
       const pg = state.pages.find((x) => x.id === el.dataset.editPage);
       if (!pg) return;
@@ -2214,6 +2946,17 @@ function bindEvents() {
       $("ms-heading").textContent = `تعديل صلاحيات: ${st.name || st.id}`;
       return openModal("modal-staff");
     }
+    if (el.dataset.inspectStaff) {
+      const [em, nm] = el.dataset.inspectStaff.split("|");
+      state.inspectStaffEmail = em;
+      state.inspectStaffName = nm;
+      switchTab("audit");
+      return renderAuditLogs();
+    }
+    if (el.dataset.delSysadmin) {
+      state.sysadminEmails = state.sysadminEmails.filter((x) => x !== el.dataset.delSysadmin);
+      return renderSysadminsList();
+    }
     if (el.dataset.delDoc) {
       const [col, id, label] = el.dataset.delDoc.split("|");
       return askSafetyConfirm({
@@ -2226,9 +2969,10 @@ function bindEvents() {
   });
 }
 
-function openDirectSaleModal() {
+function openDirectSaleModal(preBookId = "") {
   populateSelectsForModals();
   $("form-direct-sale").reset();
+  if (preBookId) $("ds-book").value = preBookId;
   recalcDirectSale();
   openModal("modal-direct-sale");
 }
@@ -2268,7 +3012,7 @@ function openTaskModal() {
 function openAuthorWalletModal(authorId) {
   const a = state.authors.find((x) => x.id === authorId);
   if (!a) return;
-  const aSales = state.sales.filter((s) => s.authorId === a.id || normEmail(s.authorEmail) === normEmail(a.email));
+  const aSales = state.sales.filter((s) => s.authorId === a.id || (a.email && normEmail(s.authorEmail) === normEmail(a.email)));
   const aPayouts = state.payouts.filter((p) => p.authorId === a.id);
   const earned = aSales.reduce((s, x) => s + Number(x.authorCut || 0), 0);
   const paid = aPayouts.reduce((s, p) => s + Number(p.amount || 0), 0);
@@ -2284,10 +3028,23 @@ function openAuthorWalletModal(authorId) {
     <div class="glass-inset" style="padding:12px;font-size:0.82rem;">
       <strong>البيانات البنكية:</strong> ${a.bankAccount ? `${esc(a.bankMethod || "")} · ${esc(a.bankHolder || a.name)} · <span dir="ltr">${esc(a.bankAccount)}</span>` : "غير مضافة بعد."}
     </div>
+    <div class="inline-actions" style="justify-content:flex-end;">
+      <button type="button" class="btn btn-soft btn-xs" id="btn-maw-report">إصدار كشف حساب / واتساب</button>
+      <button type="button" class="btn btn-success btn-xs" id="btn-maw-payout">صرف دفعة جديدة</button>
+    </div>
     <h4 style="margin:4px 0 0;font-size:0.9rem;">سجل الحوالات (${aPayouts.length})</h4>
     <div class="stack-list">
       ${aPayouts.length ? aPayouts.map((p) => `<div class="row-item"><div><strong>${formatMoney(p.amount)}</strong><span class="field-hint">${esc(p.method)} · ${p.dateString || ""}</span></div>${p.receiptUrl ? `<a href="${esc(p.receiptUrl)}" target="_blank" class="btn btn-soft btn-xs">الإيصال</a>` : ""}</div>`).join("") : `<p class="field-hint">لا توجد حوالات سابقة.</p>`}
     </div>`;
+
+  $("btn-maw-report")?.addEventListener("click", () => openAuthorReportModal(a.id));
+  $("btn-maw-payout")?.addEventListener("click", () => {
+    populateSelectsForModals();
+    $("form-payout").reset();
+    $("pay-author").value = a.id;
+    $("pay-author").dispatchEvent(new Event("change"));
+    openModal("modal-payout");
+  });
   openModal("modal-author-wallet");
 }
 
@@ -2314,12 +3071,14 @@ function openNotificationsCenter() {
   const activeBooks = state.products.filter((p) => !p.trashed);
   const incomplete = activeBooks.filter((b) => computeBookCompleteness(b).pct < 100);
   const nameReqs = state.authors.filter((a) => !!a.pendingNameRequest);
+  const directives = getMyNotifications().slice(0, 10);
   const rows = [];
 
+  directives.forEach((n) => rows.push(`<div class="row-item"><div class="row-item-main"><strong>${n.priority === "urgent" ? "🔴 عاجل: " : "📌 توجيه: "}${esc(n.title)}</strong><span class="field-hint safe-text">${esc(n.body)} · من: ${esc(n.senderName || "الإدارة")}</span></div><span class="pill-tag pill-neutral">${n.dateString || ""}</span></div>`));
   nameReqs.forEach((a) => rows.push(`<div class="row-item"><div class="row-item-main"><strong>طلب تغيير اسم مؤلف: ${esc(a.name)} ← ${esc(a.pendingNameRequest)}</strong></div><button type="button" class="btn btn-soft btn-xs" data-jump-tab="authors">مراجعة</button></div>`));
   incomplete.slice(0, 12).forEach((b) => {
     const c = computeBookCompleteness(b);
-    rows.push(`<div class="row-item"><div class="row-item-main"><strong>كتاب يحتاج استكمال (${c.pct}%): ${esc(b.title)}</strong><span class="field-hint">نواقص: ${esc(c.missing.slice(0, 4).join("، "))}</span></div><button type="button" class="btn btn-soft btn-xs" data-edit-product="${esc(b.id)}">استكمال</button></div>`);
+    rows.push(`<div class="row-item"><div class="row-item-main"><strong>كتاب يحتاج استكمال (${c.pct}%): ${esc(b.title)}</strong><span class="field-hint">نواقص: ${esc(c.missing.slice(0, 4).join("، "))}</span></div><button type="button" class="btn btn-primary btn-xs" data-complete-product="${esc(b.id)}">استكمال البيانات</button></div>`);
   });
 
   $("notifs-feed-list").innerHTML = rows.length ? rows.join("") : `<div class="alert-box alert-ok"><span class="ms-icon">verified</span><span>لا توجد تنبيهات أو نواقص حالياً.</span></div>`;
