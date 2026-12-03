@@ -1,10 +1,8 @@
 /* ==========================================================================
-   دار صفقات كتابية — المحرك الكامل للوحة التحكم المركزية الموحدة (safaqat-admin)
-   الجزء الأول (1/2):
-   - المصادقة والصلاحيات الديناميكية ومفاتيح المطور السيادية (الكشف التدريجي)
-   - استوديو الألوان الثمانية الحي + التحكم بالتخطيط + رفع وحذف ملفات R2
-   - مؤشر اكتمال بيانات الكتاب المئوي + بصمة الموظف + نوافذ التحقق التحذيرية
-   - عرض النظرة العامة، الكتب، البكجات، الكوبونات، المؤلفين، وأتمتة الطلبات
+   دار صفقات كتابية — المحرك السيادي النهائي للوحة التحكم (safaqat-admin)
+   Firebase v10 (Auth + Firestore) + Cloudflare R2 Bridge
+   + إدارة نقاط التوزيع والمكتبات (أين تتوفر كتبنا؟) + بانر الفعاليات 3D
+   + نظام الرفوف وشارة «جديد» الذكية + الصور التعريفية الثلاث + إنشاء مؤلف مدمج
    ========================================================================== */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -21,19 +19,18 @@ import {
   getFirestore,
   collection,
   doc,
-  addDoc,
-  setDoc,
   getDoc,
+  getDocs,
+  setDoc,
+  addDoc,
   updateDoc,
   deleteDoc,
-  onSnapshot,
-  increment,
   serverTimestamp,
   Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 /* ==========================================================================
-   1. الإعدادات التأسيسية والقيم الافتراضية الموحدة
+   1. الإعدادات التأسيسية، الصلاحيات، والقيم الافتراضية الموحدة مع المتجر
    ========================================================================== */
 
 const FIREBASE_CONFIG = {
@@ -44,10 +41,23 @@ const FIREBASE_CONFIG = {
 };
 
 const DEFAULT_BRIDGE_URL = "https://safaqat-bridge.a1hmedrashad.workers.dev";
-const DEFAULT_STORE_URL = "https://safaqatkitabiya.com";
-const FALLBACK_SYSADMINS = ["a1hmedrashad@gmail.com", "rawialshamal@gmail.com"];
-const FALLBACK_OWNER = "safaqatkitabiya@gmail.com";
+const TRASH_RETENTION_DAYS = 30;
 
+// بريدا المطور السيادي المعتمدان (تُدمج تلقائياً مع المسجل في قاعدة البيانات settings/access)
+const FALLBACK_SYSADMINS = [
+  "a1hmedrashad@gmail.com",
+  "rawialshamal@gmail.com"
+];
+const FALLBACK_OWNER_EMAIL = "safaqatkitabiya@gmail.com";
+
+const DEFAULT_FEATURES = {
+  whatsappCheckout: true,
+  directPayment: false,
+  cod: false,
+  digitalBooks: false
+};
+
+/* الهوية الافتراضية الحمراء الداكنة الملكية (قابلة للتعديل الكامل) */
 const DEFAULT_THEME = {
   brand: "#8b1a2b",
   accent: "#b88435",
@@ -58,128 +68,153 @@ const DEFAULT_THEME = {
   orb1: "#c98f46",
   orb2: "#8b1a2b",
   orb3: "#e3be9c",
-  glassAlpha: 72,
+  glassAlpha: 64,
   animatedBg: true
 };
 
+const THEME_PRESETS = {
+  crimson: { ...DEFAULT_THEME },
+  emerald: {
+    brand: "#144a3f", accent: "#b88435", ink: "#1b1814", inkSec: "#585046",
+    bg: "#f6f1e7", bgAlt: "#eae1d1", orb1: "#c8923e", orb2: "#176152", orb3: "#e4bf84",
+    glassAlpha: 62, animatedBg: true
+  },
+  royal: {
+    brand: "#1b3b6f", accent: "#c5933a", ink: "#151922", inkSec: "#4d5668",
+    bg: "#f2f5fa", bgAlt: "#e3eaf4", orb1: "#3b6eb5", orb2: "#1b3b6f", orb3: "#d8b068",
+    glassAlpha: 64, animatedBg: true
+  },
+  violet: {
+    brand: "#4a2559", accent: "#c08552", ink: "#1d1621", inkSec: "#5a4d62",
+    bg: "#f8f4fa", bgAlt: "#ece3f1", orb1: "#8d5ca3", orb2: "#4a2559", orb3: "#ddb084",
+    glassAlpha: 64, animatedBg: true
+  },
+  sand: {
+    brand: "#5c4028", accent: "#b97a2d", ink: "#1e1914", inkSec: "#5c5247",
+    bg: "#f7f1e5", bgAlt: "#e9decb", orb1: "#cfa063", orb2: "#7d5836", orb3: "#e6c796",
+    glassAlpha: 62, animatedBg: true
+  }
+};
+
+const DEFAULT_TERMS = {
+  navStore: "الإصدارات والكتب",
+  navAuthors: "مؤلفو الدار",
+  navDigital: "المكتبة الرقمية",
+  navEvents: "الفعاليات والمعارض",
+  btnAddCart: "أضف إلى السلة",
+  btnWhatsappOrder: "تأكيد الطلب والمتابعة عبر واتساب",
+  sectionFeatured: "مختارات الدار",
+  sectionLatest: "أحدث الإصدارات",
+  whatsappNotice: "تأكيد طلبك عبر واتساب يسرّع من اعتماد الفاتورة وتجهيز طلبك وإيصاله إليك، وتبقى فاتورتك محفوظة في حسابك بالموقع لمتابعة حالتها.",
+  reviewPolicy: "نرحب برأيك الأدبي البناء؛ يُرجى الالتزام بلغة محترمة وموضوعية. تحتفظ الإدارة بحق إخفاء التقييمات المسيئة أو تقييد الحساب المخالف.",
+  locationHint: "مطلوب لإيصال طلبك بدقة: اضغط «تحديد موقعي الحالي» أو الصق رابط موقع التوصيل من خرائط جوجل (Google Maps)."
+};
+
+const HOME_BLOCK_CATALOG = [
+  { key: "events3d", title: "بانر الفعاليات ثلاثي الأبعاد (3D Carousel)", desc: "عارض فضائي 3D تفاعلي في أعلى الصفحة الرئيسية يدور تلقائياً وباللمس للفعاليات المنشورة" },
+  { key: "hero", title: "الافتتاحية والعمل البارز (Hero)", desc: "البانر الأدبي في أعلى الرئيسية — عطّله لتفتح الصفحة مباشرة على الرفوف أو الفعاليات" },
+  { key: "sections", title: "شريط الأقسام السريع", desc: "أزرار التنقل السريع لأقسام الدار وتصنيفاتها" },
+  { key: "latest", title: "أحدث الإصدارات (رفوف المكتبة)", desc: "عرض أحدث الكتب والأعمال على رفوف المكتبة الفاخرة أو الشبكة" },
+  { key: "featured", title: "مختارات الدار (المميزة)", desc: "الكتب المعلّمة بوسم «ضمن مختارات الدار»" },
+  { key: "forYou", title: "مختارة لاهتماماتك", desc: "اقتراحات ذكية تتغير حسب ما يحفظه أو يتصفحه القارئ" },
+  { key: "authors", title: "مؤلفو الدار (بطاقات أفقية)", desc: "شريط تعريفي بكتّاب ومؤلفي الدار" },
+  { key: "events", title: "الفعاليات والمعارض (البطاقات الكلاسيكية)", desc: "بطاقات المعارض وحفلات التوقيع أسفل الرئيسية" },
+  { key: "digitalPromo", title: "بانر المكتبة الرقمية", desc: "يظهر تلقائياً فقط عند تفعيل مفتاح المكتبة الرقمية" }
+];
+
 const DEFAULT_LAYOUT = {
-  gridCols: 4,
-  logoHeight: 40,
-  announcementEnabled: false,
-  announcementText: "",
-  announcementLink: "",
-  showAuthors: true,
-  showBookstores: true,
-  showEvents: true,
-  showReviews: true,
-  showRawiAssistant: false
+  logoHeight: 48,
+  colsDesktop: 5,
+  colsMobile: 2,
+  newBookDays: 14,
+  defaultDisplayMode: "shelf",
+  showRatings: true,
+  showSaveBtn: true,
+  showQuickCart: true,
+  footerMode: "full",
+  blockOrder: HOME_BLOCK_CATALOG.map((b) => b.key),
+  blocks: {
+    events3d: true,
+    hero: true,
+    sections: true,
+    latest: true,
+    featured: true,
+    forYou: true,
+    authors: true,
+    events: true,
+    digitalPromo: true
+  }
 };
 
-/* جميع الأنظمة الإدارية الجديدة مغلقة افتراضياً وتُفعّل بضغطة زر من استوديو المطور */
-const DEFAULT_FEATURES = {
-  erpSystem: false,
-  showAuthorFinancials: false,
-  subRevenueShare: false,
-  teamTasks: false,
-  bundlesEnabled: true,
-  digitalLibrary: false,
-  onlinePayments: false
+const STAFF_PRESETS = {
+  support: {
+    title: "أخصائي دعم فني وخدمة قراء",
+    perms: ["tickets", "reviews"],
+    note: "مناسب للرد على تذاكر الدعم الفني ومراقبة التقييمات والاقتباسات دون الوصول لتعديل الكتب أو الأسعار."
+  },
+  editor: {
+    title: "محرر محتوى وكتالوج",
+    perms: ["catalog", "authors", "events", "bookstores"],
+    note: "مناسب لرفع إصدارات الدار، إضافة المؤلفين، إدارة نقاط التوزيع، ونشر أخبار المعارض والفعاليات."
+  },
+  shipping: {
+    title: "منسق طلبات وشحن",
+    perms: ["orders", "tickets", "bookstores"],
+    note: "مناسب لمراجعة الفواتير ومواقع التوصيل والتنسيق مع شركات الشحن ونقاط التوزيع."
+  },
+  supervisor: {
+    title: "مشرف تشغيل شامل",
+    perms: ["catalog", "authors", "orders", "tickets", "reviews", "events", "bookstores"],
+    note: "يمتلك جميع الصلاحيات التشغيلية اليومية دون تعديل الهوية أو الكوبونات أو إعدادات المطور."
+  }
 };
 
-const TAB_TITLES = {
-  overview: ["نظرة عامة", "ملخص أداء الدار ونواقص الكتب والعمليات النشطة"],
-  tasks: ["مهام الفريق", "إصدار المهام للموظفين ومتابعة تقارير الإنجاز"],
-  orders: ["الطلبات والفواتير", "مراجعة الطلبات والاعتماد المؤتمت الآمن"],
-  catalog: ["الكتب والأقسام", "رفع سريع للكتب مع إنشاء كاتب فوري ومؤشر الاكتمال"],
-  bundles: ["البكجات والعروض الجماعية", "باقات الكتب المخفّضة وتوزيع الأرباح والمخزون بعدالة"],
-  coupons: ["الكوبونات الذكية", "كوبونات عامة ومخصصة لكتب محددة بحد كوبونين وحماية السعر"],
-  authors: ["المؤلفون", "ملفات الكُتّاب والمحافظ والتقارير الجاهزة عبر واتساب"],
-  "erp-finance": ["المحفظة والسجل المالي", "المبيعات الورقية والرقمية والمصروفات والحوالات"],
-  "erp-warehouses": ["المستودعات والطبعات", "الجرد الورقي والطبعات الجديدة والنقل المخزني"],
-  "erp-archive": ["الأرشيف وملفات الطباعة", "الأغلفة الثلاثة وروابط العقود والطباعة على Drive"],
-  events: ["المعارض والفعاليات", "تحكم مستقل بين النشر العام والميزانية الداخلية"],
-  bookstores: ["نقاط التوزيع والمكتبات", "الظهور للقراء وإدارة عهدة الأمانة والتصفية"],
-  digital: ["المكتبة الرقمية والاشتراكات", "باقات الاشتراك وإدارة المشتركين"],
-  reviews: ["تقييمات القراء", "مراجعة آراء القراء مع الإخفاء والإظهار والحذف"],
-  tickets: ["التذاكر والدعم", "قراءة الرسائل والرد الرسمي عليها وإغلاقها"],
-  pages: ["الصفحات والسياسات", "إدارة الصفحات التعريفية والسياسات العامة"],
-  staff: ["الموظفون والصلاحيات", "توزيع الصلاحيات الديناميكية وفحص سجل كل موظف"],
-  audit: ["سجل التدقيق والرقابة", "بصمة كل إجراء مالي أو إداري بالاسم والتاريخ"],
-  settings: ["الهوية والعملة والشحن", "الإعدادات الموحدة للمتجر واللوحة والتطبيق"],
-  "dev-studio": ["استوديو المطور", "الألوان الثمانية، التخطيط، الكشف التدريجي، والبنية"]
-};
-
-const fbApp = initializeApp(FIREBASE_CONFIG);
-const auth = getAuth(fbApp);
-const db = getFirestore(fbApp);
+const app = initializeApp(FIREBASE_CONFIG);
+const auth = getAuth(app);
+const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
 /* ==========================================================================
-   2. الحالة المركزية للوحة التحكم (Central State)
+   2. الحالة المركزية للوحة التحكم (State)
    ========================================================================== */
 
 const state = {
   user: null,
-  role: "guest", // sysadmin | owner | staff
-  perms: [],
-  displayName: "",
-  accessDoc: {},
+  role: null, // 'sysadmin' | 'owner' | 'staff'
+  perms: new Set(),
+  ownerEmail: FALLBACK_OWNER_EMAIL,
   sysadminEmails: [...FALLBACK_SYSADMINS],
-  store: {},
-  internal: {},
   bridgeUrl: DEFAULT_BRIDGE_URL,
-  features: { ...DEFAULT_FEATURES },
-
+  store: {},
+  draftLayout: structuredClone(DEFAULT_LAYOUT),
   sections: [],
   products: [],
-  bundles: [],
-  coupons: [],
   authors: [],
-  orders: [],
-  events: [],
   bookstores: [],
-  plans: [],
   subscriptions: [],
-  reviews: [],
+  coupons: [],
+  plans: [],
+  orders: [],
   tickets: [],
+  reviews: [],
+  events: [],
+  users: [],
   pages: [],
   staff: [],
-  warehouses: [],
-  editions: [],
-  libraryTransactions: [],
-  sales: [],
-  expenses: [],
-  payouts: [],
-  tasks: [],
-  notifications: [],
-  auditLogs: [],
-
-  activeTab: "overview",
-  catFilter: "all",
-  ordFilter: "all",
-  finRange: "all",
-  finFrom: "",
-  finTo: "",
-  chartType: "bar",
-  taskFilter: "open",
-  inspectStaffEmail: "",
-  inspectStaffName: "",
-  salesChart: null,
-  calcExpr: "",
-  safetyCb: null,
-  unsubs: []
+  activeView: "overview",
+  confirmCallback: null
 };
 
 /* ==========================================================================
-   3. أدوات مساعدة عامة + العملة الموحدة + مؤشر اكتمال الكتاب + R2
+   3. أدوات مساعدة عامة
    ========================================================================== */
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-function esc(v) {
-  return String(v ?? "")
+function escapeHtml(value) {
+  return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -187,209 +222,253 @@ function esc(v) {
     .replace(/'/g, "&#39;");
 }
 
-function normEmail(e) { return String(e || "").trim().toLowerCase(); }
-function normAr(s) {
-  return String(s || "").trim().toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ");
-}
-function todayStr() { return new Date().toISOString().split("T")[0]; }
-
-function toMs(val) {
-  if (!val) return 0;
-  if (typeof val === "number") return val;
-  if (val instanceof Date) return val.getTime();
-  if (typeof val.toDate === "function") return val.toDate().getTime();
-  if (typeof val.seconds === "number") return val.seconds * 1000;
-  const p = Date.parse(val);
-  return Number.isNaN(p) ? 0 : p;
+function normalizeEmail(email) {
+  return String(email || "").trim().toLowerCase();
 }
 
-function fmtDate(val) {
-  const ms = toMs(val);
-  if (!ms) return "—";
-  try { return new Intl.DateTimeFormat("ar-SA", { year: "numeric", month: "short", day: "numeric" }).format(new Date(ms)); }
-  catch { return new Date(ms).toISOString().split("T")[0]; }
+function cleanPhone(phone) {
+  const digits = String(phone || "").replace(/[^\d]/g, "");
+  if (!digits) return "";
+  return digits.startsWith("00") ? digits.slice(2) : digits;
 }
 
-function currencySymbol() { return state.store?.currencySymbol || "ج.م"; }
-
-function formatMoney(n) {
-  const num = Number(n) || 0;
-  return `${num.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currencySymbol()}`;
+function slugify(text, fallbackPrefix = "item") {
+  const clean = String(text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\u0600-\u06FFa-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return clean || `${fallbackPrefix}-${Date.now().toString(36)}`;
 }
 
-function buildWhatsAppUrl(phone, text = "") {
-  let clean = String(phone || "").replace(/[^\d+]/g, "");
-  if (!clean) return "";
-  if (clean.startsWith("01") && clean.length === 11) clean = `2${clean}`;
-  else if (clean.startsWith("05") && clean.length === 10) clean = `966${clean.slice(1)}`;
-  else if (clean.startsWith("+")) clean = clean.slice(1);
-  return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
+function toDateObj(val) {
+  if (!val) return null;
+  if (val instanceof Date) return val;
+  if (typeof val.toDate === "function") return val.toDate();
+  if (typeof val.seconds === "number") return new Date(val.seconds * 1000);
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function isAdmin() { return state.role === "sysadmin" || state.role === "owner"; }
-
-function hasPerm(permStr) {
-  if (isAdmin()) return true;
-  if (!permStr || permStr === "audit_self") return true;
-  return String(permStr).split(",").map((s) => s.trim()).some((p) => state.perms.includes(p));
-}
-
-function sortDesc(arr) {
-  return [...arr].sort((a, b) => (toMs(b.createdAt) || 0) - (toMs(a.createdAt) || 0));
-}
-
-function showToast(title, msg = "", type = "info", ms = 3600) {
-  const box = $("toast-container");
-  if (!box) return;
-  const el = document.createElement("div");
-  el.className = `toast toast-${type}`;
-  el.innerHTML = `
-    <div>
-      <div class="toast-title">${esc(title)}</div>
-      ${msg ? `<div class="toast-msg">${esc(msg)}</div>` : ""}
-    </div>
-    <button type="button" class="toast-close">✕</button>`;
-  const close = () => el.remove();
-  el.querySelector(".toast-close").addEventListener("click", close);
-  box.appendChild(el);
-  if (ms > 0) setTimeout(close, ms);
-}
-
-/* حساب نسبة اكتمال بيانات الكتاب مع خريطة الحقول الناقصة للانتقال المباشر إليها */
-function computeBookCompleteness(b = {}) {
-  const missing = [];
-  const missingFieldIds = [];
-  let missingEditorial = false;
-  let missingErp = false;
-  let score = 0;
-
-  // 1. البيانات الأساسية (40%)
-  if (String(b.title || "").trim()) score += 8; else { missing.push("العنوان"); missingFieldIds.push("prod-title"); }
-  if (b.sectionId) score += 8; else { missing.push("القسم"); missingFieldIds.push("prod-section"); }
-  if (b.authorId || b.authorName) score += 8; else { missing.push("المؤلف"); missingFieldIds.push("prod-author"); }
-  if (b.coverUrl) score += 8; else { missing.push("الغلاف الأمامي"); missingFieldIds.push("prod-cover-file"); }
-  if (Number(b.price) > 0) score += 8; else { missing.push("السعر"); missingFieldIds.push("prod-price"); }
-
-  // 2. البيانات التحريرية والأغلفة (30%)
-  if (String(b.summary || "").trim().length >= 12) score += 6; else { missing.push("النبذة"); missingFieldIds.push("prod-summary"); missingEditorial = true; }
-  if (Number(b.pages) > 0) score += 6; else { missing.push("عدد الصفحات"); missingFieldIds.push("prod-pages"); missingEditorial = true; }
-  if (String(b.isbn || "").trim()) score += 6; else { missing.push("ISBN"); missingFieldIds.push("prod-isbn"); missingEditorial = true; }
-  if (b.backCoverUrl) score += 6; else { missing.push("الغلاف الخلفي 360°"); missingFieldIds.push("prod-back-cover-file"); missingEditorial = true; }
-  if (b.spreadCoverUrl) score += 6; else { missing.push("الغلاف المزدوج"); missingFieldIds.push("prod-spread-cover-file"); missingEditorial = true; }
-
-  // 3. بيانات العقد والمستودع (30% — تُحتسب عند تفعيل ERP، وإلا تُعاد معايرة النسبة على 70%)
-  if (state.features.erpSystem) {
-    if (b.contractDate) score += 6; else { missing.push("تاريخ العقد"); missingFieldIds.push("prod-contract-date"); missingErp = true; }
-    if (Number(b.contractMonths) > 0) score += 6; else { missing.push("مدة العقد"); missingFieldIds.push("prod-contract-months"); missingErp = true; }
-    if (Number(b.royaltyRate) > 0) score += 6; else { missing.push("نسبة المؤلف"); missingFieldIds.push("prod-royalty"); missingErp = true; }
-    if (b.stock !== undefined && b.stock !== "" && b.stock !== null) score += 6; else { missing.push("المخزون الورقي"); missingFieldIds.push("prod-stock"); missingErp = true; }
-    if (b.contractDriveUrl || b.printDriveUrl || b.epubKey) score += 6; else { missing.push("ملف العقد أو الطباعة"); missingFieldIds.push("prod-contract-drive"); missingErp = true; }
-  } else {
-    score = Math.round((score / 70) * 100);
+function formatDateAr(val, includeTime = false) {
+  const d = toDateObj(val);
+  if (!d) return "—";
+  try {
+    return new Intl.DateTimeFormat("ar-SA", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      ...(includeTime ? { hour: "2-digit", minute: "2-digit" } : {})
+    }).format(d);
+  } catch {
+    return d.toISOString().split("T")[0];
   }
-
-  const pct = Math.min(100, Math.round(score));
-  const cls = pct >= 90 ? "comp-high" : pct >= 55 ? "comp-mid" : "comp-low";
-  return { pct, missing, missingFieldIds, missingEditorial, missingErp, cls };
 }
 
-function getContractStatus(b) {
-  if (b.isTerminated) return { label: "عقد مفسوخ", cls: "pill-danger", expiring: true };
-  if (!b.contractDate || !b.contractMonths) return { label: "عقد غير موثق", cls: "pill-neutral", expiring: false };
-  const end = new Date(b.contractDate);
-  end.setMonth(end.getMonth() + Number(b.contractMonths));
-  const days = Math.ceil((end.getTime() - Date.now()) / 86400000);
-  if (days < 0) return { label: `منتهي منذ ${Math.abs(days)} يوم`, cls: "pill-danger", expiring: true };
-  if (days <= 35) return { label: `ينتهي خلال ${days} يوم`, cls: "pill-warn", expiring: true };
-  return { label: `ساري (${days} يوم)`, cls: "pill-ok", expiring: false };
+function formatDateInput(val) {
+  const d = toDateObj(val);
+  if (!d) return "";
+  return d.toISOString().split("T")[0];
 }
 
-/* رفع وحذف الملفات على Cloudflare R2 عبر الجسر السحابي */
-async function uploadToR2(file, folder = "general") {
-  if (!file || !state.user) return null;
-  const token = await state.user.getIdToken();
-  const fd = new FormData();
-  fd.append("file", file);
-  fd.append("folder", folder);
+function getCurrency() {
+  return state.store?.currency || "ر.س";
+}
 
-  const res = await fetch(`${state.bridgeUrl.replace(/\/+$/, "")}/upload`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: fd
+function formatPrice(num) {
+  const n = Number(num);
+  if (!Number.isFinite(n) || n <= 0) return "مجاني";
+  return `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${getCurrency()}`;
+}
+
+function getFeatures() {
+  const merged = { ...DEFAULT_FEATURES, ...(state.store?.features || {}) };
+  if (!merged.whatsappCheckout && !merged.directPayment && !merged.cod) {
+    merged.whatsappCheckout = true;
+  }
+  return merged;
+}
+
+function isDigitalEnabled() {
+  return Boolean(getFeatures().digitalBooks);
+}
+
+function getNormalizedLayout(raw = {}) {
+  const blocks = { ...DEFAULT_LAYOUT.blocks, ...(raw.blocks || {}) };
+  const baseKeys = HOME_BLOCK_CATALOG.map((b) => b.key);
+  const rawOrder = Array.isArray(raw.blockOrder) && raw.blockOrder.length ? raw.blockOrder : baseKeys;
+  const seen = new Set();
+  const blockOrder = [];
+  rawOrder.forEach((k) => {
+    if (baseKeys.includes(k) && !seen.has(k)) {
+      seen.add(k);
+      blockOrder.push(k);
+    }
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.ok) throw new Error(data.error || "فشل رفع الملف إلى Cloudflare R2");
-  return data; // { ok, key, url }
+  baseKeys.forEach((k) => {
+    if (!seen.has(k)) {
+      if (k === "events3d") blockOrder.unshift(k);
+      else blockOrder.push(k);
+    }
+  });
+
+  return {
+    logoHeight: Math.min(96, Math.max(32, Number(raw.logoHeight ?? state.store?.logoHeight ?? 48) || 48)),
+    colsDesktop: Math.min(6, Math.max(3, Number(raw.colsDesktop ?? 5) || 5)),
+    colsMobile: Number(raw.colsMobile) === 3 ? 3 : 2,
+    newBookDays: Math.max(0, Math.min(365, Number(raw.newBookDays ?? 14) || 0)),
+    defaultDisplayMode: raw.defaultDisplayMode === "grid" ? "grid" : "shelf",
+    showRatings: raw.showRatings !== false,
+    showSaveBtn: raw.showSaveBtn !== false,
+    showQuickCart: raw.showQuickCart !== false,
+    footerMode: ["full", "compact", "hidden"].includes(raw.footerMode) ? raw.footerMode : "full",
+    blockOrder,
+    blocks
+  };
 }
 
-async function deleteFromR2(key) {
-  if (!key || !state.user) return;
-  try {
-    const token = await state.user.getIdToken();
-    await fetch(`${state.bridgeUrl.replace(/\/+$/, "")}/delete`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ key })
-    });
-  } catch { /* ignore */ }
+function isBookNewAdmin(product) {
+  const maxDays = getNormalizedLayout(state.store?.layout || {}).newBookDays;
+  if (maxDays <= 0 || !product) return false;
+  const created = toDateObj(product.createdAt);
+  if (!created) return false;
+  const ageDays = (Date.now() - created.getTime()) / 86400000;
+  return ageDays >= 0 && ageDays <= maxDays;
 }
 
-/* توثيق كل إجراء في سجل التدقيق والرقابة */
-async function logAudit(action, details, targetId = "") {
-  if (!state.user) return;
-  try {
-    await addDoc(collection(db, "activity_logs"), {
-      actorEmail: normEmail(state.user.email),
-      actorName: state.displayName || state.user.email,
-      actorRole: state.role,
-      action,
-      details,
-      targetId,
-      dateString: todayStr(),
-      createdAt: serverTimestamp()
-    });
-  } catch { /* ignore */ }
+function isSubActive(sub) {
+  if (!sub || sub.active !== true) return false;
+  if (sub.lifetime === true) return true;
+  const exp = toDateObj(sub.expiresAt);
+  return exp ? exp.getTime() > Date.now() : false;
+}
+
+function showToast(title, message = "", type = "info", duration = 4000) {
+  const container = $("toast-container");
+  if (!container) return;
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${type}`;
+  toast.innerHTML = `
+    <div>
+      <div class="toast-title">${escapeHtml(title)}</div>
+      ${message ? `<div class="toast-msg">${escapeHtml(message)}</div>` : ""}
+    </div>
+    <button type="button" class="toast-close" aria-label="إغلاق">✕</button>
+  `;
+  const close = () => {
+    toast.style.opacity = "0";
+    toast.style.transform = "translateY(-10px) scale(0.96)";
+    toast.style.transition = "all 0.22s ease";
+    setTimeout(() => toast.remove(), 220);
+  };
+  toast.querySelector(".toast-close").addEventListener("click", close);
+  container.appendChild(toast);
+  if (duration > 0) setTimeout(close, duration);
+}
+
+function setBtnLoading(btn, loading, text = "جاري التنفيذ...") {
+  if (!btn) return;
+  if (loading) {
+    btn.dataset.origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner" style="width:15px;height:15px;border-width:2px;"></span><span>${escapeHtml(text)}</span>`;
+  } else {
+    btn.disabled = false;
+    if (btn.dataset.origHtml) {
+      btn.innerHTML = btn.dataset.origHtml;
+      delete btn.dataset.origHtml;
+    }
+  }
+}
+
+function setPreviewImage(imgId, emptyId, url) {
+  const img = $(imgId);
+  const empty = $(emptyId);
+  if (!img || !empty) return;
+  const clean = String(url || "").trim();
+  if (clean) {
+    img.src = clean;
+    img.classList.remove("hidden");
+    empty.classList.add("hidden");
+  } else {
+    img.removeAttribute("src");
+    img.classList.add("hidden");
+    empty.classList.remove("hidden");
+  }
 }
 
 /* ==========================================================================
-   4. نافذة التحقق التحذيرية الإلزامية (Safety Confirmation)
+   4. الصلاحيات وعزل استوديو المطور والمفاتيح
    ========================================================================== */
 
-function askSafetyConfirm({ title, desc = "", impacts = [], type = "warn", confirmLabel = "نعم، أتحمل المسؤولية وأنّفذ", onConfirm }) {
-  $("sc-title").textContent = title;
-  $("sc-desc").textContent = desc;
-  const iconWrap = $("sc-icon-wrap");
-  iconWrap.className = `safety-icon-wrap ${type === "danger" ? "is-danger" : type === "ok" ? "is-ok" : ""}`;
-  $("sc-icon").textContent = type === "danger" ? "gpp_maybe" : type === "ok" ? "verified" : "warning";
+function hasPerm(key) {
+  if (state.role === "sysadmin") return true;
+  if (key === "sysadmin_only") return false;
+  if (state.role === "owner") return true;
+  if (key === "owner_only") return false;
+  if (key === "catalog") return state.perms.has("catalog") || state.perms.has("authors");
+  if (key === "operations") {
+    return (
+      state.perms.has("orders") ||
+      state.perms.has("tickets") ||
+      state.perms.has("reviews") ||
+      state.perms.has("events") ||
+      state.perms.has("bookstores")
+    );
+  }
+  return state.perms.has(key);
+}
 
-  const impBox = $("sc-impacts");
-  if (impacts.length) {
-    impBox.innerHTML = impacts.map((im) => `
-      <div class="impact-row ${im.kind === "pos" ? "impact-pos" : im.kind === "neg" ? "impact-neg" : ""}">
-        <span class="ms-icon" style="font-size:17px;">${im.kind === "pos" ? "add_circle" : im.kind === "neg" ? "remove_circle" : "info"}</span>
-        <span>${esc(im.text)}</span>
-      </div>`).join("");
-    impBox.classList.remove("hidden");
-  } else {
-    impBox.classList.add("hidden");
+function applyPermissionsUI() {
+  $$("[data-perm]").forEach((el) => {
+    const allowed = hasPerm(el.dataset.perm);
+    el.classList.toggle("hidden", !allowed);
+  });
+
+  if (state.role === "staff") {
+    const subPermMap = {
+      products: "catalog",
+      sections: "catalog",
+      trash: "catalog",
+      authors: "authors",
+      orders: "orders",
+      tickets: "tickets",
+      reviews: "reviews",
+      events: "events",
+      bookstores: "bookstores",
+      users: "orders"
+    };
+    Object.entries(subPermMap).forEach(([tab, perm]) => {
+      const btn = document.querySelector(`.subtab[data-subtab="${tab}"]`);
+      if (btn) btn.classList.toggle("hidden", !state.perms.has(perm));
+    });
+  }
+}
+
+function applyFeatureFlagsUI() {
+  const digitalOn = isDigitalEnabled();
+  $$('[data-feature="digital"]').forEach((el) => {
+    el.classList.toggle("hidden", !digitalOn);
+  });
+
+  if ($("nav-label-subs")) {
+    $("nav-label-subs").textContent = digitalOn ? "العروض والاشتراكات" : "الكوبونات والعروض";
   }
 
-  const btn = $("btn-sc-confirm");
-  btn.textContent = confirmLabel;
-  btn.className = `btn ${type === "danger" ? "btn-danger" : type === "ok" ? "btn-success" : "btn-primary"}`;
-  state.safetyCb = onConfirm;
-  openModal("modal-safety-confirm");
+  if (!digitalOn) {
+    const activeSubsTab = document.querySelector("#view-subs .subtab.active");
+    if (activeSubsTab && activeSubsTab.dataset.feature === "digital") {
+      activateSubtab("view-subs", "coupons");
+    }
+  }
 }
 
-/* ==========================================================================
-   5. تطبيق استوديو الألوان الثمانية الحي ومفاتيح المطور والصلاحيات
-   ========================================================================== */
-
-function applyThemeLive(customTheme = null, customLogoH = null) {
-  const t = { ...DEFAULT_THEME, ...(state.store?.theme || {}), ...(customTheme || {}) };
+function applyThemeUI(themeObj = {}) {
+  const t = { ...DEFAULT_THEME, ...(themeObj || {}) };
   const root = document.documentElement;
-  const alphaNum = Math.min(90, Math.max(40, Number(t.glassAlpha) || 72));
-  const logoH = Math.min(64, Math.max(30, Number(customLogoH ?? state.store?.layout?.logoHeight) || 40));
+  const alphaNum = Math.min(88, Math.max(35, Number(t.glassAlpha) || 64));
 
   root.style.setProperty("--brand", t.brand);
   root.style.setProperty("--accent", t.accent);
@@ -401,2748 +480,2762 @@ function applyThemeLive(customTheme = null, customLogoH = null) {
   root.style.setProperty("--orb-2", t.orb2);
   root.style.setProperty("--orb-3", t.orb3);
   root.style.setProperty("--glass-alpha", (alphaNum / 100).toFixed(2));
-  root.style.setProperty("--logo-height", `${logoH}px`);
   document.body.classList.toggle("no-animated-bg", t.animatedBg === false);
 }
 
-function applyFeatureFlagsAndPermissions() {
-  const f = { ...DEFAULT_FEATURES, ...(state.store?.features || {}) };
-  state.features = f;
-
-  // 1. إظهار / إخفاء العناصر حسب مفاتيح المطور السيادية
-  $$("[data-feature]").forEach((el) => {
-    const key = el.dataset.feature;
-    el.classList.toggle("hidden", !f[key]);
-  });
-
-  // 2. إظهار / إخفاء العناصر حسب الدور (sysadmin / admin)
-  $$("[data-role]").forEach((el) => {
-    const req = el.dataset.role;
-    if (req === "sysadmin") el.classList.toggle("hidden", state.role !== "sysadmin");
-    else if (req === "admin") el.classList.toggle("hidden", !isAdmin());
-  });
-
-  // 3. إظهار / إخفاء العناصر حسب صلاحيات الموظف
-  $$("[data-perm]").forEach((el) => {
-    if (el.classList.contains("hidden")) return;
-    if (!hasPerm(el.dataset.perm)) el.classList.add("hidden");
-  });
-
-  applyThemeLive();
-
+function applyBrandingUI() {
   const s = state.store || {};
   const name = s.storeName || "دار صفقات كتابية";
-  document.title = `لوحة التحكم | ${name}`;
-  $("sidebar-store-name").textContent = name;
-  $("boot-brand-name").textContent = name;
-  $("auth-store-title").textContent = name;
-  $("print-brand-name").textContent = name;
-  $("print-date-stamp").textContent = `DATE: ${todayStr()}`;
-  $("print-domain-stamp").textContent = window.location.hostname;
-  $("print-footer-url").textContent = window.location.origin;
+  const tagline = s.tagline || "إدارة هادئة ومنظمة لإصدارات الدار، الطلبات، نقاط التوزيع، والمؤلفين.";
+  const logoUrl = String(s.logoUrl || "").trim();
+  const faviconUrl = String(s.faviconUrl || s.siteIconUrl || logoUrl).trim();
 
-  if (s.faviconUrl) $("admin-favicon")?.setAttribute("href", s.faviconUrl);
+  if (faviconUrl) $("admin-favicon")?.setAttribute("href", faviconUrl);
+  if ($("topbar-store-name")) $("topbar-store-name").textContent = name;
+  if ($("hero-store-title")) $("hero-store-title").textContent = name;
+  if ($("hero-store-tagline")) $("hero-store-tagline").textContent = tagline;
 
-  const hasLogo = Boolean(s.logoUrl);
-  $("sidebar-logo-img").classList.toggle("hidden", !hasLogo);
-  $("sidebar-brand-text").classList.toggle("hidden", hasLogo);
-  $("auth-logo-img").classList.toggle("hidden", !hasLogo);
-  $("auth-logo-fallback").classList.toggle("hidden", hasLogo);
-  if (hasLogo) {
-    $("sidebar-logo-img").src = s.logoUrl;
-    $("auth-logo-img").src = s.logoUrl;
+  setPreviewImage("auth-logo-img", "auth-brand-text", logoUrl);
+  setPreviewImage("topbar-logo-img", "topbar-brand-text", logoUrl);
+  setPreviewImage("hero-logo-img", "hero-brand-fallback", logoUrl);
+
+  const visitBtn = $("btn-visit-store");
+  const storeUrl = String(s.storeUrl || s.siteUrl || "").trim();
+  if (visitBtn) {
+    if (storeUrl) {
+      visitBtn.href = storeUrl;
+      visitBtn.classList.remove("hidden");
+    } else {
+      visitBtn.classList.add("hidden");
+    }
   }
 
-  $("btn-visit-store").href = String(s.storeUrl || s.siteUrl || DEFAULT_STORE_URL).replace(/\/+$/, "");
-
-  // إذا كان التبويب النشط أُخفي للتو، نعود لنظرة عامة
-  const activeNav = document.querySelector(`.nav-item[data-tab="${state.activeTab}"]`);
-  if (activeNav && activeNav.classList.contains("hidden")) switchTab("overview");
+  applyThemeUI({ ...(s.theme || {}), animatedBg: s.theme?.animatedBg ?? true });
+  applyFeatureFlagsUI();
 }
 
 /* ==========================================================================
-   6. المصادقة وحارس الدخول + الاستماع الحي لكافة الجداول
+   5. النوافذ المنبثقة (Modals) والتأكيد الأمني
    ========================================================================== */
 
-function clearListeners() {
-  state.unsubs.forEach((u) => { try { u(); } catch { /* ignore */ } });
-  state.unsubs = [];
+function openModal(id) {
+  const backdrop = $("modal-backdrop");
+  if (!backdrop) return;
+  $$(".modal-dialog", backdrop).forEach((d) => d.classList.add("hidden"));
+  const target = $(id);
+  if (!target) return;
+  backdrop.classList.remove("hidden");
+  backdrop.setAttribute("aria-hidden", "false");
+  target.classList.remove("hidden");
+  document.body.style.overflow = "hidden";
 }
 
+function closeAllModals() {
+  const backdrop = $("modal-backdrop");
+  if (!backdrop) return;
+  $$(".modal-dialog", backdrop).forEach((d) => d.classList.add("hidden"));
+  backdrop.classList.add("hidden");
+  backdrop.setAttribute("aria-hidden", "true");
+  document.body.style.overflow = "";
+  state.confirmCallback = null;
+}
+
+function askConfirm(title, message, onConfirm, confirmLabel = "تأكيد التنفيذ") {
+  $("confirm-title").textContent = title;
+  $("confirm-message").textContent = message;
+  $("btn-confirm-ok").textContent = confirmLabel;
+  state.confirmCallback = onConfirm;
+  openModal("modal-confirm");
+}
+
+/* ==========================================================================
+   6. الجسر السحابي Cloudflare Worker + R2 (رفع وحذف وفحص)
+   ========================================================================== */
+
+async function uploadFileToBridge(file, folder = "general") {
+  if (!state.user) throw new Error("يرجى تسجيل الدخول أولاً.");
+  const token = await state.user.getIdToken();
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("folder", folder);
+
+  const res = await fetch(`${state.bridgeUrl.replace(/\/+$/, "")}/upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || `تعذر الرفع (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+async function deleteFileFromBridge(key) {
+  if (!key || !state.user) return;
+  try {
+    const token = await state.user.getIdToken();
+    await fetch(`${state.bridgeUrl.replace(/\/+$/, "")}/delete`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({ key })
+    });
+  } catch {
+    // حذف صامت
+  }
+}
+
+async function checkBridgeHealth(showNotify = false) {
+  const dot = $("bridge-dot");
+  const label = $("bridge-label");
+  const diagStatus = $("diag-bridge-status");
+  const diagR2 = $("diag-r2-status");
+  const baseUrl = state.bridgeUrl.replace(/\/+$/, "");
+
+  if (dot) dot.className = "status-dot dot-busy";
+  if (label) label.textContent = "جاري الفحص...";
+  if ($("diag-sitemap-link")) $("diag-sitemap-link").href = `${baseUrl}/sitemap.xml`;
+
+  try {
+    const res = await fetch(`${baseUrl}/health`, { cache: "no-store" });
+    const data = await res.json().catch(() => ({}));
+    const ok = res.ok && data.ok !== false;
+    const r2Ok = data.r2Connected !== false && data.bucketBound !== false;
+
+    if (ok) {
+      if (dot) dot.className = "status-dot dot-ok";
+      if (label) label.textContent = "الجسر متصل";
+      if (diagStatus) diagStatus.textContent = "متصل ويعمل بكفاءة ✓";
+      if (diagR2) diagR2.textContent = r2Ok ? "حاوية R2 مربوطة وجاهزة ✓" : "تحقق من ربط SAFAQAT_BUCKET";
+      if (showNotify) showToast("الجسر السحابي متصل", "الاتصال بـ Cloudflare Worker وحاوية R2 سليم 100%.", "success");
+    } else {
+      throw new Error(data.error || "استجابة غير صالحة");
+    }
+  } catch (err) {
+    if (dot) dot.className = "status-dot dot-err";
+    if (label) label.textContent = "انقطاع الجسر";
+    if (diagStatus) diagStatus.textContent = `تعذّر الاتصال (${err.message})`;
+    if (diagR2) diagR2.textContent = "غير معروف";
+    if (showNotify) showToast("خلل في الجسر السحابي", err.message, "error");
+  }
+}
+
+/* ==========================================================================
+   7. المصادقة وتحديد الصلاحيات + جلب كامل بيانات اللوحة (شاملاً bookstores)
+   ========================================================================== */
+
 async function resolveUserRole(user) {
-  const email = normEmail(user.email);
-  const [accessSnap, staffSnap] = await Promise.all([
+  const email = normalizeEmail(user.email);
+
+  const [accessSnap, internalSnap] = await Promise.all([
     getDoc(doc(db, "settings", "access")).catch(() => null),
-    getDoc(doc(db, "staff", email)).catch(() => null)
+    getDoc(doc(db, "settings", "internal")).catch(() => null)
   ]);
 
   const access = accessSnap?.exists() ? accessSnap.data() : {};
-  state.accessDoc = access;
+  const internal = internalSnap?.exists() ? internalSnap.data() : {};
 
-  const sysList = Array.from(new Set([
-    ...FALLBACK_SYSADMINS,
+  if (internal.bridgeUrl) state.bridgeUrl = String(internal.bridgeUrl).trim();
+  const dbOwner = normalizeEmail(access.ownerEmail || internal.ownerEmail || FALLBACK_OWNER_EMAIL);
+  state.ownerEmail = dbOwner || FALLBACK_OWNER_EMAIL;
+
+  const dbSysadmins = [
     ...(Array.isArray(access.sysadminEmails) ? access.sysadminEmails : []),
-    ...(Array.isArray(access.sysadmins) ? access.sysadmins : [])
-  ].map(normEmail).filter(Boolean)));
-  state.sysadminEmails = sysList;
+    ...(Array.isArray(access.sysadmins) ? access.sysadmins : []),
+    ...(Array.isArray(internal.sysadminEmails) ? internal.sysadminEmails : []),
+    ...FALLBACK_SYSADMINS
+  ].map(normalizeEmail).filter(Boolean);
 
-  const ownerEmail = normEmail(access.ownerEmail || FALLBACK_OWNER);
+  state.sysadminEmails = Array.from(new Set(dbSysadmins));
 
-  if (sysList.includes(email)) return { role: "sysadmin", perms: ["all"], name: user.displayName || "المطور" };
-  if (email === ownerEmail) return { role: "owner", perms: ["all"], name: user.displayName || "المديرة" };
-
-  if (staffSnap?.exists() && staffSnap.data().active !== false) {
-    const sd = staffSnap.data();
-    return { role: "staff", perms: Array.isArray(sd.perms) ? sd.perms : [], name: sd.name || user.displayName || email.split("@")[0] };
+  if (state.sysadminEmails.includes(email)) {
+    return { role: "sysadmin", perms: new Set(["all"]) };
   }
-  return { role: "unauthorized", perms: [], name: "" };
+
+  if (email === state.ownerEmail) {
+    return { role: "owner", perms: new Set(["owner"]) };
+  }
+
+  const staffSnap = await getDoc(doc(db, "staff", email)).catch(() => null);
+  if (staffSnap?.exists()) {
+    const st = staffSnap.data();
+    if (st.active !== false) {
+      const perms = new Set(Array.isArray(st.perms) ? st.perms : []);
+      return { role: "staff", perms, title: st.title || "موظف" };
+    }
+  }
+
+  return null;
 }
 
-function startRealtimeListeners() {
-  clearListeners();
+async function safeGetCollection(name) {
+  try {
+    const snap = await getDocs(collection(db, name));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    console.warn(`تعذر جلب ${name}:`, err.message);
+    return [];
+  }
+}
 
-  const listen = (colName, cb) => {
-    const u = onSnapshot(collection(db, colName), (snap) => {
-      cb(sortDesc(snap.docs.map((d) => ({ id: d.id, ...d.data() }))));
-    }, () => {});
-    state.unsubs.push(u);
-  };
+async function loadAllAdminData() {
+  const [
+    storeSnap,
+    sections,
+    products,
+    authors,
+    bookstores,
+    subscriptions,
+    coupons,
+    plans,
+    orders,
+    tickets,
+    reviews,
+    events,
+    users,
+    pages,
+    staff
+  ] = await Promise.all([
+    getDoc(doc(db, "settings", "store")).catch(() => null),
+    safeGetCollection("sections"),
+    safeGetCollection("products"),
+    safeGetCollection("authors"),
+    safeGetCollection("bookstores"),
+    safeGetCollection("subscriptions"),
+    safeGetCollection("coupons"),
+    safeGetCollection("plans"),
+    safeGetCollection("orders"),
+    safeGetCollection("tickets"),
+    safeGetCollection("reviews"),
+    safeGetCollection("events"),
+    safeGetCollection("users"),
+    safeGetCollection("pages"),
+    safeGetCollection("staff")
+  ]);
 
-  state.unsubs.push(onSnapshot(doc(db, "settings", "store"), (snap) => {
-    if (snap.exists()) {
-      state.store = snap.data();
-      applyFeatureFlagsAndPermissions();
-      populateSettingsForms();
-      renderAll();
-    }
-  }));
+  state.store = storeSnap?.exists() ? storeSnap.data() : {};
+  state.draftLayout = getNormalizedLayout(state.store.layout || {});
 
-  state.unsubs.push(onSnapshot(doc(db, "settings", "internal"), (snap) => {
-    if (snap.exists()) {
-      state.internal = snap.data();
-      if (state.internal.bridgeUrl) state.bridgeUrl = String(state.internal.bridgeUrl).trim().replace(/\/+$/, "");
-      populateDevForm();
-    }
-  }));
-
-  state.unsubs.push(onSnapshot(doc(db, "settings", "access"), (snap) => {
-    if (snap.exists()) {
-      state.accessDoc = snap.data();
-      state.sysadminEmails = Array.from(new Set([
-        ...FALLBACK_SYSADMINS,
-        ...(Array.isArray(state.accessDoc.sysadminEmails) ? state.accessDoc.sysadminEmails : [])
-      ].map(normEmail).filter(Boolean)));
-      renderSysadminsList();
-    }
-  }));
-
-  listen("sections", (d) => { state.sections = d; renderSectionsModalList(); });
-  listen("products", (d) => { state.products = d; renderAll(); });
-  listen("bundles", (d) => { state.bundles = d; renderBundles(); });
-  listen("coupons", (d) => { state.coupons = d; renderCoupons(); });
-  listen("authors", (d) => { state.authors = d; renderAuthors(); renderOverview(); updateBadges(); });
-  listen("orders", (d) => { state.orders = d; renderOrders(); renderOverview(); updateBadges(); });
-  listen("events", (d) => { state.events = d; renderEvents(); });
-  listen("bookstores", (d) => { state.bookstores = d; renderBookstores(); });
-  listen("plans", (d) => { state.plans = d; renderDigital(); });
-  listen("subscriptions", (d) => { state.subscriptions = d; renderDigital(); });
-  listen("reviews", (d) => { state.reviews = d; renderReviews(); });
-  listen("tickets", (d) => { state.tickets = d; renderTickets(); updateBadges(); });
-  listen("pages", (d) => { state.pages = d; renderPages(); });
-  listen("staff", (d) => { state.staff = d; renderStaff(); });
-  listen("tasks", (d) => { state.tasks = d; renderTasks(); renderOverview(); updateBadges(); });
-  listen("notifications", (d) => { state.notifications = d; renderOverview(); updateBadges(); });
-  listen("activity_logs", (d) => { state.auditLogs = d; renderAuditLogs(); renderStaff(); });
-
-  listen("warehouses", async (d) => {
-    state.warehouses = d;
-    if (d.length === 0 && isAdmin()) {
-      await addDoc(collection(db, "warehouses"), { name: "المستودع الرئيسي للدار", location: "المقر الرئيسي", isDefault: true, createdAt: serverTimestamp() }).catch(() => {});
-    }
-    renderWarehouses();
+  state.sections = sections.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+  state.products = products.sort((a, b) => {
+    const pinA = Number(a.sortOrder) > 0 ? Number(a.sortOrder) : 999999;
+    const pinB = Number(b.sortOrder) > 0 ? Number(b.sortOrder) : 999999;
+    if (pinA !== pinB) return pinA - pinB;
+    return (toDateObj(b.createdAt)?.getTime() || 0) - (toDateObj(a.createdAt)?.getTime() || 0);
   });
-  listen("editions", (d) => { state.editions = d; renderWarehouses(); });
-  listen("library_transactions", (d) => { state.libraryTransactions = d; renderBookstores(); renderWarehouses(); });
-  listen("sales", (d) => { state.sales = d; renderErpFinance(); renderAuthors(); renderOverview(); });
-  listen("expenses", (d) => { state.expenses = d; renderErpFinance(); renderOverview(); });
-  listen("payouts", (d) => { state.payouts = d; renderErpFinance(); renderAuthors(); renderOverview(); });
+  state.authors = authors.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+  state.bookstores = bookstores.sort(
+    (a, b) => (Number(a.order) || 999) - (Number(b.order) || 999) || String(a.name || "").localeCompare(String(b.name || ""), "ar")
+  );
+  state.subscriptions = subscriptions.sort((a, b) => (toDateObj(b.updatedAt)?.getTime() || 0) - (toDateObj(a.updatedAt)?.getTime() || 0));
+  state.coupons = coupons.sort((a, b) => (toDateObj(b.createdAt)?.getTime() || 0) - (toDateObj(a.createdAt)?.getTime() || 0));
+  state.plans = plans.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+  state.orders = orders.sort((a, b) => (toDateObj(b.createdAt)?.getTime() || 0) - (toDateObj(a.createdAt)?.getTime() || 0));
+  state.tickets = tickets.sort((a, b) => (toDateObj(b.createdAt)?.getTime() || 0) - (toDateObj(a.createdAt)?.getTime() || 0));
+  state.reviews = reviews.sort((a, b) => (toDateObj(b.createdAt)?.getTime() || 0) - (toDateObj(a.createdAt)?.getTime() || 0));
+  state.events = events.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  state.users = users.sort((a, b) => (toDateObj(b.createdAt)?.getTime() || 0) - (toDateObj(a.createdAt)?.getTime() || 0));
+  state.pages = pages.sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), "ar"));
+  state.staff = staff.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+
+  applyBrandingUI();
+  renderAllViews();
+  hydrateAllForms();
 }
 
-function renderAll() {
-  updateBadges();
+/* ==========================================================================
+   8. العرض الشامل للأقسام (Renderers)
+   ========================================================================== */
+
+function renderAllViews() {
   renderOverview();
-  renderCatalog();
-  renderBundles();
-  renderCoupons();
+  populateProductSectionFilters();
+  renderProducts();
   renderAuthors();
+  renderSections();
+  renderTrash();
+  renderSubscriptions();
+  renderCoupons();
+  renderPlans();
   renderOrders();
-  renderErpFinance();
-  renderWarehouses();
-  renderArchive();
-  renderTasks();
+  renderTickets();
+  renderReviews();
   renderEvents();
   renderBookstores();
-  renderDigital();
-  renderReviews();
-  renderTickets();
+  renderUsers();
   renderPages();
   renderStaff();
-  renderAuditLogs();
+  renderLayoutBlocksEditor();
+  updateDiagnosticsInfo();
 }
-
-/* ==========================================================================
-   7. الحسابات المالية والشارات الذكية
-   ========================================================================== */
-
-function computeErpTotals() {
-  let rev = 0, paperCopies = 0, digCopies = 0, authorsEarned = 0;
-  state.sales.forEach((s) => {
-    rev += Number(s.totalAmount || 0);
-    authorsEarned += Number(s.authorCut || 0);
-    if (s.copyFormat === "digital") digCopies += Number(s.qty || 0);
-    else paperCopies += Number(s.qty || 0);
-  });
-  const paid = state.payouts.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-  const exp = state.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-  const unpaid = Math.max(0, authorsEarned - paid);
-  const net = rev - authorsEarned - exp;
-  return { rev, paperCopies, digCopies, authorsEarned, paid, unpaid, exp, net };
-}
-
-function getMyNotifications() {
-  const me = normEmail(state.user?.email);
-  return state.notifications.filter((n) => isAdmin() || n.target === "all" || normEmail(n.target) === me);
-}
-
-function updateBadges() {
-  const activeBooks = state.products.filter((p) => !p.trashed);
-  const incompleteCount = activeBooks.filter((b) => computeBookCompleteness(b).pct < 100).length;
-  const lowStockCount = activeBooks.filter((b) => b.stock !== undefined && Number(b.stock) <= 15).length;
-  const pendingOrders = state.orders.filter((o) => (o.status || "pending") === "pending").length;
-  const openTickets = state.tickets.filter((t) => t.status !== "closed").length;
-  const authorReqs = state.authors.filter((a) => !!a.pendingNameRequest).length;
-  const me = normEmail(state.user?.email);
-  const myOpenTasks = state.tasks.filter((t) =>
-    t.status !== "done" && (isAdmin() || (Array.isArray(t.assignedTo) && (t.assignedTo.includes(me) || t.assignedTo.includes("all"))))
-  ).length;
-
-  const setB = (id, n) => {
-    const el = $(id);
-    if (!el) return;
-    el.textContent = n;
-    el.classList.toggle("hidden", n <= 0);
-  };
-
-  setB("nav-badge-incomplete", incompleteCount);
-  setB("nav-badge-lowstock", lowStockCount);
-  setB("nav-badge-orders", pendingOrders);
-  setB("nav-badge-tickets", openTickets);
-  setB("nav-badge-author-reqs", authorReqs);
-  setB("nav-badge-tasks", myOpenTasks);
-
-  const urgentNotifs = getMyNotifications().filter((n) => n.priority === "urgent").length;
-  const totalNotifs = incompleteCount + authorReqs + urgentNotifs + (state.features.erpSystem ? lowStockCount : 0) + (state.features.teamTasks ? myOpenTasks : 0);
-  setB("topbar-notif-badge", totalNotifs);
-}
-
-/* ==========================================================================
-   8. عرض: النظرة العامة، الكتب، البكجات، الكوبونات، المؤلفين، الطلبات
-   ========================================================================== */
 
 function renderOverview() {
-  $("ov-greeting").textContent = `أهلاً بك، ${state.displayName || "فريق الدار"}`;
-  const activeBooks = state.products.filter((p) => !p.trashed);
-  const incompleteBooks = activeBooks
-    .map((b) => ({ book: b, comp: computeBookCompleteness(b) }))
-    .filter((x) => x.comp.pct < 100)
-    .sort((a, b) => a.comp.pct - b.comp.pct);
+  const activeProds = state.products.filter((p) => p.trashed !== true);
+  const pubProds = activeProds.filter((p) => p.published !== false);
+  const visAuthors = state.authors.filter((a) => a.visible !== false);
+  const visStores = state.bookstores.filter((b) => b.visible !== false);
+  const activeSubs = state.subscriptions.filter(isSubActive);
+  const pendingOrders = state.orders.filter((o) => o.status === "pending");
+  const openTickets = state.tickets.filter((t) => t.status === "open");
 
-  $("kpi-books-count").textContent = activeBooks.length;
-  $("kpi-books-incomplete").textContent = `${incompleteBooks.length} تحتاج استكمال بيانات`;
+  $("stat-products").textContent = activeProds.length;
+  $("stat-products-sub").textContent = `${pubProds.length} منشور في المتجر`;
+  $("stat-authors").textContent = state.authors.length;
+  $("stat-authors-sub").textContent = `${visAuthors.length} صفحة ظاهرة`;
+  if ($("stat-bookstores")) $("stat-bookstores").textContent = state.bookstores.length;
+  if ($("stat-bookstores-sub")) $("stat-bookstores-sub").textContent = `${visStores.length} مكتبة معتمدة ظاهرة`;
+  $("stat-subs").textContent = activeSubs.length;
+  $("stat-subs-sub").textContent = `من أصل ${state.subscriptions.length} سجل`;
+  $("stat-orders").textContent = pendingOrders.length;
+  $("stat-tickets-sub").textContent = `${openTickets.length} تذكرة دعم مفتوحة`;
 
-  const pendingOrders = state.orders.filter((o) => (o.status || "pending") === "pending").length;
-  $("kpi-pending-orders").textContent = pendingOrders;
-  $("kpi-total-orders").textContent = `إجمالي الطلبات: ${state.orders.length}`;
-
-  const totals = computeErpTotals();
-  $("kpi-erp-rev").textContent = formatMoney(totals.rev);
-  $("kpi-erp-copies").textContent = `${totals.paperCopies} ورقية · ${totals.digCopies} رقمية`;
-  $("kpi-erp-net").textContent = formatMoney(totals.net);
-  $("kpi-erp-net").className = `kpi-val ${totals.net >= 0 ? "money-pos" : "money-neg"}`;
-  $("kpi-erp-unpaid").textContent = `مستحقات المؤلفين: ${formatMoney(totals.unpaid)}`;
-
-  const alerts = [];
-  const nameReqs = state.authors.filter((a) => !!a.pendingNameRequest);
-  if (nameReqs.length) {
-    alerts.push(`<div class="alert-box alert-warn"><span class="ms-icon">manage_accounts</span><span>يوجد (${nameReqs.length}) طلب مراجعة لتغيير اسم مؤلف بانتظار موافقة الإدارة.</span><button type="button" class="btn btn-soft btn-xs" style="margin-right:auto;" data-jump-tab="authors">مراجعة</button></div>`);
+  const opsTotal = pendingOrders.length + openTickets.length;
+  const opsBadge = $("nav-badge-ops");
+  if (opsBadge) {
+    opsBadge.textContent = opsTotal;
+    opsBadge.classList.toggle("hidden", opsTotal <= 0);
   }
-  if (state.features.erpSystem) {
-    const lowStock = activeBooks.filter((b) => b.stock !== undefined && Number(b.stock) <= 15);
-    if (lowStock.length) {
-      alerts.push(`<div class="alert-box alert-danger"><span class="ms-icon">inventory</span><span>تنبيه مخزون: يوجد (${lowStock.length}) كتاب ورقي وصل رصيده إلى 15 نسخة أو أقل.</span><button type="button" class="btn btn-danger btn-xs" style="margin-right:auto;" data-jump-tab="erp-warehouses">المستودعات</button></div>`);
-    }
-    const expContracts = activeBooks.filter((b) => getContractStatus(b).expiring);
-    if (expContracts.length) {
-      alerts.push(`<div class="alert-box alert-warn"><span class="ms-icon">gavel</span><span>تنبيه عقود: يوجد (${expContracts.length}) عقد كتاب قارب على الانتهاء أو منتهٍ.</span><button type="button" class="btn btn-soft btn-xs" style="margin-right:auto;" data-jump-cat="expiring">مراجعة العقود</button></div>`);
-    }
-  }
-  $("ov-alerts-stack").innerHTML = alerts.join("");
-
-  $("ov-incomplete-books-list").innerHTML = incompleteBooks.length
-    ? incompleteBooks.slice(0, 6).map(({ book, comp }) => `
-        <div class="row-item">
-          <div class="row-item-main">
-            <strong class="safe-text">${esc(book.title)}</strong>
-            <span class="field-hint">نواقص: ${esc(comp.missing.slice(0, 3).join("، "))}${comp.missing.length > 3 ? ` (+${comp.missing.length - 3})` : ""}</span>
-            <div class="progress-track" style="margin-top:6px;"><span class="progress-fill ${comp.cls}" style="width:${comp.pct}%"></span></div>
-          </div>
-          <div class="row-item-actions">
-            <span class="pill-tag pill-warn">${comp.pct}%</span>
-            <button type="button" class="btn btn-primary btn-xs" data-complete-product="${esc(book.id)}">استكمال البيانات</button>
-          </div>
-        </div>`).join("")
-    : `<div class="alert-box alert-ok"><span class="ms-icon">verified</span><span>ممتاز! جميع كتب الدار مكتملة البيانات بنسبة 100%.</span></div>`;
-
-  const recent = [
-    ...getMyNotifications().slice(0, 2).map((n) => ({
-      title: `توجيه: ${n.title}`,
-      sub: `${n.body || ""} · ${n.dateString || fmtDate(n.createdAt)}`,
-      btn: `<span class="pill-tag ${n.priority === "urgent" ? "pill-danger" : "pill-info"}">${n.priority === "urgent" ? "عاجل" : "توجيه"}</span>`
-    })),
-    ...state.orders.slice(0, 3).map((o) => ({
-      title: `طلب #${o.id.slice(0, 6)} — ${o.customerName || o.userEmail || "عميل"}`,
-      sub: `${formatMoney(o.total)} · ${o.status || "pending"}`,
-      btn: `<button type="button" class="btn btn-ghost btn-xs" data-open-order="${esc(o.id)}">فتح</button>`
-    })),
-    ...(state.features.teamTasks ? state.tasks.filter((t) => t.status !== "done").slice(0, 3).map((t) => ({
-      title: `مهمة: ${t.title}`,
-      sub: `الأولوية: ${t.priority === "urgent" ? "عاجلة" : "عادية"}`,
-      btn: `<button type="button" class="btn btn-soft btn-xs" data-jump-tab="tasks">عرض</button>`
-    })) : [])
-  ];
-  $("ov-recent-activity").innerHTML = recent.length
-    ? recent.map((r) => `<div class="row-item"><div class="row-item-main"><strong class="safe-text">${esc(r.title)}</strong><span class="field-hint safe-text">${esc(r.sub)}</span></div>${r.btn}</div>`).join("")
-    : `<p class="field-hint" style="text-align:center;padding:18px;">لا توجد أنشطة حديثة بعد.</p>`;
 }
 
-function renderCatalog() {
-  const q = normAr($("catalog-search")?.value || "");
-  const all = state.products;
-  const active = all.filter((p) => !p.trashed);
-
-  $("ccnt-all").textContent = active.length;
-  $("ccnt-incomplete").textContent = active.filter((b) => computeBookCompleteness(b).pct < 100).length;
-  $("ccnt-complete").textContent = active.filter((b) => computeBookCompleteness(b).pct === 100).length;
-  $("ccnt-lowstock").textContent = active.filter((b) => b.stock !== undefined && Number(b.stock) <= 15).length;
-  $("ccnt-expiring").textContent = active.filter((b) => getContractStatus(b).expiring).length;
-  $("ccnt-trashed").textContent = all.filter((p) => p.trashed).length;
-
-  let list = state.catFilter === "trashed" ? all.filter((p) => p.trashed) : active;
-  if (state.catFilter === "incomplete") list = list.filter((b) => computeBookCompleteness(b).pct < 100);
-  else if (state.catFilter === "complete") list = list.filter((b) => computeBookCompleteness(b).pct === 100);
-  else if (state.catFilter === "lowstock") list = list.filter((b) => b.stock !== undefined && Number(b.stock) <= 15);
-  else if (state.catFilter === "expiring") list = list.filter((b) => getContractStatus(b).expiring);
-
-  if (q) {
-    list = list.filter((b) => normAr(`${b.title} ${b.authorName} ${b.isbn} ${b.createdByName} ${b.updatedByName}`).includes(q));
-  }
-
-  const grid = $("catalog-books-grid");
-  if (!list.length) {
-    grid.innerHTML = `<div class="empty-state"><span class="ms-icon">auto_stories</span><p>لا توجد كتب مطابقة لهذا الفلتر حالياً.</p></div>`;
-    return;
-  }
-
-  grid.innerHTML = list.map((b) => {
-    const comp = computeBookCompleteness(b);
-    const contract = getContractStatus(b);
-    return `
-      <article class="item-card">
-        <div class="item-card-head">
-          <div class="item-cover-sm">${b.coverUrl ? `<img src="${esc(b.coverUrl)}" alt="">` : esc((b.title || "ص").slice(0, 1))}</div>
-          <div class="item-card-body">
-            <div class="inline-actions">
-              <span class="pill-tag ${b.published !== false ? "pill-ok" : "pill-neutral"}">${b.published !== false ? "منشور" : "مسودة"}</span>
-              <span class="pill-tag ${comp.pct === 100 ? "pill-ok" : "pill-warn"}">اكتمال ${comp.pct}%</span>
-              ${state.features.erpSystem ? `<span class="pill-tag ${contract.cls}">${contract.label}</span>` : ""}
-            </div>
-            <h4 class="safe-text">${esc(b.title)}</h4>
-            <div class="item-card-meta">${esc(b.authorName || "—")} · <strong>${formatMoney(b.price)}</strong>${state.features.erpSystem ? ` · مخزون: ${Number(b.stock || 0)}` : ""}</div>
-            ${comp.missing.length ? `<div class="field-hint">ناقص: ${esc(comp.missing.slice(0, 3).join("، "))}</div>` : ""}
-          </div>
-        </div>
-
-        <div class="progress-track" title="اكتمال بيانات الكتاب"><span class="progress-fill ${comp.cls}" style="width:${comp.pct}%"></span></div>
-
-        <div class="stamp-line">
-          <span><span class="ms-icon" style="font-size:14px;">person</span> أضافه: <strong>${esc(b.createdByName || "الإدارة")}</strong></span>
-          ${b.updatedByName ? `<span>· آخر تعديل: ${esc(b.updatedByName)}</span>` : ""}
-        </div>
-
-        <div class="item-card-foot">
-          <div class="inline-actions">
-            ${comp.pct < 100
-              ? `<button type="button" class="btn btn-primary btn-xs" data-complete-product="${esc(b.id)}"><span class="ms-icon">checklist</span><span>استكمال البيانات</span></button>`
-              : `<button type="button" class="btn btn-soft btn-xs" data-edit-product="${esc(b.id)}"><span class="ms-icon">edit</span><span>تعديل</span></button>`}
-            ${state.features.erpSystem ? `<button type="button" class="btn btn-ghost btn-xs" data-book-detail="${esc(b.id)}" title="التحليل المالي والعقد والمستودع"><span class="ms-icon">analytics</span><span>التفاصيل</span></button>` : ""}
-          </div>
-          <div class="inline-actions">
-            ${b.trashed
-              ? `<button type="button" class="btn btn-success btn-xs" data-restore-product="${esc(b.id)}">استعادة</button>`
-              : `<button type="button" class="btn btn-danger btn-xs" data-trash-product="${esc(b.id)}">حذف</button>`}
-          </div>
-        </div>
-      </article>`;
-  }).join("");
+/* --- 8.1 الكتب والمنتجات --- */
+function populateProductSectionFilters() {
+  const filterSel = $("filter-product-section");
+  if (!filterSel) return;
+  const current = filterSel.value;
+  filterSel.innerHTML = `<option value="">كل الأقسام</option>` +
+    state.sections.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("");
+  filterSel.value = current;
 }
 
-function renderBundles() {
-  const grid = $("bundles-grid");
+function renderProducts() {
+  const grid = $("list-products");
   if (!grid) return;
-  if (!state.bundles.length) {
-    grid.innerHTML = `<div class="empty-state"><span class="ms-icon">inventory_2</span><p>لم تُنشأ أي بكجات عروض جماعية بعد.</p></div>`;
-    return;
+
+  const q = String($("search-products")?.value || "").trim().toLowerCase();
+  const secId = $("filter-product-section")?.value || "";
+  const status = $("filter-product-status")?.value || "";
+
+  const list = state.products.filter((p) => {
+    if (p.trashed === true) return false;
+    if (secId && p.sectionId !== secId) return false;
+    if (status === "published" && p.published === false) return false;
+    if (status === "draft" && p.published !== false) return false;
+    if (status === "paper_only" && (p.paperAvailable === false || p.digitalAvailable)) return false;
+    if (status === "digital_only" && (p.paperAvailable !== false || !p.digitalAvailable)) return false;
+    if (status === "hybrid" && !(p.paperAvailable !== false && p.digitalAvailable)) return false;
+    if (q) {
+      const hay = `${p.title || ""} ${p.authorName || ""} ${p.sectionName || ""} ${p.subsection || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  grid.innerHTML = list.length
+    ? list.map((p) => {
+        const coverHtml = p.coverUrl
+          ? `<img src="${escapeHtml(p.coverUrl)}" class="item-cover" alt="" loading="lazy">`
+          : `<div class="item-cover" style="display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--brand);">${escapeHtml((p.title || "ص").slice(0, 1))}</div>`;
+        const effPrice = Number(p.salePrice) > 0 ? p.salePrice : p.price;
+        const tags = [];
+        tags.push(p.published !== false
+          ? `<span class="pill-tag pill-ok">منشور</span>`
+          : `<span class="pill-tag pill-warn">مسودة</span>`);
+        if (isBookNewAdmin(p)) tags.push(`<span class="pill-tag pill-new">جديد</span>`);
+        if (p.featured) tags.push(`<span class="pill-tag pill-accent">مختارات</span>`);
+        if (Number(p.sortOrder) > 0) tags.push(`<span class="pill-tag pill-info">مثبّت #${escapeHtml(p.sortOrder)}</span>`);
+        if (p.paperAvailable !== false) tags.push(`<span class="pill-tag pill-neutral">${escapeHtml(formatPrice(effPrice))}</span>`);
+        if (isDigitalEnabled() && p.digitalAvailable) tags.push(`<span class="pill-tag pill-info">رقمي</span>`);
+        if (p.stock !== null && p.stock !== undefined && p.stock !== "" && Number(p.stock) <= 0) {
+          tags.push(`<span class="pill-tag pill-danger">نفدت الكمية</span>`);
+        }
+
+        return `
+          <article class="item-card">
+            <div class="item-card-top">
+              ${coverHtml}
+              <div class="item-body">
+                <h4 class="item-title safe-text">${escapeHtml(p.title)}</h4>
+                <p class="item-sub safe-text">${escapeHtml(p.authorName || "بدون مؤلف")} · ${escapeHtml(p.sectionName || "غير مصنّف")}</p>
+                <div class="item-tags">${tags.join("")}</div>
+              </div>
+            </div>
+            <div class="item-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-edit-product="${escapeHtml(p.id)}">تعديل</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-toggle-pub="${escapeHtml(p.id)}">${p.published !== false ? "تحويل لمسودة" : "نشر الآن"}</button>
+              <button type="button" class="btn btn-danger btn-xs" data-trash-product="${escapeHtml(p.id)}">نقل للمحذوفات</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state">
+         <p class="empty-state-title">لا توجد أعمال مطابقة</p>
+         <p class="empty-state-desc">أضف أول كتاب أو منتج عبر زر «عمل جديد» بالأعلى.</p>
+       </div>`;
+}
+
+/* --- 8.2 المؤلفون --- */
+function renderAuthors() {
+  const grid = $("list-authors");
+  if (!grid) return;
+  const q = String($("search-authors")?.value || "").trim().toLowerCase();
+  const list = state.authors.filter((a) => !q || `${a.name || ""} ${a.email || ""} ${a.bio || ""}`.toLowerCase().includes(q));
+
+  grid.innerHTML = list.length
+    ? list.map((a) => {
+        const count = state.products.filter((p) => p.trashed !== true && p.authorId === a.id).length;
+        const avHtml = a.photoUrl
+          ? `<img src="${escapeHtml(a.photoUrl)}" class="item-avatar" alt="" loading="lazy">`
+          : `<div class="item-avatar" style="display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.35rem;color:var(--brand);">${escapeHtml((a.name || "م").slice(0, 1))}</div>`;
+        return `
+          <article class="item-card">
+            <div class="item-card-top">
+              ${avHtml}
+              <div class="item-body">
+                <h4 class="item-title safe-text">${escapeHtml(a.name)}</h4>
+                <p class="item-sub safe-text">${escapeHtml(a.email || "بدون بريد مرتبط")}</p>
+                <div class="item-tags">
+                  <span class="pill-tag pill-info">${count} أعمال</span>
+                  <span class="pill-tag ${a.visible !== false ? "pill-ok" : "pill-warn"}">${a.visible !== false ? "ظاهر" : "مخفي"}</span>
+                </div>
+              </div>
+            </div>
+            <div class="item-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-edit-author="${escapeHtml(a.id)}">تعديل</button>
+              <button type="button" class="btn btn-danger btn-xs" data-del-author="${escapeHtml(a.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا يوجد مؤلفون مضافون بعد</p></div>`;
+}
+
+/* --- 8.3 الأقسام الديناميكية --- */
+function renderSections() {
+  const listEl = $("list-sections");
+  if (!listEl) return;
+
+  listEl.innerHTML = state.sections.length
+    ? state.sections.map((s) => {
+        const subs = Array.isArray(s.subsections) ? s.subsections : [];
+        const count = state.products.filter((p) => p.trashed !== true && p.sectionId === s.id).length;
+        return `
+          <article class="row-card">
+            <div class="row-main">
+              <div class="row-head">
+                <h4 class="row-title safe-text">${escapeHtml(s.name)}</h4>
+                <span class="pill-tag pill-neutral">ترتيب #${escapeHtml(s.order || 1)}</span>
+                <span class="pill-tag pill-info">${count} عمل</span>
+                <span class="pill-tag ${s.visible !== false ? "pill-ok" : "pill-warn"}">${s.visible !== false ? "ظاهر" : "مخفي"}</span>
+              </div>
+              <p class="row-sub safe-text">${subs.length ? `التصنيفات الفرعية: ${subs.map(escapeHtml).join(" · ")}` : "بدون تصنيفات فرعية"}</p>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-edit-section="${escapeHtml(s.id)}">تعديل</button>
+              <button type="button" class="btn btn-danger btn-xs" data-del-section="${escapeHtml(s.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد أقسام بعد</p><p class="empty-state-desc">أضف قسمك الأول مثل «الروايات والقصص» ليظهر في المتجر.</p></div>`;
+}
+
+/* --- 8.4 سلة المحذوفات (مهلة 30 يوماً) --- */
+function renderTrash() {
+  const listEl = $("list-trash");
+  const badge = $("badge-trash-count");
+  if (!listEl) return;
+
+  const trashed = state.products.filter((p) => p.trashed === true);
+  if (badge) {
+    badge.textContent = trashed.length;
+    badge.classList.toggle("hidden", trashed.length <= 0);
   }
-  grid.innerHTML = state.bundles.map((bn) => {
-    const books = (bn.bookIds || []).map((id) => state.products.find((p) => p.id === id)).filter(Boolean);
-    const orig = books.reduce((s, b) => s + Number(b.price || 0), 0);
-    const save = Math.max(0, orig - Number(bn.price || 0));
-    const pct = orig > 0 ? Math.round((save / orig) * 100) : 0;
-    return `
-      <article class="item-card">
-        <div class="item-card-head">
-          <div class="item-cover-sm">${bn.imageUrl ? `<img src="${esc(bn.imageUrl)}" alt="">` : `<span class="ms-icon">inventory_2</span>`}</div>
-          <div class="item-card-body">
-            <div class="inline-actions">
-              <span class="pill-tag ${bn.active !== false ? "pill-ok" : "pill-neutral"}">${bn.active !== false ? "مفعّل بالموقع" : "مخفي"}</span>
-              <span class="pill-tag pill-accent">توفير ${pct}%</span>
+
+  listEl.innerHTML = trashed.length
+    ? trashed.map((p) => {
+        const trashedDate = toDateObj(p.trashedAt) || new Date();
+        const elapsedDays = Math.floor((Date.now() - trashedDate.getTime()) / 86400000);
+        const remaining = Math.max(0, TRASH_RETENTION_DAYS - elapsedDays);
+        return `
+          <article class="row-card">
+            <div class="row-main">
+              <div class="row-head">
+                <h4 class="row-title safe-text">${escapeHtml(p.title)}</h4>
+                <span class="pill-tag ${remaining <= 3 ? "pill-danger" : "pill-warn"}">متبقي ${remaining} يوم</span>
+              </div>
+              <p class="row-sub safe-text">${escapeHtml(p.authorName || "")} · نُقل للمحذوفات في ${escapeHtml(formatDateAr(p.trashedAt))}</p>
             </div>
-            <h4 class="safe-text">${esc(bn.title)}</h4>
-            <div class="item-card-meta">
-              <span style="text-decoration:line-through;opacity:0.6;">${formatMoney(orig)}</span>
-              ← <strong class="money-pos">${formatMoney(bn.price)}</strong> (${books.length} كتب)
+            <div class="row-actions">
+              <button type="button" class="btn btn-success btn-xs" data-restore-product="${escapeHtml(p.id)}">استعادة</button>
+              <button type="button" class="btn btn-danger btn-xs" data-purge-product="${escapeHtml(p.id)}">حذف نهائي مع الملفات</button>
             </div>
-          </div>
-        </div>
-        <div class="field-hint safe-text">الكتب: ${esc(books.map((b) => b.title).join(" + ") || "—")}</div>
-        <div class="item-card-foot">
-          <button type="button" class="btn btn-soft btn-xs" data-edit-bundle="${esc(bn.id)}">تعديل</button>
-          <button type="button" class="btn btn-danger btn-xs" data-del-doc="bundles|${esc(bn.id)}|البكج ${esc(bn.title)}">حذف</button>
-        </div>
-      </article>`;
-  }).join("");
+          </article>`;
+      }).join("")
+    : `<div class="empty-state"><p class="empty-state-title">سلة المحذوفات فارغة</p></div>`;
+}
+
+/* --- 8.5 الاشتراكات، الكوبونات، والباقات --- */
+function renderSubscriptions() {
+  const listEl = $("list-subs");
+  if (!listEl) return;
+  const q = String($("search-subs")?.value || "").trim().toLowerCase();
+  const st = $("filter-subs-status")?.value || "";
+
+  const list = state.subscriptions.filter((s) => {
+    const active = isSubActive(s);
+    if (st === "active" && !active) return false;
+    if (st === "expired" && active) return false;
+    if (q && !`${s.email || s.id} ${s.note || ""}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  listEl.innerHTML = list.length
+    ? list.map((s) => {
+        const active = isSubActive(s);
+        return `
+          <article class="row-card">
+            <div class="row-main">
+              <div class="row-head">
+                <h4 class="row-title" dir="ltr">${escapeHtml(s.email || s.id)}</h4>
+                <span class="pill-tag ${active ? "pill-ok" : "pill-danger"}">${active ? "نشط" : "منتهي / متوقف"}</span>
+                <span class="pill-tag pill-neutral">${s.lifetime ? "مدى الحياة" : `حتى ${formatDateAr(s.expiresAt)}`}</span>
+              </div>
+              ${s.note ? `<p class="row-sub safe-text">${escapeHtml(s.note)}</p>` : ""}
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-edit-sub="${escapeHtml(s.id)}">تعديل / تمديد</button>
+              <button type="button" class="btn btn-danger btn-xs" data-del-sub="${escapeHtml(s.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد اشتراكات مسجلة</p></div>`;
 }
 
 function renderCoupons() {
-  const grid = $("coupons-list");
+  const grid = $("list-coupons");
   if (!grid) return;
-  if (!state.coupons.length) {
-    grid.innerHTML = `<div class="empty-state"><span class="ms-icon">confirmation_number</span><p>لا توجد كوبونات مضافة حالياً.</p></div>`;
-    return;
-  }
-  const typeLabel = {
-    general_percent: "خصم عام (%)",
-    general_fixed: "خصم عام (مبلغ)",
-    book_percent: "خصم كتاب محدد (%)",
-    book_fixed: "خصم كتاب محدد (مبلغ)",
-    free_sub: "هدية اشتراك رقمي"
-  };
-  grid.innerHTML = state.coupons.map((c) => `
-    <article class="item-card">
-      <div class="inline-actions" style="justify-content:space-between;">
-        <strong dir="ltr" style="font-size:1.05rem;color:var(--brand);">${esc(c.id)}</strong>
-        <span class="pill-tag ${c.active !== false ? "pill-ok" : "pill-danger"}">${c.active !== false ? "نشط" : "متوقف"}</span>
-      </div>
-      <div class="item-card-meta">
-        ${esc(typeLabel[c.type] || c.type)} · القيمة: <strong>${c.type?.includes("percent") ? `${c.value}%` : c.type === "free_sub" ? `${c.subDays || c.value || 30} يوم` : formatMoney(c.value)}</strong>
-      </div>
-      <div class="inline-actions">
-        <span class="pill-tag pill-neutral">الاستخدام: ${c.usedCount || 0} / ${c.maxUses || 1}</span>
-        <span class="pill-tag ${c.allowStack ? "pill-info" : "pill-neutral"}">${c.allowStack ? "يقبل الدمج (بحد كوبونين)" : "لا يُدمج"}</span>
-      </div>
-      <div class="item-card-foot">
-        <button type="button" class="btn btn-soft btn-xs" data-toggle-coupon="${esc(c.id)}">${c.active !== false ? "إيقاف" : "تفعيل"}</button>
-        <button type="button" class="btn btn-danger btn-xs" data-del-doc="coupons|${esc(c.id)}|الكوبون ${esc(c.id)}">حذف</button>
-      </div>
-    </article>`).join("");
-}
 
-function renderAuthors() {
-  const reqBar = $("author-name-requests-bar");
-  const pendingReqs = state.authors.filter((a) => !!a.pendingNameRequest);
-  reqBar.innerHTML = pendingReqs.map((a) => `
-    <div class="alert-box alert-warn" style="justify-content:space-between;flex-wrap:wrap;">
-      <span>طلب تغيير اسم: المؤلف <strong>${esc(a.name)}</strong> يطلب اعتماد الاسم <strong>${esc(a.pendingNameRequest)}</strong></span>
-      <div class="inline-actions">
-        <button type="button" class="btn btn-success btn-xs" data-approve-aname="${esc(a.id)}">موافقة واعتماد</button>
-        <button type="button" class="btn btn-danger btn-xs" data-reject-aname="${esc(a.id)}">رفض</button>
-      </div>
-    </div>`).join("");
-
-  const q = normAr($("authors-search")?.value || "");
-  const list = state.authors.filter((a) => !q || normAr(`${a.name} ${a.email} ${a.phone}`).includes(q));
-  const grid = $("authors-grid");
-  if (!list.length) {
-    grid.innerHTML = `<div class="empty-state"><span class="ms-icon">quill_pen</span><p>لا يوجد مؤلفون مسجلون.</p></div>`;
-    return;
-  }
-
-  grid.innerHTML = list.map((a) => {
-    const booksCount = state.products.filter((p) => !p.trashed && (p.authorId === a.id || (a.email && normEmail(p.authorEmail) === normEmail(a.email)))).length;
-    const earned = state.sales.filter((s) => s.authorId === a.id || (a.email && normEmail(s.authorEmail) === normEmail(a.email))).reduce((sum, s) => sum + Number(s.authorCut || 0), 0);
-    const paid = state.payouts.filter((p) => p.authorId === a.id).reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const bal = Math.max(0, earned - paid);
-    const waUrl = a.phone ? buildWhatsAppUrl(a.phone, `السلام عليكم أ. ${a.name}، نتواصل معكم من إدارة ${state.store?.storeName || "دار صفقات كتابية"}...`) : "";
-
-    return `
-      <article class="item-card">
-        <div class="item-card-head">
-          <div class="item-cover-sm" style="height:62px;border-radius:50%;">${a.photoUrl ? `<img src="${esc(a.photoUrl)}" alt="">` : esc((a.name || "م").slice(0, 1))}</div>
-          <div class="item-card-body">
-            <h4 class="safe-text">${esc(a.name)}</h4>
-            <div class="item-card-meta" dir="ltr" style="text-align:right;">${esc(a.email || "بدون بريد بعد")}</div>
-            <div class="inline-actions" style="margin-top:4px;">
-              <span class="pill-tag pill-neutral">${booksCount} أعمال</span>
-              ${a.restricted ? `<span class="pill-tag pill-danger">مقيّد</span>` : ""}
-              ${state.features.erpSystem ? `<span class="pill-tag ${bal > 0 ? "pill-ok" : "pill-neutral"}">المتبقي: ${formatMoney(bal)}</span>` : ""}
+  grid.innerHTML = state.coupons.length
+    ? state.coupons.map((c) => {
+        const desc = c.type === "percent"
+          ? `خصم ${c.value}%`
+          : c.type === "fixed"
+            ? `خصم ${formatPrice(c.value)}`
+            : `هدية اشتراك ${c.subDays || 30} يوماً`;
+        const usedBy = Array.isArray(c.usedBy) ? c.usedBy : [];
+        return `
+          <article class="item-card">
+            <div class="item-body">
+              <div class="row-head">
+                <h4 class="item-title" dir="ltr">${escapeHtml(c.code || c.id)}</h4>
+                <span class="pill-tag ${c.active !== false ? "pill-ok" : "pill-danger"}">${c.active !== false ? "فعّال" : "متوقف"}</span>
+              </div>
+              <p class="item-sub">${escapeHtml(desc)} · استُخدم ${c.usedCount || 0} / ${c.maxUses || 1}</p>
+              ${c.expiresAt ? `<div class="row-meta">ينتهي: ${escapeHtml(formatDateAr(c.expiresAt))}</div>` : ""}
+              ${usedBy.length ? `<div class="row-meta">آخر مستخدم: ${escapeHtml(usedBy[usedBy.length - 1])}</div>` : ""}
             </div>
-          </div>
-        </div>
-        <div class="item-card-foot">
-          <div class="inline-actions">
-            <button type="button" class="btn btn-soft btn-xs" data-edit-author="${esc(a.id)}">تعديل</button>
-            ${state.features.erpSystem ? `<button type="button" class="btn btn-primary btn-xs" data-open-wallet="${esc(a.id)}">المحفظة</button>` : ""}
-            <button type="button" class="btn btn-ghost btn-xs" data-open-author-report="${esc(a.id)}">تقرير / رسالة</button>
-          </div>
-          <div class="inline-actions">
-            ${waUrl ? `<a href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-xs" title="واتساب مباشر"><span class="ms-icon">chat</span></a>` : ""}
-            <button type="button" class="btn btn-danger btn-xs" data-toggle-author-restrict="${esc(a.id)}" title="${a.restricted ? "فك التقييد" : "تقييد المؤلف"}">${a.restricted ? "تفعيل" : "تقييد"}</button>
-          </div>
-        </div>
-      </article>`;
-  }).join("");
+            <div class="item-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-edit-coupon="${escapeHtml(c.id)}">تعديل</button>
+              <button type="button" class="btn btn-danger btn-xs" data-del-coupon="${escapeHtml(c.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد كوبونات خصم بعد</p></div>`;
 }
+
+function renderPlans() {
+  const grid = $("list-plans");
+  if (!grid) return;
+  grid.innerHTML = state.plans.length
+    ? state.plans.map((p) => `
+        <article class="item-card">
+          <div class="item-body">
+            <div class="row-head">
+              <h4 class="item-title safe-text">${escapeHtml(p.title)}</h4>
+              ${p.badge ? `<span class="pill-tag pill-accent">${escapeHtml(p.badge)}</span>` : ""}
+              <span class="pill-tag ${p.active !== false ? "pill-ok" : "pill-warn"}">${p.active !== false ? "مفعّلة" : "مخفية"}</span>
+            </div>
+            <p class="item-sub">${escapeHtml(formatPrice(p.price))} · ${escapeHtml(p.days || 30)} يوماً</p>
+          </div>
+          <div class="item-actions">
+            <button type="button" class="btn btn-soft btn-xs" data-edit-plan="${escapeHtml(p.id)}">تعديل</button>
+            <button type="button" class="btn btn-danger btn-xs" data-del-plan="${escapeHtml(p.id)}">حذف</button>
+          </div>
+        </article>`).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد باقات اشتراك</p></div>`;
+}
+
+/* --- 8.6 الطلبات، التذاكر، التقييمات والاقتباسات، الفعاليات، نقاط التوزيع، القراء --- */
+const ORDER_STATUS_META = {
+  pending: { label: "بانتظار المراجعة", cls: "pill-warn" },
+  processing: { label: "قيد التجهيز / الشحن", cls: "pill-info" },
+  completed: { label: "مكتمل / معتمد", cls: "pill-ok" },
+  rejected: { label: "مرفوض / ملغي", cls: "pill-danger" }
+};
 
 function renderOrders() {
-  const box = $("orders-list");
-  if (!box) return;
-  const list = state.orders.filter((o) => state.ordFilter === "all" || (o.status || "pending") === state.ordFilter);
-  if (!list.length) {
-    box.innerHTML = `<div class="empty-state"><span class="ms-icon">receipt_long</span><p>لا توجد طلبات ضمن هذه الحالة.</p></div>`;
-    return;
+  const listEl = $("list-orders");
+  if (!listEl) return;
+  const q = String($("search-orders")?.value || "").trim().toLowerCase();
+  const st = $("filter-orders-status")?.value || "";
+
+  const list = state.orders.filter((o) => {
+    if (st && o.status !== st) return false;
+    if (q) {
+      const hay = `${o.invoiceNo || ""} ${o.userName || ""} ${o.phone || ""} ${o.userEmail || ""} ${o.city || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  listEl.innerHTML = list.length
+    ? list.map((o) => {
+        const meta = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.pending;
+        const typeLabel = o.type === "subscription" ? "اشتراك رقمي" : "طلب متجر";
+        return `
+          <article class="row-card">
+            <div class="row-main">
+              <div class="row-head">
+                <h4 class="row-title">فاتورة #${escapeHtml(o.invoiceNo || o.id.slice(0, 8))}</h4>
+                <span class="pill-tag ${meta.cls}">${meta.label}</span>
+                <span class="pill-tag pill-neutral">${typeLabel}</span>
+                <span class="pill-tag pill-accent">${escapeHtml(formatPrice(o.total))}</span>
+              </div>
+              <p class="row-sub safe-text">${escapeHtml(o.userName || "عميل")} · ${escapeHtml(o.phone || "")} ${o.city ? `· ${escapeHtml(o.city)}` : ""}</p>
+              <div class="row-meta">${escapeHtml(formatDateAr(o.createdAt, true))}</div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-primary btn-xs" data-open-order="${escapeHtml(o.id)}">مراجعة وتحديث</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد طلبات مطابقة</p></div>`;
+}
+
+function renderTickets() {
+  const listEl = $("list-tickets");
+  if (!listEl) return;
+  const q = String($("search-tickets")?.value || "").trim().toLowerCase();
+  const st = $("filter-tickets-status")?.value || "";
+
+  const list = state.tickets.filter((t) => {
+    if (st && t.status !== st) return false;
+    if (q && !`${t.subject || ""} ${t.message || ""} ${t.userName || ""} ${t.userEmail || ""}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  listEl.innerHTML = list.length
+    ? list.map((t) => `
+        <article class="row-card">
+          <div class="row-main">
+            <div class="row-head">
+              <h4 class="row-title safe-text">${escapeHtml(t.subject)}</h4>
+              <span class="pill-tag ${t.status === "replied" ? "pill-ok" : t.status === "closed" ? "pill-neutral" : "pill-warn"}">
+                ${t.status === "replied" ? "تم الرد" : t.status === "closed" ? "مغلقة" : "مفتوحة"}
+              </span>
+            </div>
+            <p class="row-sub safe-text">${escapeHtml(t.userName || "")} (${escapeHtml(t.userEmail || "")})</p>
+            <div class="row-meta">${escapeHtml(formatDateAr(t.createdAt, true))}</div>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-soft btn-xs" data-open-ticket="${escapeHtml(t.id)}">عرض والرد</button>
+          </div>
+        </article>`).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد تذاكر دعم فني</p></div>`;
+}
+
+function renderReviews() {
+  const listEl = $("list-reviews");
+  if (!listEl) return;
+  const st = $("filter-reviews-status")?.value || "";
+
+  const list = state.reviews.filter((r) => {
+    if (st === "visible" && r.hidden === true) return false;
+    if (st === "hidden" && r.hidden !== true) return false;
+    return true;
+  });
+
+  listEl.innerHTML = list.length
+    ? list.map((r) => {
+        const quoteText = String(r.quote || "").trim();
+        return `
+          <article class="row-card">
+            <div class="row-main">
+              <div class="row-head">
+                <h4 class="row-title safe-text">${escapeHtml(r.productTitle || "كتاب")}</h4>
+                <span class="pill-tag pill-accent">${"★".repeat(Math.min(5, Math.max(1, Number(r.rating) || 5)))}</span>
+                <span class="pill-tag ${r.hidden ? "pill-danger" : "pill-ok"}">${r.hidden ? "مخفي" : "ظاهر"}</span>
+                ${quoteText ? `<span class="pill-tag pill-info">يتضمن اقتباساً</span>` : ""}
+              </div>
+              <p class="row-sub safe-text"><strong>${escapeHtml(r.userName || "قارئ")}:</strong> ${escapeHtml(r.comment || "")}</p>
+              ${quoteText ? `<div class="review-quote-preview safe-text">«${escapeHtml(quoteText)}»</div>` : ""}
+              <div class="row-meta">${escapeHtml(r.userEmail || "")} · ${escapeHtml(formatDateAr(r.createdAt, true))}</div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-toggle-review="${escapeHtml(r.id)}">${r.hidden ? "إظهار" : "إخفاء"}</button>
+              ${r.userId ? `<button type="button" class="btn btn-ghost btn-xs" data-restrict-reviewer="${escapeHtml(r.userId)}">تقييد الحساب</button>` : ""}
+              <button type="button" class="btn btn-danger btn-xs" data-del-review="${escapeHtml(r.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد تقييمات</p></div>`;
+}
+
+function renderEvents() {
+  const grid = $("list-events");
+  if (!grid) return;
+  grid.innerHTML = state.events.length
+    ? state.events.map((ev) => `
+        <article class="item-card">
+          ${ev.imageUrl ? `<img src="${escapeHtml(ev.imageUrl)}" style="width:100%;height:140px;object-fit:cover;border-radius:12px;" alt="" loading="lazy">` : ""}
+          <div class="item-body">
+            <div class="row-head">
+              <h4 class="item-title safe-text">${escapeHtml(ev.title)}</h4>
+              <span class="pill-tag ${ev.published !== false ? "pill-ok" : "pill-warn"}">${ev.published !== false ? "منشورة" : "مسودة"}</span>
+            </div>
+            <p class="item-sub safe-text">${escapeHtml(ev.date || "")} ${ev.location ? `· ${escapeHtml(ev.location)}` : ""}</p>
+          </div>
+          <div class="item-actions">
+            <button type="button" class="btn btn-soft btn-xs" data-edit-event="${escapeHtml(ev.id)}">تعديل</button>
+            <button type="button" class="btn btn-danger btn-xs" data-del-event="${escapeHtml(ev.id)}">حذف</button>
+          </div>
+        </article>`).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد فعاليات معلنة</p></div>`;
+}
+
+/* --- نقاط التوزيع والمكتبات (أين تتوفر كتبنا؟) --- */
+function renderBookstores() {
+  const grid = $("list-bookstores");
+  if (!grid) return;
+  const q = String($("search-bookstores")?.value || "").trim().toLowerCase();
+  const list = state.bookstores.filter((b) =>
+    !q || `${b.name || ""} ${b.city || ""} ${b.region || ""} ${b.country || ""} ${b.address || ""}`.toLowerCase().includes(q)
+  );
+
+  grid.innerHTML = list.length
+    ? list.map((b) => {
+        const loc = [b.city, b.region, b.country].filter(Boolean).join(" · ");
+        const logoHtml = b.logoUrl
+          ? `<img src="${escapeHtml(b.logoUrl)}" class="item-logo" alt="" loading="lazy">`
+          : `<div class="item-logo"><span class="ms-icon" style="font-size:28px;">storefront</span></div>`;
+        return `
+          <article class="item-card">
+            <div class="item-card-top">
+              ${logoHtml}
+              <div class="item-body">
+                <h4 class="item-title safe-text">${escapeHtml(b.name)}</h4>
+                <p class="item-sub safe-text">${escapeHtml(loc || "بدون موقع محدد")}</p>
+                <div class="item-tags">
+                  <span class="pill-tag ${b.visible !== false ? "pill-ok" : "pill-warn"}">${b.visible !== false ? "ظاهرة للقراء" : "مخفية"}</span>
+                  ${b.mapsUrl ? `<span class="pill-tag pill-info">خريطة</span>` : ""}
+                  ${b.whatsapp ? `<span class="pill-tag pill-accent">واتساب</span>` : ""}
+                </div>
+              </div>
+            </div>
+            <div class="item-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-edit-bookstore="${escapeHtml(b.id)}">تعديل</button>
+              <button type="button" class="btn btn-danger btn-xs" data-del-bookstore="${escapeHtml(b.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state">
+         <span class="ms-icon" style="font-size:40px;color:var(--brand);opacity:.5;margin-bottom:6px;">storefront</span>
+         <p class="empty-state-title">لا توجد نقاط توزيع مضافة بعد</p>
+         <p class="empty-state-desc">أضف المكتبات التي تتوفر فيها كتب الدار لتظهر للقراء في قسم «أين تتوفر كتبنا؟».</p>
+       </div>`;
+}
+
+function renderUsers() {
+  const listEl = $("list-users");
+  if (!listEl) return;
+  const q = String($("search-users")?.value || "").trim().toLowerCase();
+  const list = state.users.filter((u) => !q || `${u.name || ""} ${u.email || ""}`.toLowerCase().includes(q));
+
+  listEl.innerHTML = list.length
+    ? list.map((u) => `
+        <article class="row-card">
+          <div class="row-main">
+            <div class="row-head">
+              <h4 class="row-title safe-text">${escapeHtml(u.name || "قارئ")}</h4>
+              ${u.banned ? `<span class="pill-tag pill-danger">محظور</span>` : ""}
+              ${u.reviewRestricted ? `<span class="pill-tag pill-warn">مقيّد من التقييم</span>` : ""}
+            </div>
+            <p class="row-sub" dir="ltr" style="text-align:right;">${escapeHtml(u.email || "")}</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-soft btn-xs" data-toggle-review-restrict="${escapeHtml(u.id)}">
+              ${u.reviewRestricted ? "فك تقييد التقييم" : "تقييد التقييم"}
+            </button>
+            <button type="button" class="btn ${u.banned ? "btn-success" : "btn-danger"} btn-xs" data-toggle-ban="${escapeHtml(u.id)}">
+              ${u.banned ? "رفع الحظر" : "حظر الحساب"}
+            </button>
+          </div>
+        </article>`).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا يوجد قراء مسجلون بعد</p></div>`;
+}
+
+/* --- 8.7 الصفحات التعريفية وفريق العمل --- */
+function renderPages() {
+  const listEl = $("list-pages");
+  if (!listEl) return;
+  listEl.innerHTML = state.pages.length
+    ? state.pages.map((pg) => `
+        <article class="row-card">
+          <div class="row-main">
+            <div class="row-head">
+              <h4 class="row-title safe-text">${escapeHtml(pg.title)}</h4>
+              <span class="pill-tag pill-neutral" dir="ltr">${escapeHtml(pg.id)}</span>
+              <span class="pill-tag ${pg.published !== false ? "pill-ok" : "pill-warn"}">${pg.published !== false ? "منشورة" : "مخفية"}</span>
+            </div>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-soft btn-xs" data-edit-page="${escapeHtml(pg.id)}">تعديل</button>
+            <button type="button" class="btn btn-danger btn-xs" data-del-page="${escapeHtml(pg.id)}">حذف</button>
+          </div>
+        </article>`).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا توجد صفحات بعد</p><p class="empty-state-desc">اضغط «إنشاء الصفحات الأساسية تلقائياً» لتجهيز من نحن والخصوصية والشحن بضغطة زر.</p></div>`;
+}
+
+function renderStaff() {
+  const listEl = $("list-staff");
+  if (!listEl) return;
+  listEl.innerHTML = state.staff.length
+    ? state.staff.map((st) => {
+        const perms = Array.isArray(st.perms) ? st.perms : [];
+        return `
+          <article class="row-card">
+            <div class="row-main">
+              <div class="row-head">
+                <h4 class="row-title safe-text">${escapeHtml(st.name || st.id)}</h4>
+                <span class="pill-tag pill-info">${escapeHtml(st.title || "موظف")}</span>
+                <span class="pill-tag ${st.active !== false ? "pill-ok" : "pill-danger"}">${st.active !== false ? "نشط" : "موقوف"}</span>
+              </div>
+              <p class="row-sub" dir="ltr" style="text-align:right;">${escapeHtml(st.email || st.id)}</p>
+              <div class="row-meta">الصلاحيات: ${perms.length ? perms.join(" · ") : "بدون صلاحيات"}</div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-edit-staff="${escapeHtml(st.id)}">تعديل</button>
+              <button type="button" class="btn btn-danger btn-xs" data-del-staff="${escapeHtml(st.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state"><p class="empty-state-title">لا يوجد موظفون مضافون بعد</p></div>`;
+}
+
+/* ==========================================================================
+   9. استوديو المطور: محرك التخطيط وترتيب الكتل + الصور الثلاث + الألوان
+   ========================================================================== */
+
+function syncLogoPreviewInLayout(logoUrl, heightPx) {
+  const img = $("lay-logo-preview-img");
+  const fb = $("lay-logo-preview-fallback");
+  const valEl = $("lay-logo-height-val");
+  if (valEl) valEl.textContent = `${heightPx}px`;
+  if (!img || !fb) return;
+
+  const clean = String(logoUrl || "").trim();
+  if (clean) {
+    img.src = clean;
+    img.style.height = `${heightPx}px`;
+    img.classList.remove("hidden");
+    fb.classList.add("hidden");
+  } else {
+    img.classList.add("hidden");
+    fb.classList.remove("hidden");
   }
-  const stMap = {
-    pending: ["قيد المراجعة", "pill-warn"],
-    processing: ["قيد التجهيز", "pill-info"],
-    completed: ["مكتمل ومُرحّل", "pill-ok"],
-    cancelled: ["ملغي", "pill-danger"]
-  };
-  box.innerHTML = list.map((o) => {
-    const [lbl, cls] = stMap[o.status || "pending"] || stMap.pending;
+}
+
+function renderLayoutBlocksEditor() {
+  const container = $("layout-blocks-list");
+  if (!container) return;
+
+  const order = state.draftLayout.blockOrder;
+  const blocks = state.draftLayout.blocks;
+
+  container.innerHTML = order.map((key, idx) => {
+    const meta = HOME_BLOCK_CATALOG.find((b) => b.key === key);
+    if (!meta) return "";
+    const enabled = blocks[key] !== false;
     return `
-      <div class="row-item">
-        <div class="row-item-main">
-          <strong>طلب #${esc(o.id.slice(0, 7))} — ${esc(o.customerName || o.userEmail || "عميل")}</strong>
-          <span class="field-hint">${formatMoney(o.total)} · ${(o.items || []).length} عناصر · ${fmtDate(o.createdAt)}${o.erpSynced ? " · ✓ مُرحّل للمالية والمستودع" : ""}</span>
-        </div>
-        <div class="row-item-actions">
-          <span class="pill-tag ${cls}">${lbl}</span>
-          <button type="button" class="btn btn-primary btn-xs" data-open-order="${esc(o.id)}">مراجعة واعتماد</button>
+      <div class="layout-block-row ${enabled ? "" : "is-disabled"}">
+        <label class="layout-block-switch">
+          <input type="checkbox" data-layout-toggle="${escapeHtml(key)}" ${enabled ? "checked" : ""}>
+          <div class="layout-block-info">
+            <strong>${escapeHtml(meta.title)}</strong>
+            <span>${escapeHtml(meta.desc)}</span>
+          </div>
+        </label>
+        <div class="layout-block-actions">
+          <button type="button" class="layout-move-btn" data-layout-move="${escapeHtml(key)}" data-dir="-1" ${idx === 0 ? "disabled" : ""} title="تحريك للأعلى">▲</button>
+          <button type="button" class="layout-move-btn" data-layout-move="${escapeHtml(key)}" data-dir="1" ${idx === order.length - 1 ? "disabled" : ""} title="تحريك للأسفل">▼</button>
         </div>
       </div>`;
   }).join("");
 }
 
-function openOrderDetailModal(orderId) {
+function hydrateAllForms() {
+  const s = state.store || {};
+  const f = getFeatures();
+  const t = { ...DEFAULT_THEME, ...(s.theme || {}) };
+  const terms = { ...DEFAULT_TERMS, ...(s.terms || {}) };
+  const layout = getNormalizedLayout(s.layout || {});
+  state.draftLayout = structuredClone(layout);
+
+  // 1. الهوية والتواصل والشحن
+  $("set-store-name").value = s.storeName || "دار صفقات كتابية";
+  $("set-hero-title").value = s.heroTitle || "";
+  $("set-store-tagline").value = s.tagline || "";
+  $("set-logo-url").value = s.logoUrl || "";
+  $("set-logo-key").value = s.logoKey || "";
+  setPreviewImage("preview-store-logo", "preview-store-logo-empty", s.logoUrl);
+
+  $("set-currency").value = s.currency || "ر.س";
+  $("set-whatsapp").value = s.whatsapp || "";
+  $("set-contact-email").value = s.contactEmail || "";
+  $("set-shipping-fee").value = s.shippingFee ?? "";
+  $("set-free-shipping-min").value = s.freeShippingMin ?? "";
+  $("set-app-download-url").value = s.appDownloadUrl || "";
+  $("set-social-instagram").value = s.social?.instagram || "";
+  $("set-social-x").value = s.social?.x || "";
+  $("set-social-facebook").value = s.social?.facebook || "";
+
+  // 2. تخطيط الواجهة والكتل وحجم الشعار ونظام الرفوف وشارة جديد
+  $("lay-logo-height").value = layout.logoHeight;
+  syncLogoPreviewInLayout(s.logoUrl, layout.logoHeight);
+  $("lay-default-display-mode").value = layout.defaultDisplayMode;
+  $("lay-new-book-days").value = layout.newBookDays;
+  $("lay-cols-desktop").value = String(layout.colsDesktop);
+  $("lay-cols-mobile").value = String(layout.colsMobile);
+  $("lay-footer-mode").value = layout.footerMode;
+  $("lay-show-ratings").checked = layout.showRatings;
+  $("lay-show-save").checked = layout.showSaveBtn;
+  $("lay-show-quick-cart").checked = layout.showQuickCart;
+  renderLayoutBlocksEditor();
+
+  // 3. مفاتيح التشغيل وبوابات الدفع
+  $("dev-store-url").value = s.storeUrl || s.siteUrl || "";
+  $("flag-whatsapp-checkout").checked = Boolean(f.whatsappCheckout);
+  $("flag-direct-payment").checked = Boolean(f.directPayment);
+  $("flag-cod").checked = Boolean(f.cod);
+  $("flag-digital-books").checked = Boolean(f.digitalBooks);
+  $("dev-wa-notice").value = terms.whatsappNotice;
+  $("dev-gateway-name").value = s.gatewayLabel || "";
+  $("dev-gateway-public-key").value = s.gatewayPublicKey || "";
+  $("dev-gateway-checkout-url").value = s.gatewayCheckoutUrl || "";
+  $("dev-payment-instructions").value = s.paymentInstructions || "";
+
+  // 4. الصور التعريفية الثلاث + SEO
+  $("dev-logo-url").value = s.logoUrl || "";
+  $("dev-logo-key").value = s.logoKey || "";
+  setPreviewImage("preview-dev-logo", "preview-dev-logo-empty", s.logoUrl);
+
+  $("seo-favicon-url").value = s.faviconUrl || "";
+  $("seo-favicon-key").value = s.faviconKey || "";
+  setPreviewImage("preview-seo-favicon", "preview-seo-favicon-empty", s.faviconUrl);
+
+  $("seo-og-url").value = s.ogImageUrl || "";
+  $("seo-og-key").value = s.ogImageKey || "";
+  setPreviewImage("preview-og-image", "preview-og-empty", s.ogImageUrl);
+
+  $("seo-site-url").value = s.siteUrl || s.storeUrl || "";
+  $("seo-gsc-code").value = s.gscCode || "";
+  $("seo-meta-title").value = s.metaTitle || "";
+  $("seo-meta-desc").value = s.metaDesc || "";
+  $("seo-keywords").value = s.keywords || "";
+
+  // 5. استوديو الألوان
+  hydrateThemeInputs(t);
+
+  // 6. المصطلحات الحية
+  $("term-nav-store").value = terms.navStore;
+  $("term-nav-authors").value = terms.navAuthors;
+  $("term-nav-digital").value = terms.navDigital;
+  $("term-nav-events").value = terms.navEvents;
+  $("term-btn-add-cart").value = terms.btnAddCart;
+  $("term-btn-whatsapp-order").value = terms.btnWhatsappOrder;
+  $("term-section-featured").value = terms.sectionFeatured;
+  $("term-section-latest").value = terms.sectionLatest;
+  $("term-review-policy").value = terms.reviewPolicy;
+  $("term-location-hint").value = terms.locationHint;
+
+  // 7. البنية السحابية والملكية
+  $("int-bridge-url").value = state.bridgeUrl;
+  $("sys-owner-email").value = state.ownerEmail;
+}
+
+function hydrateThemeInputs(t) {
+  const map = {
+    "thm-brand": t.brand,
+    "thm-accent": t.accent,
+    "thm-ink": t.ink,
+    "thm-ink-sec": t.inkSec,
+    "thm-bg": t.bg,
+    "thm-bg-alt": t.bgAlt,
+    "thm-orb1": t.orb1,
+    "thm-orb2": t.orb2,
+    "thm-orb3": t.orb3
+  };
+  Object.entries(map).forEach(([id, val]) => {
+    if ($(id)) $(id).value = val;
+    if ($(`${id}-val`)) $(`${id}-val`).textContent = val;
+  });
+  $("thm-glass-alpha").value = t.glassAlpha ?? 64;
+  $("thm-glass-alpha-val").textContent = `${t.glassAlpha ?? 64}%`;
+  $("thm-animated-bg").checked = t.animatedBg !== false;
+}
+
+function readThemeFromInputs() {
+  return {
+    brand: $("thm-brand").value,
+    accent: $("thm-accent").value,
+    ink: $("thm-ink").value,
+    inkSec: $("thm-ink-sec").value,
+    bg: $("thm-bg").value,
+    bgAlt: $("thm-bg-alt").value,
+    orb1: $("thm-orb1").value,
+    orb2: $("thm-orb2").value,
+    orb3: $("thm-orb3").value,
+    glassAlpha: Number($("thm-glass-alpha").value) || 64,
+    animatedBg: $("thm-animated-bg").checked
+  };
+}
+
+function updateDiagnosticsInfo() {
+  const f = getFeatures();
+  const modes = [];
+  if (f.whatsappCheckout) modes.push("واتساب");
+  if (f.directPayment) modes.push("دفع مباشر");
+  if (f.cod) modes.push("عند الاستلام");
+  if (f.digitalBooks) modes.push("المكتبة الرقمية");
+  if ($("diag-active-modes")) {
+    $("diag-active-modes").textContent = modes.length ? modes.join(" · ") : "واتساب";
+  }
+}
+
+/* ==========================================================================
+   10. إدارة نافذة إضافة الكتاب + إنشاء مؤلف جديد من داخل نفس النافذة
+   ========================================================================== */
+
+function populateProductAuthorSelect(selectedAuthorId = "", searchQuery = "") {
+  const sel = $("prod-author");
+  if (!sel) return;
+  const q = String(searchQuery || "").trim().toLowerCase();
+  const filtered = state.authors.filter((a) => !q || String(a.name || "").toLowerCase().includes(q));
+
+  sel.innerHTML = `<option value="">بدون مؤلف (منتج / إكسسوار)</option>` +
+    filtered.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join("");
+
+  if (selectedAuthorId && filtered.some((a) => a.id === selectedAuthorId)) {
+    sel.value = selectedAuthorId;
+  } else if (filtered.length === 1 && q) {
+    sel.value = filtered[0].id;
+  } else {
+    sel.value = "";
+  }
+
+  const notFound = $("prod-author-notfound");
+  if (notFound) {
+    notFound.classList.toggle("hidden", !(q.length >= 2 && filtered.length === 0));
+  }
+}
+
+function populateProductSubsections(sectionId, selectedSub = "") {
+  const subSel = $("prod-subsection");
+  if (!subSel) return;
+  const sec = state.sections.find((s) => s.id === sectionId);
+  const subs = Array.isArray(sec?.subsections) ? sec.subsections : [];
+  subSel.innerHTML = `<option value="">بدون تصنيف فرعي</option>` +
+    subs.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
+  subSel.value = selectedSub || "";
+}
+
+function syncProductAvailabilityUI() {
+  const paper = $("prod-paper-available").checked;
+  const digital = isDigitalEnabled() && $("prod-digital-available").checked;
+  $("prod-paper-fields").classList.toggle("hidden", !paper);
+  $("prod-digital-group").classList.toggle("hidden", !digital);
+
+  const hint = $("prod-availability-hint");
+  if (!paper && !digital) {
+    hint.textContent = "تنبيه: يرجى تفعيل خيار واحد على الأقل (ورقي أو رقمي) ليظهر العمل قابلاً للاقتناء.";
+  } else if (paper && digital) {
+    hint.textContent = "سيظهر العمل كنسخة ورقية للشحن ونسخة رقمية للقراءة السحابية.";
+  } else if (digital) {
+    hint.textContent = "نسخة رقمية فقط — لا تتطلب شحناً ورقياً.";
+  } else {
+    hint.textContent = "نسخة ورقية للشحن وتوصيل الطلبات.";
+  }
+}
+
+function resetInlineAuthorBox() {
+  $("inline-author-box").classList.add("hidden");
+  $("ia-name").value = "";
+  $("ia-email").value = "";
+  $("ia-bio").value = "";
+  $("ia-photo-url").value = "";
+  $("ia-photo-key").value = "";
+  $("ia-visible").checked = true;
+  $("ia-photo-status").textContent = "اختياري — تُعرض صورته بجانب اسمه في صفحة الكتاب";
+  setPreviewImage("preview-ia-photo", "preview-ia-photo-empty", "");
+}
+
+function openProductModal(productId = null) {
+  const p = productId ? state.products.find((x) => x.id === productId) : null;
+  $("form-product").reset();
+  resetInlineAuthorBox();
+
+  $("modal-product-title").textContent = p ? `تعديل: ${p.title}` : "إضافة عمل جديد";
+  $("prod-id").value = p?.id || "";
+  $("prod-title").value = p?.title || "";
+  $("prod-slug").value = p?.slug || "";
+
+  const secSel = $("prod-section");
+  if (state.sections.length) {
+    secSel.innerHTML = state.sections.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("");
+    secSel.value = p?.sectionId || state.sections[0].id;
+  } else {
+    secSel.innerHTML = `<option value="">أضف قسماً أولاً من تبويب الأقسام</option>`;
+  }
+  populateProductSubsections(secSel.value, p?.subsection || "");
+
+  $("prod-author-search").value = "";
+  populateProductAuthorSelect(p?.authorId || "", "");
+
+  $("prod-cover-url").value = p?.coverUrl || "";
+  $("prod-cover-key").value = p?.coverKey || "";
+  setPreviewImage("preview-prod-cover", "preview-prod-cover-empty", p?.coverUrl || "");
+
+  $("prod-published").checked = p ? p.published !== false : true;
+  $("prod-featured").checked = Boolean(p?.featured);
+  $("prod-paper-available").checked = p ? p.paperAvailable !== false : true;
+  $("prod-digital-available").checked = Boolean(p?.digitalAvailable);
+
+  $("prod-price").value = p?.price ?? "";
+  $("prod-sale-price").value = p?.salePrice ?? "";
+  $("prod-stock").value = p?.stock ?? "";
+  $("prod-sort-order").value = p?.sortOrder ?? "";
+
+  $("prod-free-read").checked = Boolean(p?.freeRead);
+  $("prod-author-free").checked = p ? p.authorFree !== false : true;
+  $("prod-epub-key").value = p?.epubKey || "";
+  $("label-prod-epub").textContent = p?.epubKey ? "تم رفع ملف الكتاب ✓" : "لم يتم رفع ملف";
+  $("prod-preview-url").value = p?.previewUrl || "";
+  $("prod-preview-key").value = p?.previewKey || "";
+  $("label-prod-preview").textContent = p?.previewUrl ? "تم رفع العينة ✓" : "لا توجد عينة";
+
+  $("prod-summary").value = p?.summary || "";
+  $("prod-pages").value = p?.pages || "";
+  $("prod-year").value = p?.year || "";
+  $("prod-isbn").value = p?.isbn || "";
+  $("prod-details").value = p?.details || "";
+  $("prod-tags").value = Array.isArray(p?.tags) ? p.tags.join("، ") : "";
+  $("prod-seo-title").value = p?.seoTitle || "";
+  $("prod-seo-desc").value = p?.seoDesc || "";
+
+  syncProductAvailabilityUI();
+  openModal("modal-product");
+}
+
+async function handleSaveInlineAuthor() {
+  const name = $("ia-name").value.trim();
+  if (!name) {
+    $("ia-name").focus();
+    return showToast("اسم المؤلف مطلوب", "يرجى إدخال اسم المؤلف قبل الحفظ.", "warning");
+  }
+
+  const btn = $("btn-save-inline-author");
+  setBtnLoading(btn, true, "جاري إنشاء المؤلف...");
+
+  try {
+    const email = normalizeEmail($("ia-email").value);
+    const payload = {
+      name,
+      slug: slugify(name, "author"),
+      email,
+      bio: $("ia-bio").value.trim(),
+      photoUrl: $("ia-photo-url").value.trim(),
+      photoKey: $("ia-photo-key").value.trim(),
+      visible: $("ia-visible").checked,
+      freeOwnBooks: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+
+    const ref = await addDoc(collection(db, "authors"), payload);
+    const created = { id: ref.id, ...payload };
+    state.authors.push(created);
+    state.authors.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+
+    $("prod-author-search").value = "";
+    populateProductAuthorSelect(created.id, "");
+    resetInlineAuthorBox();
+    renderAuthors();
+    renderOverview();
+    showToast("تم إنشاء المؤلف وربطه", `أصبح «${name}» مسجلاً في قاعدة البيانات ومرتبطاً بهذا الكتاب تلقائياً.`, "success");
+  } catch (err) {
+    showToast("تعذّر إنشاء المؤلف", err.message, "error");
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
+async function handleSaveProduct(e) {
+  e.preventDefault();
+  const title = $("prod-title").value.trim();
+  const sectionId = $("prod-section").value;
+  if (!title) return showToast("العنوان مطلوب", "أدخل عنوان الكتاب أو المنتج.", "warning");
+  if (!sectionId) return showToast("القسم مطلوب", "أضف قسماً رئيسياً أولاً ثم اختره للكتاب.", "warning");
+
+  const sec = state.sections.find((s) => s.id === sectionId);
+  const authorId = $("prod-author").value;
+  const author = state.authors.find((a) => a.id === authorId);
+
+  const btn = e.target.querySelector('button[type="submit"]');
+  setBtnLoading(btn, true, "جاري حفظ العمل...");
+
+  try {
+    const id = $("prod-id").value;
+    const rawSlug = $("prod-slug").value.trim();
+    const tags = $("prod-tags").value.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
+
+    const payload = {
+      title,
+      slug: rawSlug || slugify(title, "book"),
+      sectionId,
+      sectionName: sec?.name || "",
+      subsection: $("prod-subsection").value || "",
+      authorId: author?.id || "",
+      authorName: author?.name || "",
+      authorEmail: normalizeEmail(author?.email || ""),
+      coverUrl: $("prod-cover-url").value.trim(),
+      coverKey: $("prod-cover-key").value.trim(),
+      published: $("prod-published").checked,
+      featured: $("prod-featured").checked,
+      paperAvailable: $("prod-paper-available").checked,
+      digitalAvailable: isDigitalEnabled() ? $("prod-digital-available").checked : false,
+      price: $("prod-price").value !== "" ? Number($("prod-price").value) : 0,
+      salePrice: $("prod-sale-price").value !== "" ? Number($("prod-sale-price").value) : null,
+      stock: $("prod-stock").value !== "" ? Number($("prod-stock").value) : null,
+      sortOrder: $("prod-sort-order").value !== "" ? Number($("prod-sort-order").value) : null,
+      freeRead: $("prod-free-read").checked,
+      authorFree: $("prod-author-free").checked,
+      epubKey: $("prod-epub-key").value.trim(),
+      previewUrl: $("prod-preview-url").value.trim(),
+      previewKey: $("prod-preview-key").value.trim(),
+      summary: $("prod-summary").value.trim(),
+      pages: $("prod-pages").value !== "" ? Number($("prod-pages").value) : null,
+      year: $("prod-year").value !== "" ? Number($("prod-year").value) : null,
+      isbn: $("prod-isbn").value.trim(),
+      details: $("prod-details").value.trim(),
+      tags,
+      seoTitle: $("prod-seo-title").value.trim(),
+      seoDesc: $("prod-seo-desc").value.trim(),
+      trashed: false,
+      updatedAt: serverTimestamp()
+    };
+
+    if (id) {
+      await updateDoc(doc(db, "products", id), payload);
+      showToast("تم التحديث", `تم تحديث بيانات «${title}» بنجاح.`, "success");
+    } else {
+      await addDoc(collection(db, "products"), { ...payload, ratingAvg: 0, ratingCount: 0, createdAt: serverTimestamp() });
+      showToast("تمت الإضافة", `تمت إضافة «${title}» إلى كتالوج الدار.`, "success");
+    }
+
+    closeAllModals();
+    await loadAllAdminData();
+  } catch (err) {
+    showToast("خطأ في الحفظ", err.message, "error");
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
+/* ==========================================================================
+   11. النوافذ الفرعية (نقطة التوزيع، القسم، المؤلف، الاشتراك، الكوبون، الطلب...)
+   ========================================================================== */
+
+function openBookstoreModal(id = null) {
+  const b = id ? state.bookstores.find((x) => x.id === id) : null;
+  $("form-bookstore").reset();
+  $("modal-bookstore-title").textContent = b ? `تعديل مكتبة: ${b.name}` : "إضافة مكتبة / نقطة توزيع";
+  $("bs-id").value = b?.id || "";
+  $("bs-name").value = b?.name || "";
+  $("bs-order").value = b?.order ?? (state.bookstores.length + 1);
+  $("bs-logo-url").value = b?.logoUrl || "";
+  $("bs-logo-key").value = b?.logoKey || "";
+  setPreviewImage("preview-bs-logo", "preview-bs-logo-empty", b?.logoUrl || "");
+  $("bs-country").value = b?.country || "";
+  $("bs-region").value = b?.region || "";
+  $("bs-city").value = b?.city || "";
+  $("bs-address").value = b?.address || "";
+  $("bs-maps-url").value = b?.mapsUrl || "";
+  $("bs-whatsapp").value = b?.whatsapp || "";
+  $("bs-phone").value = b?.phone || "";
+  $("bs-website").value = b?.website || "";
+  $("bs-email").value = b?.email || "";
+  $("bs-hours").value = b?.hours || "";
+  $("bs-notes").value = b?.notes || "";
+  $("bs-visible").checked = b ? b.visible !== false : true;
+  openModal("modal-bookstore");
+}
+
+function openSectionModal(id = null) {
+  const s = id ? state.sections.find((x) => x.id === id) : null;
+  $("form-section").reset();
+  $("modal-section-title").textContent = s ? `تعديل قسم: ${s.name}` : "إضافة قسم جديد";
+  $("sec-id").value = s?.id || "";
+  $("sec-name").value = s?.name || "";
+  $("sec-slug").value = s?.slug || "";
+  $("sec-type").value = s?.type || "book";
+  $("sec-order").value = s?.order || (state.sections.length + 1);
+  $("sec-subs").value = Array.isArray(s?.subsections) ? s.subsections.join("، ") : "";
+  $("sec-visible").checked = s ? s.visible !== false : true;
+  openModal("modal-section");
+}
+
+function openAuthorModal(id = null) {
+  const a = id ? state.authors.find((x) => x.id === id) : null;
+  $("form-author").reset();
+  $("modal-author-title").textContent = a ? `تعديل مؤلف: ${a.name}` : "إضافة مؤلف جديد";
+  $("auth-id").value = a?.id || "";
+  $("auth-name").value = a?.name || "";
+  $("auth-slug").value = a?.slug || "";
+  $("auth-photo-url").value = a?.photoUrl || "";
+  $("auth-photo-key").value = a?.photoKey || "";
+  setPreviewImage("preview-auth-photo", "preview-auth-photo-empty", a?.photoUrl || "");
+  $("auth-email").value = a?.email || "";
+  $("auth-bio").value = a?.bio || "";
+  $("auth-visible").checked = a ? a.visible !== false : true;
+  $("auth-free-own-books").checked = a ? a.freeOwnBooks !== false : true;
+  $("auth-reward-days").value = "none";
+
+  const sub = a?.email ? state.subscriptions.find((s) => normalizeEmail(s.email || s.id) === normalizeEmail(a.email)) : null;
+  $("auth-sub-status-text").textContent = sub && isSubActive(sub)
+    ? (sub.lifetime ? "نشط مدى الحياة" : `نشط حتى ${formatDateAr(sub.expiresAt)}`)
+    : "لا يوجد اشتراك نشط";
+
+  openModal("modal-author");
+}
+
+function openSubManualModal(emailId = null) {
+  const sub = emailId ? state.subscriptions.find((s) => s.id === emailId) : null;
+  $("form-sub-manual").reset();
+  $("modal-sub-title").textContent = sub ? "تعديل اشتراك قارئ" : "تفعيل اشتراك بالبريد";
+  $("sub-email").value = sub?.email || sub?.id || "";
+  $("sub-email").readOnly = Boolean(sub);
+  $("sub-note").value = sub?.note || "";
+  $("sub-active").checked = sub ? sub.active !== false : true;
+
+  if (sub?.lifetime) {
+    $("sub-preset").value = "lifetime";
+    $("sub-custom-date-wrap").classList.add("hidden");
+  } else if (sub?.expiresAt) {
+    $("sub-preset").value = "custom";
+    $("sub-expires-at").value = formatDateInput(sub.expiresAt);
+    $("sub-custom-date-wrap").classList.remove("hidden");
+  } else {
+    $("sub-preset").value = "30";
+    $("sub-custom-date-wrap").classList.add("hidden");
+  }
+  openModal("modal-sub-manual");
+}
+
+function syncCouponTypeUI() {
+  const type = $("coup-type").value;
+  $("coup-value-wrap").classList.toggle("hidden", type === "free_sub");
+  $("coup-days-wrap").classList.toggle("hidden", type !== "free_sub");
+}
+
+function openCouponModal(id = null) {
+  const c = id ? state.coupons.find((x) => x.id === id) : null;
+  $("form-coupon").reset();
+  $("modal-coupon-title").textContent = c ? `تعديل كوبون: ${c.code || c.id}` : "إنشاء كوبون جديد";
+  $("coup-editing").value = c?.id || "";
+  $("coup-code").value = c?.code || c?.id || "";
+  $("coup-code").readOnly = Boolean(c);
+  $("coup-type").value = c?.type || "percent";
+  $("coup-value").value = c?.value ?? 15;
+  $("coup-sub-days").value = c?.subDays ?? 30;
+  $("coup-max-uses").value = c?.maxUses ?? 50;
+  $("coup-expires").value = c?.expiresAt ? formatDateInput(c.expiresAt) : "";
+  $("coup-scope").value = c?.scope || "products";
+  $("coup-note").value = c?.note || "";
+  $("coup-active").checked = c ? c.active !== false : true;
+  syncCouponTypeUI();
+  openModal("modal-coupon");
+}
+
+function openPlanModal(id = null) {
+  const p = id ? state.plans.find((x) => x.id === id) : null;
+  $("form-plan").reset();
+  $("modal-plan-title").textContent = p ? `تعديل باقة: ${p.title}` : "باقة اشتراك جديدة";
+  $("plan-id").value = p?.id || "";
+  $("plan-title").value = p?.title || "";
+  $("plan-badge").value = p?.badge || "";
+  $("plan-price").value = p?.price ?? "";
+  $("plan-days").value = p?.days ?? 30;
+  $("plan-order").value = p?.order ?? (state.plans.length + 1);
+  $("plan-features").value = Array.isArray(p?.features) ? p.features.join("\n") : "";
+  $("plan-active").checked = p ? p.active !== false : true;
+  openModal("modal-plan");
+}
+
+function openOrderModal(orderId) {
   const o = state.orders.find((x) => x.id === orderId);
   if (!o) return;
-  $("mod-title").textContent = `تفاصيل الطلب #${o.id.slice(0, 7)}`;
 
-  const itemsHtml = (o.items || []).map((it) => `
-    <div class="row-item" style="padding:9px 12px;">
-      <div class="row-item-main">
-        <strong>${esc(it.title)} ${it.isBundle ? `<span class="pill-tag pill-accent">بكج</span>` : ""}</strong>
-        <span class="field-hint">الكمية: ${it.qty || 1} × ${formatMoney(it.price)} (${it.format === "digital" ? "إلكتروني" : "ورقي"})</span>
-      </div>
-      <strong>${formatMoney((it.qty || 1) * (it.price || 0))}</strong>
-    </div>`).join("");
+  $("ord-id").value = o.id;
+  $("ord-status").value = o.status || "pending";
+  $("ord-admin-note").value = o.adminNote || "";
 
-  $("mod-body").innerHTML = `
-    <div class="glass-inset" style="padding:12px;">
-      <strong>العميل:</strong> ${esc(o.customerName || "—")} · <span dir="ltr">${esc(o.phone || o.userEmail || "")}</span><br>
-      <strong>العنوان:</strong> ${esc(o.address || "—")}<br>
-      <strong>الإجمالي:</strong> <strong class="money-pos">${formatMoney(o.total)}</strong>
-      ${o.couponsUsed?.length ? `<br><strong>الكوبونات المطبقة:</strong> ${esc(o.couponsUsed.join(" + "))}` : ""}
-      ${o.receiptUrl ? `<br><a href="${esc(o.receiptUrl)}" target="_blank" class="btn btn-soft btn-xs" style="margin-top:8px;">عرض إيصال الدفع المرفق</a>` : ""}
+  const itemsHtml = Array.isArray(o.items) && o.items.length
+    ? o.items.map((it) => `• ${escapeHtml(it.title)} × ${it.qty || 1} — ${escapeHtml(formatPrice((it.price || 0) * (it.qty || 1)))}`).join("\n")
+    : (o.planTitle ? `اشتراك باقة: ${escapeHtml(o.planTitle)} (${o.planDays || 30} يوماً)` : "—");
+
+  const methodNames = { whatsapp: "واتساب الدار", direct: "دفع مباشر / تحويل", cod: "الدفع عند الاستلام" };
+  $("order-detail-content").innerHTML = `
+    <div class="detail-block">
+      <strong>فاتورة #${escapeHtml(o.invoiceNo || o.id.slice(0, 8))}</strong> (${escapeHtml(formatDateAr(o.createdAt, true))})<br>
+      العميل: <strong>${escapeHtml(o.userName || "—")}</strong> · الجوال: <strong dir="ltr">${escapeHtml(o.phone || "—")}</strong><br>
+      البريد: <span dir="ltr">${escapeHtml(o.userEmail || "—")}</span><br>
+      طريقة الدفع: <strong>${escapeHtml(methodNames[o.paymentMethod] || o.paymentMethod || "—")}</strong><br>
+      ${o.address ? `العنوان: ${escapeHtml(o.address)}<br>` : ""}
+      ${o.couponCode ? `الكوبون: ${escapeHtml(o.couponCode)} (خصم ${escapeHtml(formatPrice(o.discount))})<br>` : ""}
+      الإجمالي النهائي: <strong style="color:var(--brand);">${escapeHtml(formatPrice(o.total))}</strong>
     </div>
-    <div class="stack-list">${itemsHtml}</div>
-    <div class="inline-actions" style="justify-content:flex-end;padding-top:10px;border-top:1px solid var(--border-subtle);">
-      ${o.status !== "completed" ? `<button type="button" class="btn btn-soft btn-sm" id="btn-ord-processing">تحويل لقيد التجهيز</button>` : ""}
-      ${o.status !== "completed" ? `<button type="button" class="btn btn-success btn-sm" id="btn-ord-complete">اعتماد وإتمام الطلب</button>` : `<span class="pill-tag pill-ok">مكتمل ومعتمد</span>`}
-      ${o.status !== "cancelled" && o.status !== "completed" ? `<button type="button" class="btn btn-danger btn-sm" id="btn-ord-cancel">إلغاء الطلب</button>` : ""}
+    <div class="detail-block"><strong>المحتويات:</strong>\n${itemsHtml}</div>
+  `;
+
+  const mapUrl = o.locationUrl || o.mapsUrl || o.location?.mapsUrl || "";
+  const mapBtn = $("btn-order-map");
+  if (mapUrl) {
+    mapBtn.href = mapUrl;
+    mapBtn.classList.remove("hidden");
+  } else {
+    mapBtn.classList.add("hidden");
+  }
+
+  const custPhone = cleanPhone(o.phone);
+  const waBtn = $("btn-order-whatsapp");
+  if (custPhone) {
+    const waText = `مرحباً ${o.userName || ""}، نتواصل معك من ${state.store?.storeName || "دار صفقات كتابية"} بخصوص طلبك رقم #${o.invoiceNo || ""}`;
+    waBtn.href = `https://wa.me/${custPhone}?text=${encodeURIComponent(waText)}`;
+    waBtn.classList.remove("hidden");
+  } else {
+    waBtn.classList.add("hidden");
+  }
+
+  const mailBtn = $("btn-order-mailto");
+  if (o.userEmail) {
+    mailBtn.href = `mailto:${encodeURIComponent(o.userEmail)}?subject=${encodeURIComponent(`تحديث فاتورة #${o.invoiceNo || ""}`)}`;
+    mailBtn.classList.remove("hidden");
+  } else {
+    mailBtn.classList.add("hidden");
+  }
+
+  const recWrap = $("order-receipt-wrap");
+  if (o.receiptUrl) {
+    $("order-receipt-img").src = o.receiptUrl;
+    $("order-receipt-link").href = o.receiptUrl;
+    recWrap.classList.remove("hidden");
+  } else {
+    recWrap.classList.add("hidden");
+  }
+
+  $("btn-approve-sub-order").classList.toggle("hidden", !(o.type === "subscription" && o.status !== "completed"));
+  openModal("modal-order");
+}
+
+function openTicketModal(id) {
+  const t = state.tickets.find((x) => x.id === id);
+  if (!t) return;
+  $("tkt-id").value = t.id;
+  $("tkt-reply").value = t.reply || "";
+  $("tkt-status").value = t.status === "open" ? "replied" : (t.status || "replied");
+  $("ticket-detail-content").innerHTML = `
+    <div class="detail-block">
+      <strong>${escapeHtml(t.subject)}</strong><br>
+      من: ${escapeHtml(t.userName || "قارئ")} (<span dir="ltr">${escapeHtml(t.userEmail || "")}</span>)<br>
+      <div style="margin-top:8px;">${escapeHtml(t.message || "")}</div>
     </div>`;
+  openModal("modal-ticket");
+}
 
-  $("btn-ord-processing")?.addEventListener("click", async () => {
-    await updateDoc(doc(db, "orders", o.id), { status: "processing", updatedAt: serverTimestamp() });
-    await logAudit("تحديث حالة طلب", `تحويل الطلب #${o.id.slice(0, 7)} إلى قيد التجهيز`, o.id);
-    closeAllModals();
-    showToast("تم التحديث", "الطلب الآن قيد التجهيز.", "info");
+function openEventModal(id = null) {
+  const ev = id ? state.events.find((x) => x.id === id) : null;
+  $("form-event").reset();
+  $("modal-event-title").textContent = ev ? `تعديل فعالية: ${ev.title}` : "إضافة فعالية / خبر";
+  $("ev-id").value = ev?.id || "";
+  $("ev-title").value = ev?.title || "";
+  $("ev-date").value = ev?.date || "";
+  $("ev-location").value = ev?.location || "";
+  $("ev-image-url").value = ev?.imageUrl || "";
+  $("ev-image-key").value = ev?.imageKey || "";
+  setPreviewImage("preview-ev-img", "preview-ev-empty", ev?.imageUrl || "");
+  $("ev-content").value = ev?.content || "";
+  $("ev-link").value = ev?.link || "";
+  $("ev-published").checked = ev ? ev.published !== false : true;
+  openModal("modal-event");
+}
+
+function openPageModal(id = null) {
+  const pg = id ? state.pages.find((x) => x.id === id) : null;
+  $("form-page").reset();
+  $("modal-page-title").textContent = pg ? `تعديل: ${pg.title}` : "إضافة صفحة تعريفية";
+  $("page-editing").value = pg?.id || "";
+  $("page-title").value = pg?.title || "";
+  $("page-slug").value = pg?.id || "";
+  $("page-slug").readOnly = Boolean(pg);
+  $("page-content").value = pg?.content || "";
+  $("page-published").checked = pg ? pg.published !== false : true;
+  $("page-footer").checked = pg ? pg.showInFooter !== false : true;
+  openModal("modal-page");
+}
+
+function openStaffModal(id = null) {
+  const st = id ? state.staff.find((x) => x.id === id) : null;
+  $("form-staff").reset();
+  $("modal-staff-title").textContent = st ? `تعديل موظف: ${st.name || st.id}` : "إضافة موظف جديد";
+  $("stf-editing").value = st?.id || "";
+  $("stf-name").value = st?.name || "";
+  $("stf-email").value = st?.email || st?.id || "";
+  $("stf-email").readOnly = Boolean(st);
+  $("stf-title").value = st?.title || "";
+  $("stf-role-preset").value = "custom";
+  $("stf-recommendation-box").classList.add("hidden");
+  $("stf-active").checked = st ? st.active !== false : true;
+
+  const perms = new Set(Array.isArray(st?.perms) ? st.perms : []);
+  $$('input[name="stf-perm"]').forEach((cb) => {
+    cb.checked = perms.has(cb.value);
   });
-
-  $("btn-ord-cancel")?.addEventListener("click", () => {
-    askSafetyConfirm({
-      title: "إلغاء الطلب نهائياً",
-      desc: `هل تؤكد إلغاء الطلب #${o.id.slice(0, 7)}؟`,
-      type: "danger",
-      impacts: [{ kind: "neg", text: "لن يُخصم أي مخزون ولن تُسجل مبيعات لهذا الطلب." }],
-      onConfirm: async () => {
-        await updateDoc(doc(db, "orders", o.id), { status: "cancelled", updatedAt: serverTimestamp() });
-        await logAudit("إلغاء طلب", `إلغاء الطلب #${o.id.slice(0, 7)}`, o.id);
-        showToast("تم إلغاء الطلب", "", "warning");
-      }
-    });
-  });
-
-  $("btn-ord-complete")?.addEventListener("click", () => {
-    const impacts = [{ kind: "pos", text: `اعتماد الفاتورة بمبلغ ${formatMoney(o.total)} وتحويل حالتها إلى مكتمل.` }];
-    if (state.features.erpSystem && !o.erpSynced) {
-      impacts.push({ kind: "neg", text: "سيتم خصم النسخ الورقية تلقائياً من المستودع الرئيسي (شاملاً كتب البكجات)." });
-      impacts.push({ kind: "pos", text: "سيتم ترحيل الإيرادات للسجل المالي وإضافة نسب المؤلفين إلى محافظهم." });
-    }
-    askSafetyConfirm({
-      title: "تأكيد اعتماد وإتمام الطلب",
-      desc: "راجع الأثر المالي والمخزني التالي قبل الاعتماد النهائي:",
-      type: "ok",
-      impacts,
-      confirmLabel: "أؤكد الاعتماد والترحيل",
-      onConfirm: () => completeOrderWithErpAutomation(o)
-    });
-  });
-
-  openModal("modal-order-detail");
-}
-
-async function completeOrderWithErpAutomation(order) {
-  const defaultWh = state.warehouses.find((w) => w.isDefault) || state.warehouses[0];
-
-  if (state.features.erpSystem && !order.erpSynced) {
-    for (const item of order.items || []) {
-      const qty = Math.max(1, Number(item.qty || 1));
-      if (item.isBundle && Array.isArray(item.bookIds) && item.bookIds.length) {
-        const subBooks = item.bookIds.map((id) => state.products.find((p) => p.id === id)).filter(Boolean);
-        const origSum = subBooks.reduce((s, b) => s + Number(b.price || 0), 0) || 1;
-        const bundleLineTotal = qty * Number(item.price || 0);
-        for (const b of subBooks) {
-          const bookAmount = Number((bundleLineTotal * (Number(b.price || 0) / origSum)).toFixed(2));
-          const authorCut = Number((bookAmount * (Number(b.royaltyRate || 0) / 100)).toFixed(2));
-          await recordSingleSaleAndStock(b, "paper", qty, bookAmount, authorCut, `متجر (بكج: ${item.title})`, defaultWh?.id);
-        }
-      } else {
-        const b = state.products.find((p) => p.id === item.productId || p.id === item.id);
-        if (!b) continue;
-        const fmt = item.format === "digital" ? "digital" : "paper";
-        const lineTotal = Number((qty * Number(item.price || b.price || 0)).toFixed(2));
-        const authorCut = Number((lineTotal * (Number(b.royaltyRate || 0) / 100)).toFixed(2));
-        await recordSingleSaleAndStock(b, fmt, qty, lineTotal, authorCut, "طلب متجر إلكتروني", defaultWh?.id);
-      }
-    }
-  }
-
-  await updateDoc(doc(db, "orders", order.id), {
-    status: "completed",
-    erpSynced: state.features.erpSystem ? true : Boolean(order.erpSynced),
-    completedBy: state.displayName,
-    completedAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  });
-
-  await logAudit("اعتماد وإتمام طلب", `اعتماد الطلب #${order.id.slice(0, 7)} بمبلغ ${formatMoney(order.total)}`, order.id);
-  showToast("تم اعتماد الطلب بنجاح", state.features.erpSystem ? "تم الترحيل للمالية والمستودع ومحافظ المؤلفين." : "", "success");
-}
-
-async function recordSingleSaleAndStock(book, copyFormat, qty, totalAmount, authorCut, channel, whId = "", eventId = "") {
-  const houseCut = Number((totalAmount - authorCut).toFixed(2));
-  if (copyFormat === "digital") {
-    await updateDoc(doc(db, "products", book.id), { digitalCopiesSold: increment(qty) });
-  } else {
-    const upd = { copiesSold: increment(qty), stock: Math.max(0, Number(book.stock || 0) - qty) };
-    if (whId && book.warehouseStocks && book.warehouseStocks[whId] !== undefined) {
-      upd.warehouseStocks = { ...book.warehouseStocks, [whId]: Math.max(0, Number(book.warehouseStocks[whId]) - qty) };
-    }
-    await updateDoc(doc(db, "products", book.id), upd);
-  }
-
-  await addDoc(collection(db, "sales"), {
-    bookId: book.id,
-    bookTitle: book.title,
-    authorId: book.authorId || "",
-    authorName: book.authorName || "",
-    authorEmail: normEmail(book.authorEmail || ""),
-    eventId: eventId || "",
-    copyFormat,
-    qty,
-    totalAmount,
-    authorCut,
-    houseCut,
-    channel,
-    soldBy: normEmail(state.user.email),
-    soldByName: state.displayName,
-    dateString: todayStr(),
-    createdAt: serverTimestamp()
-  });
-}
-/* ==========================================================================
-   دار صفقات كتابية — المحرك الكامل للوحة التحكم المركزية الموحدة (safaqat-admin)
-   الجزء الثاني والأخير (2/2):
-   - المالية (مع إلغاء البيعة الخاطئة واسترجاع المخزون)، المستودعات، والأرشيف
-   - المهام (مع تقرير الإنجاز)، التذاكر والرد عليها، التقييمات، وفحص سجل الموظف
-   - إنشاء الكاتب السريع داخل نافذة الكتاب + زر الاستكمال المباشر وتظليل النواقص
-   - التحليل المالي للكتاب، تقارير المؤلفين وواتساب، استوديو المطور الكامل، والتشغيل
-   ========================================================================== */
-
-/* ==========================================================================
-   9. عرض: المالية، المستودعات، الأرشيف، المهام، المعارض، المكتبات، التفاعل، والرقابة
-   ========================================================================== */
-
-function renderErpFinance() {
-  if (!state.features.erpSystem) return;
-  const t = computeErpTotals();
-  $("fin-stat-rev").textContent = formatMoney(t.rev);
-  $("fin-stat-copies").textContent = `${t.paperCopies} ورقية · ${t.digCopies} رقمية`;
-  $("fin-stat-net").textContent = formatMoney(t.net);
-  $("fin-stat-net").className = `kpi-val ${t.net >= 0 ? "money-pos" : "money-neg"}`;
-  $("fin-stat-unpaid").textContent = formatMoney(t.unpaid);
-  $("fin-stat-paid").textContent = `تم تحويل: ${formatMoney(t.paid)}`;
-  $("fin-stat-exp").textContent = formatMoney(t.exp);
-  $("fin-stat-sub-rev").textContent = state.features.subRevenueShare
-    ? "صندوق توزيع الاشتراكات مفعّل"
-    : "الاشتراكات: أرباح تشغيلية 100%";
-
-  renderErpChart();
-
-  const items = sortDesc([
-    ...state.sales.map((s) => ({ ...s, kind: "sale" })),
-    ...state.expenses.map((e) => ({ ...e, kind: "expense" })),
-    ...state.payouts.map((p) => ({ ...p, kind: "payout" }))
-  ]).filter((x) => {
-    const d = x.dateString || "";
-    if (state.finFrom && d < state.finFrom) return false;
-    if (state.finTo && d > state.finTo) return false;
-    return true;
-  });
-
-  let periodIn = 0;
-  let periodOut = 0;
-  items.forEach((it) => {
-    if (it.kind === "sale") periodIn += Number(it.totalAmount || 0);
-    else periodOut += Number(it.amount || 0);
-  });
-  const periodNet = periodIn - periodOut;
-  $("fin-period-in").textContent = formatMoney(periodIn);
-  $("fin-period-out").textContent = formatMoney(periodOut);
-  $("fin-period-net").textContent = formatMoney(periodNet);
-  $("fin-period-net").className = periodNet >= 0 ? "money-pos" : "money-neg";
-
-  const listEl = $("fin-timeline-list");
-  listEl.innerHTML = items.length
-    ? items.slice(0, 100).map((it) => {
-        if (it.kind === "sale") {
-          return `
-            <div class="row-item">
-              <div class="row-item-main">
-                <strong>بيع (${it.qty} ${it.copyFormat === "digital" ? "رقمي" : "ورقي"}): ${esc(it.bookTitle)}</strong>
-                <span class="field-hint">${esc(it.channel)} · المؤلف: ${esc(it.authorName || "—")} · بواسطة: ${esc(it.soldByName || "")} · ${it.dateString || ""}</span>
-              </div>
-              <div class="row-item-actions">
-                <span class="pill-tag pill-ok">+${formatMoney(it.totalAmount)}</span>
-                ${isAdmin() ? `<button type="button" class="btn btn-danger btn-xs" data-undo-sale="${esc(it.id)}" title="إلغاء البيعة واسترجاع المخزون">إلغاء</button>` : ""}
-              </div>
-            </div>`;
-        }
-        if (it.kind === "payout") {
-          return `
-            <div class="row-item">
-              <div class="row-item-main">
-                <strong>دفعة لمؤلف: ${esc(it.authorName)}</strong>
-                <span class="field-hint">${esc(it.method)} · ${it.dateString || ""}${it.receiptUrl ? ` · <a href="${esc(it.receiptUrl)}" target="_blank" style="color:var(--brand);font-weight:700;">عرض الإيصال</a>` : ""}</span>
-              </div>
-              <div class="row-item-actions">
-                <span class="pill-tag pill-danger">-${formatMoney(it.amount)}</span>
-                ${isAdmin() ? `<button type="button" class="btn btn-danger btn-xs" data-del-doc="payouts|${esc(it.id)}|دفعة ${esc(it.authorName)}">حذف</button>` : ""}
-              </div>
-            </div>`;
-        }
-        return `
-          <div class="row-item">
-            <div class="row-item-main">
-              <strong>مصروف: ${esc(it.title)}</strong>
-              <span class="field-hint">${esc(it.category)} · بواسطة: ${esc(it.addedBy || "")} · ${it.dateString || ""}</span>
-            </div>
-            <div class="row-item-actions">
-              <span class="pill-tag pill-danger">-${formatMoney(it.amount)}</span>
-              ${hasPerm("erp_expenses,erp_finance") ? `<button type="button" class="btn btn-danger btn-xs" data-del-doc="expenses|${esc(it.id)}|مصروف ${esc(it.title)}">حذف</button>` : ""}
-            </div>
-          </div>`;
-      }).join("")
-    : `<div class="empty-state"><span class="ms-icon">account_balance_wallet</span><p>لا توجد حركات مالية ضمن هذه الفترة.</p></div>`;
-}
-
-function renderErpChart() {
-  const canvas = $("erp-sales-chart");
-  if (!canvas || typeof window.Chart === "undefined") return;
-  const top = state.products.filter((p) => !p.trashed)
-    .sort((a, b) => (Number(b.copiesSold || 0) + Number(b.digitalCopiesSold || 0)) - (Number(a.copiesSold || 0) + Number(a.digitalCopiesSold || 0)))
-    .slice(0, 7);
-
-  if (state.salesChart) state.salesChart.destroy();
-  const brandColor = getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() || "#8b1a2b";
-
-  state.salesChart = new window.Chart(canvas, {
-    type: state.chartType || "bar",
-    data: {
-      labels: top.length ? top.map((b) => b.title.slice(0, 22)) : ["لا مبيعات بعد"],
-      datasets: [{
-        label: "إجمالي النسخ المباعة (ورقي + إلكتروني)",
-        data: top.length ? top.map((b) => Number(b.copiesSold || 0) + Number(b.digitalCopiesSold || 0)) : [0],
-        backgroundColor: state.chartType === "line" ? "rgba(139, 26, 43, 0.16)" : brandColor,
-        borderColor: brandColor,
-        borderWidth: 2,
-        borderRadius: 8,
-        fill: state.chartType === "line",
-        tension: 0.32
-      }]
-    },
-    options: { responsive: true, maintainAspectRatio: false }
-  });
-}
-
-function renderWarehouses() {
-  if (!state.features.erpSystem) return;
-  const activeBooks = state.products.filter((p) => !p.trashed);
-  const avail = activeBooks.reduce((s, b) => s + Number(b.stock || 0), 0);
-  const low = activeBooks.filter((b) => b.stock !== undefined && Number(b.stock) <= 15).length;
-  const supplied = state.libraryTransactions.filter((t) => t.txType === "supply").reduce((s, t) => s + Number(t.qty || 0), 0);
-  const settled = state.libraryTransactions.filter((t) => t.txType === "settle").reduce((s, t) => s + Number(t.qty || 0), 0);
-
-  $("wh-kpi-avail").textContent = `${avail} نسخة`;
-  $("wh-kpi-consigned").textContent = `${Math.max(0, supplied - settled)} نسخة`;
-  $("wh-kpi-low").textContent = `${low} كتاب`;
-  $("wh-kpi-count").textContent = Math.max(1, state.warehouses.length);
-
-  $("warehouses-grid").innerHTML = state.warehouses.map((w) => {
-    let sum = 0;
-    const tags = [];
-    activeBooks.forEach((b) => {
-      const q = Number((b.warehouseStocks && b.warehouseStocks[w.id]) ?? (w.isDefault && !b.warehouseStocks ? b.stock : 0) ?? 0);
-      if (q > 0) { sum += q; tags.push(`<span class="pill-tag pill-neutral">${esc(b.title.slice(0, 18))}: ${q}</span>`); }
-    });
-    return `
-      <article class="item-card">
-        <div class="inline-actions" style="justify-content:space-between;">
-          <strong>${esc(w.name)}</strong>
-          <span class="pill-tag pill-ok">${sum} نسخة</span>
-        </div>
-        <span class="field-hint">${esc(w.location || "مستودع معتمد")}</span>
-        <div class="inline-actions">${tags.slice(0, 6).join("") || `<span class="field-hint">لا توجد نسخ مسجلة هنا بعد</span>`}</div>
-      </article>`;
-  }).join("");
-
-  $("editions-list").innerHTML = state.editions.length
-    ? state.editions.slice(0, 35).map((e) => `
-        <div class="row-item">
-          <div class="row-item-main">
-            <strong>${e.opType === "transfer" ? "نقل مخزني" : "طبعة جديدة"}: ${esc(e.bookTitle)}</strong>
-            <span class="field-hint">${esc(e.title || "")} · بواسطة: ${esc(e.addedBy || "")} · ${e.dateString || ""}</span>
-          </div>
-          <span class="pill-tag pill-ok">+${e.qty} نسخة</span>
-        </div>`).join("")
-    : `<p class="field-hint" style="text-align:center;">لا توجد حركات طبعات أو نقل مسجلة بعد.</p>`;
-}
-
-function renderArchive() {
-  if (!state.features.erpSystem) return;
-  const q = normAr($("archive-search")?.value || "");
-  const list = state.products.filter((p) => !p.trashed && (!q || normAr(`${p.title} ${p.authorName}`).includes(q)));
-  const grid = $("archive-grid");
-  grid.innerHTML = list.length
-    ? list.map((b) => `
-        <article class="item-card">
-          <div>
-            <h4 class="safe-text" style="margin:0;">${esc(b.title)}</h4>
-            <span class="field-hint">${esc(b.authorName || "")}</span>
-          </div>
-          <div class="cover-trio-grid">
-            <div class="cover-trio-slot">${b.coverUrl ? `<a href="${esc(b.coverUrl)}" target="_blank"><img src="${esc(b.coverUrl)}" alt=""></a>` : `<div style="height:82px;display:flex;align-items:center;justify-content:center;opacity:0.4;">—</div>`}<span>أمامي</span></div>
-            <div class="cover-trio-slot">${b.backCoverUrl ? `<a href="${esc(b.backCoverUrl)}" target="_blank"><img src="${esc(b.backCoverUrl)}" alt=""></a>` : `<div style="height:82px;display:flex;align-items:center;justify-content:center;opacity:0.4;">—</div>`}<span>خلفي 360°</span></div>
-            <div class="cover-trio-slot">${b.spreadCoverUrl ? `<a href="${esc(b.spreadCoverUrl)}" target="_blank"><img src="${esc(b.spreadCoverUrl)}" alt=""></a>` : `<div style="height:82px;display:flex;align-items:center;justify-content:center;opacity:0.4;">—</div>`}<span>مزدوج</span></div>
-          </div>
-          <div class="item-card-foot">
-            <div class="inline-actions">
-              ${b.contractDriveUrl ? `<a href="${esc(b.contractDriveUrl)}" target="_blank" class="btn btn-soft btn-xs">العقد PDF</a>` : `<span class="field-hint">بلا عقد</span>`}
-              ${b.printDriveUrl ? `<a href="${esc(b.printDriveUrl)}" target="_blank" class="btn btn-primary btn-xs">ملف الطباعة</a>` : `<span class="field-hint">بلا ملف طباعة</span>`}
-            </div>
-            <button type="button" class="btn btn-ghost btn-xs" data-edit-product="${esc(b.id)}">تحديث</button>
-          </div>
-        </article>`).join("")
-    : `<div class="empty-state"><span class="ms-icon">folder_managed</span><p>لا توجد ملفات أرشيفية مطابقة.</p></div>`;
-}
-
-function renderTasks() {
-  if (!state.features.teamTasks) return;
-  const myEmail = normEmail(state.user?.email);
-  let list = state.tasks.filter((t) =>
-    isAdmin() || hasPerm("tasks_manage") || (Array.isArray(t.assignedTo) && (t.assignedTo.includes(myEmail) || t.assignedTo.includes("all")))
-  );
-  if (state.taskFilter === "open") list = list.filter((t) => t.status !== "done");
-  else if (state.taskFilter === "in_progress") list = list.filter((t) => t.status === "in_progress");
-  else if (state.taskFilter === "done") list = list.filter((t) => t.status === "done");
-
-  const statusLbl = { open: ["جديدة", "pill-info"], in_progress: ["قيد التنفيذ", "pill-warn"], done: ["تم الإنجاز", "pill-ok"] };
-  const box = $("tasks-list");
-  box.innerHTML = list.length
-    ? list.map((t) => {
-        const [sl, sc] = statusLbl[t.status || "open"] || statusLbl.open;
-        const linkedBook = t.bookId ? state.products.find((p) => p.id === t.bookId) : null;
-        return `
-          <div class="row-item task-card ${t.priority === "urgent" ? "task-urgent" : ""} ${t.status === "in_progress" ? "task-in-progress" : ""} ${t.status === "done" ? "task-done" : ""}">
-            <div class="row-item-main">
-              <div class="inline-actions" style="margin-bottom:4px;">
-                <span class="pill-tag ${t.priority === "urgent" ? "pill-danger" : "pill-info"}">${t.priority === "urgent" ? "عاجلة" : "عادية"}</span>
-                <span class="pill-tag ${sc}">${sl}</span>
-                ${t.dueDate ? `<span class="field-hint">الاستحقاق: ${t.dueDate}</span>` : ""}
-              </div>
-              <strong class="safe-text">${esc(t.title)}</strong>
-              ${t.description ? `<p class="field-hint safe-text">${esc(t.description)}</p>` : ""}
-              ${t.completionNote ? `<div class="alert-box alert-ok" style="margin-top:6px;padding:7px 10px;font-size:0.78rem;"><strong>تقرير الإنجاز (${esc(t.completedBy || "")}):</strong> ${esc(t.completionNote)}</div>` : ""}
-              <span class="field-hint">المكلّفون: ${esc((t.assignedTo || []).join("، "))} · أصدرها: ${esc(t.createdBy || "الإدارة")}</span>
-            </div>
-            <div class="row-item-actions">
-              ${linkedBook ? `<button type="button" class="btn btn-soft btn-xs" data-complete-product="${esc(linkedBook.id)}">فتح الكتاب</button>` : ""}
-              ${t.status === "open" ? `<button type="button" class="btn btn-soft btn-xs" data-start-task="${esc(t.id)}">بدء التنفيذ</button>` : ""}
-              ${t.status !== "done"
-                ? `<button type="button" class="btn btn-success btn-xs" data-open-complete-task="${esc(t.id)}">إتمام المهمة</button>`
-                : `<button type="button" class="btn btn-ghost btn-xs" data-reopen-task="${esc(t.id)}">إعادة فتح</button>`}
-              ${hasPerm("tasks_manage") ? `<button type="button" class="btn btn-danger btn-xs" data-del-doc="tasks|${esc(t.id)}|المهمة">حذف</button>` : ""}
-            </div>
-          </div>`;
-      }).join("")
-    : `<div class="empty-state"><span class="ms-icon">task_alt</span><p>لا توجد مهام في هذه القائمة حالياً.</p></div>`;
-}
-
-function renderEvents() {
-  const grid = $("events-grid");
-  if (!grid) return;
-  grid.innerHTML = state.events.length
-    ? state.events.map((ev) => {
-        const rev = state.sales.filter((s) => s.eventId === ev.id).reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
-        const exp = state.expenses.filter((e) => e.eventId === ev.id).reduce((sum, e) => sum + Number(e.amount || 0), 0);
-        return `
-          <article class="item-card">
-            <div class="inline-actions">
-              <span class="pill-tag ${ev.published !== false ? "pill-ok" : "pill-neutral"}">${ev.published !== false ? "منشور بالموقع" : "داخلي فقط"}</span>
-              ${state.features.erpSystem && ev.erpTracked !== false ? `<span class="pill-tag pill-accent">ميزانية: ${formatMoney(ev.budget || 0)}</span>` : ""}
-            </div>
-            <h4 class="safe-text" style="margin:0;">${esc(ev.title)}</h4>
-            <span class="field-hint">${esc(ev.location || "")} · ${ev.startDate || ""} ${ev.endDate ? `إلى ${ev.endDate}` : ""}</span>
-            ${state.features.erpSystem && ev.erpTracked !== false ? `<div class="stamp-line"><span>مبيعات الجناح: <strong class="money-pos">${formatMoney(rev)}</strong></span> · <span>المصاريف: <strong class="money-neg">${formatMoney(exp)}</strong></span></div>` : ""}
-            <div class="item-card-foot">
-              <button type="button" class="btn btn-soft btn-xs" data-edit-event="${esc(ev.id)}">تعديل</button>
-              <button type="button" class="btn btn-danger btn-xs" data-del-doc="events|${esc(ev.id)}|${esc(ev.title)}">حذف</button>
-            </div>
-          </article>`;
-      }).join("")
-    : `<div class="empty-state"><span class="ms-icon">festival</span><p>لا توجد معارض أو فعاليات مضافة.</p></div>`;
-}
-
-function renderBookstores() {
-  const grid = $("bookstores-grid");
-  if (!grid) return;
-  grid.innerHTML = state.bookstores.length
-    ? state.bookstores.map((bs) => {
-        const txs = state.libraryTransactions.filter((t) => t.libraryId === bs.id);
-        const sup = txs.filter((t) => t.txType === "supply").reduce((s, t) => s + Number(t.qty || 0), 0);
-        const set = txs.filter((t) => t.txType === "settle").reduce((s, t) => s + Number(t.qty || 0), 0);
-        const rem = Math.max(0, sup - set);
-        return `
-          <article class="item-card">
-            <div class="inline-actions">
-              <span class="pill-tag ${bs.visible !== false ? "pill-ok" : "pill-neutral"}">${bs.visible !== false ? "ظاهر للقراء" : "داخلي فقط"}</span>
-              ${state.features.erpSystem && bs.consignment !== false ? `<span class="pill-tag ${rem > 0 ? "pill-warn" : "pill-ok"}">عهدة أمانة: ${rem} نسخة</span>` : ""}
-            </div>
-            <h4 class="safe-text" style="margin:0;">${esc(bs.name)}</h4>
-            <span class="field-hint">${esc(bs.city || "")} ${bs.phone ? `· ${esc(bs.phone)}` : ""}</span>
-            <div class="item-card-foot">
-              <div class="inline-actions">
-                <button type="button" class="btn btn-soft btn-xs" data-edit-bs="${esc(bs.id)}">تعديل</button>
-                ${state.features.erpSystem && bs.consignment !== false ? `
-                  <button type="button" class="btn btn-primary btn-xs" data-lib-tx="supply|${esc(bs.id)}">توريد</button>
-                  <button type="button" class="btn btn-success btn-xs" data-lib-tx="settle|${esc(bs.id)}">تصفية</button>` : ""}
-              </div>
-              <button type="button" class="btn btn-danger btn-xs" data-del-doc="bookstores|${esc(bs.id)}|${esc(bs.name)}">حذف</button>
-            </div>
-          </article>`;
-      }).join("")
-    : `<div class="empty-state"><span class="ms-icon">storefront</span><p>لا توجد مكتبات أو نقاط توزيع مضافة.</p></div>`;
-}
-
-function renderDigital() {
-  if (!state.features.digitalLibrary) return;
-  $("plans-list").innerHTML = state.plans.length
-    ? state.plans.map((p) => `<div class="row-item"><div class="row-item-main"><strong>${esc(p.name)}</strong><span class="field-hint">${formatMoney(p.price)} · ${p.days || 30} يوم</span></div><button type="button" class="btn btn-danger btn-xs" data-del-doc="plans|${esc(p.id)}|باقة ${esc(p.name)}">حذف</button></div>`).join("")
-    : `<p class="field-hint">لا توجد باقات بعد.</p>`;
-
-  $("subs-list").innerHTML = state.subscriptions.length
-    ? state.subscriptions.map((s) => `
-        <div class="row-item">
-          <div class="row-item-main">
-            <strong dir="ltr">${esc(s.email || s.id)}</strong>
-            <span class="field-hint">${s.lifetime ? "مدى الحياة" : `ينتهي: ${fmtDate(s.expiresAt)}`}${s.note ? ` · ${esc(s.note)}` : ""}</span>
-          </div>
-          <div class="row-item-actions">
-            <span class="pill-tag ${s.active ? "pill-ok" : "pill-danger"}">${s.active ? "نشط" : "متوقف"}</span>
-            <button type="button" class="btn btn-soft btn-xs" data-toggle-sub="${esc(s.id)}">${s.active ? "إيقاف" : "تفعيل"}</button>
-          </div>
-        </div>`).join("")
-    : `<p class="field-hint">لا يوجد مشتركون بعد.</p>`;
-}
-
-function renderReviews() {
-  const box = $("reviews-list");
-  if (!box) return;
-  box.innerHTML = state.reviews.length
-    ? state.reviews.map((r) => `
-        <div class="row-item">
-          <div class="row-item-main">
-            <div class="inline-actions" style="margin-bottom:4px;">
-              <strong>${esc(r.productTitle || "كتاب")} — ${"★".repeat(Number(r.rating || 5))}</strong>
-              <span class="pill-tag ${r.hidden ? "pill-danger" : "pill-ok"}">${r.hidden ? "مخفي عن الجمهور" : "ظاهر بالموقع"}</span>
-            </div>
-            <span class="field-hint safe-text">${esc(r.userName || "")}: ${esc(r.comment || "")}</span>
-          </div>
-          <div class="row-item-actions">
-            <button type="button" class="btn btn-soft btn-xs" data-toggle-review="${esc(r.id)}">${r.hidden ? "إظهار" : "إخفاء"}</button>
-            <button type="button" class="btn btn-danger btn-xs" data-del-doc="reviews|${esc(r.id)}|التقييم">حذف</button>
-          </div>
-        </div>`).join("")
-    : `<div class="empty-state"><span class="ms-icon">reviews</span><p>لا توجد تقييمات بعد.</p></div>`;
-}
-
-function renderTickets() {
-  const box = $("tickets-list");
-  if (!box) return;
-  box.innerHTML = state.tickets.length
-    ? state.tickets.map((t) => `
-        <div class="row-item">
-          <div class="row-item-main">
-            <div class="inline-actions" style="margin-bottom:4px;">
-              <strong>${esc(t.subject || "رسالة")} — ${esc(t.userName || t.userEmail || "")}</strong>
-              <span class="pill-tag ${t.status === "closed" ? "pill-ok" : t.adminReply ? "pill-info" : "pill-warn"}">${t.status === "closed" ? "مغلقة" : t.adminReply ? "تم الرد" : "بانتظار الرد"}</span>
-            </div>
-            <p class="field-hint safe-text">${esc(t.message || "")}</p>
-            ${t.adminReply ? `<div class="alert-box alert-info" style="margin-top:6px;padding:7px 10px;font-size:0.78rem;"><strong>رد الإدارة:</strong> ${esc(t.adminReply)}</div>` : ""}
-          </div>
-          <div class="row-item-actions">
-            <button type="button" class="btn btn-primary btn-xs" data-reply-ticket="${esc(t.id)}">${t.adminReply ? "تعديل الرد" : "الرد على التذكرة"}</button>
-            ${t.status !== "closed" ? `<button type="button" class="btn btn-success btn-xs" data-close-ticket="${esc(t.id)}">إغلاق</button>` : `<button type="button" class="btn btn-ghost btn-xs" data-reopen-ticket="${esc(t.id)}">إعادة فتح</button>`}
-            <button type="button" class="btn btn-danger btn-xs" data-del-doc="tickets|${esc(t.id)}|التذكرة">حذف</button>
-          </div>
-        </div>`).join("")
-    : `<div class="empty-state"><span class="ms-icon">support_agent</span><p>لا توجد تذاكر دعم حالياً.</p></div>`;
-}
-
-function renderPages() {
-  const grid = $("pages-list");
-  if (!grid) return;
-  grid.innerHTML = state.pages.length
-    ? state.pages.map((pg) => `<article class="item-card"><h4 style="margin:0;">${esc(pg.title)}</h4><span class="field-hint">${pg.published !== false ? "منشورة بالموقع" : "مسودة"}</span><div class="item-card-foot"><button type="button" class="btn btn-soft btn-xs" data-edit-page="${esc(pg.id)}">تعديل</button><button type="button" class="btn btn-danger btn-xs" data-del-doc="pages|${esc(pg.id)}|صفحة ${esc(pg.title)}">حذف</button></div></article>`).join("")
-    : `<div class="empty-state"><span class="ms-icon">article</span><p>لا توجد صفحات مضافة.</p></div>`;
-}
-
-function renderStaff() {
-  const grid = $("staff-grid");
-  if (!grid) return;
-  grid.innerHTML = state.staff.length
-    ? state.staff.map((s) => {
-        const opsCount = state.auditLogs.filter((l) => normEmail(l.actorEmail) === normEmail(s.id)).length;
-        return `
-          <article class="item-card">
-            <div class="inline-actions" style="justify-content:space-between;">
-              <strong>${esc(s.name || s.id)}</strong>
-              <span class="pill-tag ${s.active !== false ? "pill-ok" : "pill-danger"}">${s.active !== false ? "نشط" : "موقوف"}</span>
-            </div>
-            <span class="field-hint" dir="ltr" style="text-align:right;">${esc(s.id)}</span>
-            <div class="inline-actions">
-              <span class="pill-tag pill-neutral">${esc(s.title || "موظف")}</span>
-              <span class="pill-tag pill-info">${(s.perms || []).length} صلاحيات</span>
-              <span class="pill-tag pill-accent">${opsCount} عملية موثقة</span>
-            </div>
-            <div class="item-card-foot">
-              <div class="inline-actions">
-                <button type="button" class="btn btn-primary btn-xs" data-inspect-staff="${esc(s.id)}|${esc(s.name || s.id)}">فحص سجل عملياته</button>
-                <button type="button" class="btn btn-soft btn-xs" data-edit-staff="${esc(s.id)}">الصلاحيات</button>
-              </div>
-              <button type="button" class="btn btn-danger btn-xs" data-del-doc="staff|${esc(s.id)}|الموظف ${esc(s.name || s.id)}">حذف</button>
-            </div>
-          </article>`;
-      }).join("")
-    : `<div class="empty-state"><span class="ms-icon">badge</span><p>لم يُضف أي موظف بعد.</p></div>`;
-}
-
-function renderAuditLogs() {
-  const box = $("audit-list");
-  if (!box) return;
-  const q = normAr($("audit-search")?.value || "");
-  const from = $("audit-date-from")?.value || "";
-  const to = $("audit-date-to")?.value || "";
-
-  const inspectBanner = $("audit-inspect-banner");
-  if (state.inspectStaffEmail) {
-    inspectBanner.classList.remove("hidden");
-    $("audit-inspect-label").textContent = `فحص سجل عمليات الموظف: ${state.inspectStaffName} (${state.inspectStaffEmail})`;
-  } else {
-    inspectBanner.classList.add("hidden");
-  }
-
-  const list = state.auditLogs.filter((l) => {
-    if (!isAdmin() && normEmail(l.actorEmail) !== normEmail(state.user?.email)) return false;
-    if (state.inspectStaffEmail && normEmail(l.actorEmail) !== normEmail(state.inspectStaffEmail)) return false;
-    if (from && (l.dateString || "") < from) return false;
-    if (to && (l.dateString || "") > to) return false;
-    if (q && !normAr(`${l.actorName} ${l.actorEmail} ${l.action} ${l.details}`).includes(q)) return false;
-    return true;
-  });
-
-  box.innerHTML = list.length
-    ? list.slice(0, 120).map((l) => `
-        <div class="row-item">
-          <div class="row-item-main">
-            <strong>${esc(l.action)} — <span style="color:var(--brand);">${esc(l.actorName)}</span></strong>
-            <span class="field-hint safe-text">${esc(l.details)}</span>
-          </div>
-          <span class="pill-tag pill-neutral">${l.dateString || fmtDate(l.createdAt)}</span>
-        </div>`).join("")
-    : `<div class="empty-state"><span class="ms-icon">history</span><p>لا توجد سجلات مطابقة.</p></div>`;
+  openModal("modal-staff");
 }
 
 /* ==========================================================================
-   10. النوافذ الذكية: الكتاب + الاستكمال المباشر + الكاتب السريع + التفاصيل + التقارير
+   12. التنقل بين التبويبات الرئيسية والفرعية
    ========================================================================== */
 
-function openModal(id) {
-  const bd = $("modal-backdrop");
-  $$(".modal-dialog", bd).forEach((d) => d.classList.add("hidden"));
-  $(id)?.classList.remove("hidden");
-  bd.classList.remove("hidden");
-  bd.setAttribute("aria-hidden", "false");
-}
-
-function closeAllModals() {
-  const bd = $("modal-backdrop");
-  $$(".modal-dialog", bd).forEach((d) => d.classList.add("hidden"));
-  bd.classList.add("hidden");
-  bd.setAttribute("aria-hidden", "true");
-  state.safetyCb = null;
-}
-
-function populateSelectsForModals() {
-  const activeBooks = state.products.filter((p) => !p.trashed);
-  const secOpts = `<option value="">-- اختر القسم --</option>` + state.sections.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
-  const authOpts = `<option value="">-- اختر المؤلف --</option>` + state.authors.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
-  const whOpts = state.warehouses.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join("") || `<option value="default">المستودع الرئيسي</option>`;
-  const bookOpts = `<option value="">-- اختر الكتاب --</option>` + activeBooks.map((b) => `<option value="${esc(b.id)}">${esc(b.title)} (${formatMoney(b.price)} · مخزون: ${Number(b.stock || 0)})</option>`).join("");
-  const evOpts = `<option value="">-- بدون معرض --</option>` + state.events.map((e) => `<option value="${esc(e.id)}">${esc(e.title)}</option>`).join("");
-
-  if ($("prod-section")) $("prod-section").innerHTML = secOpts;
-  if ($("prod-author")) $("prod-author").innerHTML = authOpts;
-  if ($("prod-warehouse")) $("prod-warehouse").innerHTML = whOpts;
-  ["lt-book", "ed-book", "ds-book", "calc-book", "task-book"].forEach((id) => { if ($(id)) $(id).innerHTML = bookOpts; });
-  ["lt-wh", "ed-from-wh", "ed-to-wh", "ds-wh"].forEach((id) => { if ($(id)) $(id).innerHTML = whOpts; });
-  ["ds-event", "exp-event"].forEach((id) => { if ($(id)) $(id).innerHTML = evOpts; });
-  if ($("pay-author")) $("pay-author").innerHTML = authOpts;
-
-  const bookChecks = activeBooks.map((b) => `<label class="check-tile"><input type="checkbox" value="${esc(b.id)}"><span>${esc(b.title)} (${formatMoney(b.price)})</span></label>`).join("");
-  ["bundle-books-checklist", "cp-books-checklist", "ev-books-checklist", "exp-books-checklist"].forEach((id) => { if ($(id)) $(id).innerHTML = bookChecks; });
-}
-
-function updateLiveProductCompleteness() {
-  const existing = state.products.find((p) => p.id === $("prod-id").value) || {};
-  const draft = {
-    title: $("prod-title").value,
-    sectionId: $("prod-section").value,
-    authorId: $("prod-author").value,
-    coverUrl: existing.coverUrl || ($("prod-cover-file").files.length ? "1" : ""),
-    price: $("prod-price").value,
-    summary: $("prod-summary").value,
-    pages: $("prod-pages").value,
-    isbn: $("prod-isbn").value,
-    backCoverUrl: existing.backCoverUrl || ($("prod-back-cover-file").files.length ? "1" : ""),
-    spreadCoverUrl: existing.spreadCoverUrl || ($("prod-spread-cover-file").files.length ? "1" : ""),
-    contractDate: $("prod-contract-date").value,
-    contractMonths: $("prod-contract-months").value,
-    royaltyRate: $("prod-royalty").value,
-    stock: $("prod-stock").value,
-    contractDriveUrl: $("prod-contract-drive").value,
-    printDriveUrl: $("prod-print-drive").value,
-    epubKey: existing.epubKey || ($("prod-epub-file").files.length ? "1" : "")
-  };
-  const c = computeBookCompleteness(draft);
-  $("mp-comp-pct").textContent = `${c.pct}%`;
-  $("mp-comp-pct").className = `pill-tag ${c.pct === 100 ? "pill-ok" : "pill-warn"}`;
-  $("mp-comp-fill").style.width = `${c.pct}%`;
-  $("mp-comp-fill").className = `progress-fill ${c.cls}`;
-  $("mp-comp-missing").textContent = c.missing.length ? `الحقول المتبقية للاكتمال: ${c.missing.join("، ")}` : "مكتمل 100% — ممتاز!";
-}
-
-/* فتح نافذة الكتاب؛ وعند focusMissing=true تفتح الأقسام الناقصة تلقائياً وتُبرز حقولها الفارغة */
-function openProductModal(editId = "", focusMissing = false) {
-  populateSelectsForModals();
-  $("form-product").reset();
-  $("prod-dup-warning").classList.add("hidden");
-  $("quick-author-inline").classList.add("hidden");
-  $$(".field-missing-highlight", $("form-product")).forEach((el) => el.classList.remove("field-missing-highlight"));
-  ["prod-cover-preview", "prod-back-cover-preview", "prod-spread-cover-preview"].forEach((id) => $(id).classList.add("hidden"));
-  $("details-prod-editorial").open = false;
-  if ($("details-prod-erp")) $("details-prod-erp").open = false;
-
-  const b = editId ? state.products.find((p) => p.id === editId) : null;
-  $("prod-id").value = b ? b.id : "";
-  $("mp-heading").textContent = b ? (focusMissing ? `استكمال نواقص: ${b.title}` : `تعديل: ${b.title}`) : "إضافة كتاب جديد (سريع ومرن)";
-  $("mp-meta-stamp").textContent = b
-    ? `أضافه: ${b.createdByName || "الإدارة"} · آخر تحديث: ${b.updatedByName || "—"}`
-    : "أدخل الأساسيات للنشر الفوري أو أنشئ الكاتب سريعاً من نفس الشاشة، ويمكن استكمال الباقي لاحقاً";
-
-  if (b) {
-    $("prod-title").value = b.title || "";
-    $("prod-section").value = b.sectionId || "";
-    $("prod-author").value = b.authorId || "";
-    $("prod-price").value = b.price ?? "";
-    $("prod-published").checked = b.published !== false;
-    $("prod-featured").checked = Boolean(b.featured);
-    $("prod-summary").value = b.summary || "";
-    $("prod-pages").value = b.pages || "";
-    $("prod-isbn").value = b.isbn || "";
-    $("prod-edition").value = b.edition || "";
-    $("prod-digital-price").value = b.digitalPrice ?? "";
-    $("prod-free-read").checked = Boolean(b.freeRead);
-    $("prod-author-free").checked = b.authorFree !== false;
-    $("prod-royalty").value = b.royaltyRate ?? 20;
-    $("prod-contract-date").value = b.contractDate || "";
-    $("prod-contract-months").value = b.contractMonths || 24;
-    $("prod-stock").value = b.stock ?? 0;
-    $("prod-contract-drive").value = b.contractDriveUrl || "";
-    $("prod-print-drive").value = b.printDriveUrl || "";
-    $("prod-author-access").value = b.authorAccessMode || "full_download";
-    $("prod-contract-notes").value = b.contractNotes || "";
-    $("prod-epub-status").textContent = b.epubKey ? `✓ مرفوع في R2 (${b.epubKey})` : "";
-    $("prod-preview-status").textContent = b.previewUrl ? "✓ عينة PDF مرفوعة" : "";
-
-    if (b.coverUrl) { $("prod-cover-preview").src = b.coverUrl; $("prod-cover-preview").classList.remove("hidden"); }
-    if (b.backCoverUrl) { $("prod-back-cover-preview").src = b.backCoverUrl; $("prod-back-cover-preview").classList.remove("hidden"); }
-    if (b.spreadCoverUrl) { $("prod-spread-cover-preview").src = b.spreadCoverUrl; $("prod-spread-cover-preview").classList.remove("hidden"); }
-  }
-
-  updateLiveProductCompleteness();
-  openModal("modal-product");
-
-  if (focusMissing && b) {
-    const comp = computeBookCompleteness(b);
-    if (comp.missingEditorial) $("details-prod-editorial").open = true;
-    if (comp.missingErp && state.features.erpSystem && $("details-prod-erp")) $("details-prod-erp").open = true;
-
-    comp.missingFieldIds.forEach((fid) => $(fid)?.classList.add("field-missing-highlight"));
-    const firstMissing = comp.missingFieldIds.map((fid) => $(fid)).find(Boolean);
-    if (firstMissing) {
-      setTimeout(() => {
-        firstMissing.scrollIntoView({ behavior: "smooth", block: "center" });
-        firstMissing.focus();
-      }, 120);
-    }
-  }
-}
-
-/* نافذة التحليل المالي والمخزني الكامل للكتاب الواحد + فسخ العقد */
-function openBookDetailModal(bookId) {
-  const b = state.products.find((p) => p.id === bookId);
-  if (!b) return;
-  const bookSales = state.sales.filter((s) => s.bookId === b.id);
-  const rev = bookSales.reduce((s, x) => s + Number(x.totalAmount || 0), 0);
-  const authCut = bookSales.reduce((s, x) => s + Number(x.authorCut || 0), 0);
-  let allocExp = 0;
-  state.expenses.forEach((e) => {
-    if (Array.isArray(e.bookIds) && e.bookIds.includes(b.id)) allocExp += Number(e.amount || 0) / e.bookIds.length;
-  });
-  const netBook = rev - authCut - allocExp;
-  const contract = getContractStatus(b);
-
-  $("mbd-title").textContent = `تحليل وتفاصيل الكتاب: ${b.title}`;
-  $("mbd-body").innerHTML = `
-    <div class="wallet-summary-grid">
-      <div class="calc-res-box"><span>إجمالي المبيعات</span><strong class="money-pos">${formatMoney(rev)}</strong></div>
-      <div class="calc-res-box"><span>نصيب المؤلف (${b.royaltyRate || 0}%)</span><strong>${formatMoney(authCut)}</strong></div>
-      <div class="calc-res-box"><span>مصاريف وحملات</span><strong class="money-neg">${formatMoney(allocExp)}</strong></div>
-    </div>
-    <div class="glass-inset" style="padding:12px;font-size:0.84rem;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;">
-      <div>
-        <strong>صافي ربح الدار من الكتاب:</strong> <span class="${netBook >= 0 ? "money-pos" : "money-neg"}">${formatMoney(netBook)}</span><br>
-        <strong>المبيعات:</strong> ${Number(b.copiesSold || 0)} ورقية · ${Number(b.digitalCopiesSold || 0)} رقمية · <strong>المخزون الورقي:</strong> ${Number(b.stock || 0)} نسخة
-      </div>
-      <div>
-        <span class="pill-tag ${contract.cls}">${contract.label}</span>
-        <div class="field-hint" style="margin-top:4px;">بداية العقد: ${b.contractDate || "—"} (${b.contractMonths || 24} شهر)</div>
-      </div>
-    </div>
-    <div class="inline-actions" style="justify-content:flex-end;padding-top:10px;border-top:1px solid var(--border-subtle);">
-      <button type="button" class="btn btn-soft btn-sm" id="btn-mbd-edit">تعديل واستكمال</button>
-      <button type="button" class="btn btn-success btn-sm" id="btn-mbd-sell">تسجيل بيع للكتاب</button>
-      ${isAdmin() ? `<button type="button" class="btn btn-danger btn-sm" id="btn-mbd-term">${b.isTerminated ? "إعادة تفعيل العقد" : "فسخ العقد"}</button>` : ""}
-    </div>`;
-
-  $("btn-mbd-edit")?.addEventListener("click", () => openProductModal(b.id, true));
-  $("btn-mbd-sell")?.addEventListener("click", () => { openDirectSaleModal(b.id); });
-  $("btn-mbd-term")?.addEventListener("click", () => {
-    askSafetyConfirm({
-      title: b.isTerminated ? "إعادة تفعيل عقد الكتاب" : "فسخ عقد الكتاب",
-      type: b.isTerminated ? "ok" : "danger",
-      impacts: [{ kind: b.isTerminated ? "pos" : "neg", text: b.isTerminated ? "سيعود العقد سارياً للكتاب." : "سيُوسم العقد كمفسوخ ويُوقف البيع الورقي للكتاب." }],
-      onConfirm: async () => {
-        await updateDoc(doc(db, "products", b.id), { isTerminated: !b.isTerminated, updatedAt: serverTimestamp() });
-        await logAudit("تحديث حالة عقد", `${!b.isTerminated ? "فسخ" : "تفعيل"} عقد كتاب «${b.title}»`, b.id);
-        showToast("تم تحديث حالة العقد", "", "success");
-      }
-    });
-  });
-
-  openModal("modal-book-detail");
-}
-
-/* نافذة التقارير الجاهزة للمؤلف (ترحيب + كشف حساب + تحديث بنكي) مع واتساب وبريد */
-function openAuthorReportModal(authorId) {
-  const a = state.authors.find((x) => x.id === authorId);
-  if (!a) return;
-  $("mar-author-id").value = a.id;
-  $("mar-title").textContent = `تقرير ورسالة رسمية للمؤلف: ${a.name}`;
-  buildAuthorReportText();
-  openModal("modal-author-report");
-}
-
-function buildAuthorReportText() {
-  const a = state.authors.find((x) => x.id === $("mar-author-id").value);
-  if (!a) return;
-  const type = $("mar-type").value;
-  const storeName = state.store?.storeName || "دار صفقات كتابية";
-  const storeUrl = state.store?.storeUrl || DEFAULT_STORE_URL;
-  const aBooks = state.products.filter((p) => !p.trashed && (p.authorId === a.id || (a.email && normEmail(p.authorEmail) === normEmail(a.email))));
-  const aSales = state.sales.filter((s) => s.authorId === a.id || (a.email && normEmail(s.authorEmail) === normEmail(a.email)));
-  const aPayouts = state.payouts.filter((p) => p.authorId === a.id);
-
-  const earned = aSales.reduce((s, x) => s + Number(x.authorCut || 0), 0);
-  const paid = aPayouts.reduce((s, p) => s + Number(p.amount || 0), 0);
-  const bal = Math.max(0, earned - paid);
-  const paper = aSales.filter((s) => s.copyFormat !== "digital").reduce((s, x) => s + Number(x.qty || 0), 0);
-  const dig = aSales.filter((s) => s.copyFormat === "digital").reduce((s, x) => s + Number(x.qty || 0), 0);
-
-  let txt = "";
-  if (type === "welcome") {
-    txt = `السلام عليكم أ. ${a.name}\nأهلاً بك في ${storeName}.\n\nتم اعتماد ملفك وربط أعمالك بحسابك الموحّد في موقع الدار:\n${storeUrl}\nالبريد المعتمد للدخول: ${a.email || "—"}\n\nنتمنى لك كل التوفيق والانتشار الدائم لإصداراتك.`;
-  } else if (type === "bank_fix") {
-    txt = `تحية طيبة أ. ${a.name}،\nنرجو منكم تزويدنا ببياناتكم البنكية أو تحديثها (الاسم الرباعي، اسم البنك أو المحفظة، رقم الحساب / IBAN، والدولة) لنتمكن من تحويل مستحقاتكم المالية من ${storeName} دون تأخير.`;
-  } else {
-    const lines = aBooks.map((b) => {
-      const bSales = aSales.filter((s) => s.bookId === b.id);
-      const bCut = bSales.reduce((s, x) => s + Number(x.authorCut || 0), 0);
-      return `• ${b.title}: ورقي (${Number(b.copiesSold || 0)}) · رقمي (${Number(b.digitalCopiesSold || 0)}) · حصتكم: ${formatMoney(bCut)}`;
-    }).join("\n");
-    txt = `كشف حساب المؤلف | أ. ${a.name}\n${storeName} • ${todayStr()}\n\n${lines || "• لا توجد مبيعات مسجلة بعد"}\n\n- إجمالي النسخ الورقية المباعة: ${paper}\n- إجمالي النسخ الإلكترونية المباعة: ${dig}\n- إجمالي الأرباح المحققة: ${formatMoney(earned)}\n- إجمالي الحوالات المسددة: ${formatMoney(paid)}\n- الرصيد المتبقي للسحب: ${formatMoney(bal)}`;
-  }
-  $("mar-text").value = txt;
-}
-
-function renderSectionsModalList() {
-  const box = $("sections-manage-list");
-  if (!box) return;
-  box.innerHTML = state.sections.map((s) => `<div class="row-item"><strong>${esc(s.name)}</strong><button type="button" class="btn btn-danger btn-xs" data-del-doc="sections|${esc(s.id)}|القسم ${esc(s.name)}">حذف</button></div>`).join("");
-}
-
-function openBundleModal(editId = "") {
-  populateSelectsForModals();
-  $("form-bundle").reset();
-  const bn = editId ? state.bundles.find((x) => x.id === editId) : null;
-  $("bundle-id").value = bn ? bn.id : "";
-  $("mb-heading").textContent = bn ? `تعديل البكج: ${bn.title}` : "إنشاء بكج عرض جماعي";
-  if (bn) {
-    $("bundle-title").value = bn.title || "";
-    $("bundle-desc").value = bn.description || "";
-    $("bundle-price").value = bn.price || "";
-    $("bundle-active").checked = bn.active !== false;
-    $$("#bundle-books-checklist input").forEach((c) => { c.checked = (bn.bookIds || []).includes(c.value); });
-  }
-  recalcBundleSavings();
-  openModal("modal-bundle");
-}
-
-function recalcBundleSavings() {
-  const ids = $$("#bundle-books-checklist input:checked").map((c) => c.value);
-  const orig = ids.reduce((s, id) => s + Number(state.products.find((p) => p.id === id)?.price || 0), 0);
-  const price = Number($("bundle-price").value || 0);
-  const save = Math.max(0, orig - price);
-  const pct = orig > 0 ? Math.round((save / orig) * 100) : 0;
-  $("bundle-orig-total").textContent = formatMoney(orig);
-  $("bundle-savings-label").textContent = `${formatMoney(save)} (${pct}%)`;
-}
-
-function populateSettingsForms() {
-  const s = state.store || {};
-  $("set-store-name").value = s.storeName || "دار صفقات كتابية";
-  $("set-tagline").value = s.tagline || "";
-  $("set-store-url").value = s.storeUrl || DEFAULT_STORE_URL;
-  $("set-whatsapp").value = s.whatsapp || "";
-  $("set-email").value = s.email || "";
-  $("set-app-url").value = s.readerAppUrl || "";
-  $("set-shipping-fee").value = s.shippingFee ?? 0;
-  $("set-currency-symbol").value = s.currencySymbol || "ج.م";
-  $("set-currency-code").value = s.currencyCode || "EGP";
-  $("set-payment-instructions").value = s.paymentInstructions || "";
-  $("set-min-price-floor").value = s.minPriceFloorPct ?? 35;
-  $("set-pg-provider").value = s.paymentGateway?.provider || "none";
-  $("set-pg-public-key").value = s.paymentGateway?.publicKey || "";
-
-  const hasLogo = Boolean(s.logoUrl);
-  $("set-logo-preview").classList.toggle("hidden", !hasLogo);
-  $("btn-del-logo").classList.toggle("hidden", !hasLogo);
-  if (hasLogo) $("set-logo-preview").src = s.logoUrl;
-
-  populateDevForm();
-}
-
-function populateDevForm() {
-  const f = { ...DEFAULT_FEATURES, ...(state.store?.features || {}) };
-  const t = { ...DEFAULT_THEME, ...(state.store?.theme || {}) };
-  const l = { ...DEFAULT_LAYOUT, ...(state.store?.layout || {}) };
-
-  $("dev-feat-erp").checked = Boolean(f.erpSystem);
-  $("dev-feat-author-fin").checked = Boolean(f.showAuthorFinancials);
-  $("dev-feat-sub-share").checked = Boolean(f.subRevenueShare);
-  $("dev-feat-tasks").checked = Boolean(f.teamTasks);
-  $("dev-feat-bundles").checked = f.bundlesEnabled !== false;
-  $("dev-feat-digital").checked = Boolean(f.digitalLibrary);
-  $("dev-feat-payments").checked = Boolean(f.onlinePayments);
-
-  $("dev-color-brand").value = t.brand;
-  $("dev-color-accent").value = t.accent;
-  $("dev-color-ink").value = t.ink;
-  $("dev-color-ink-sec").value = t.inkSec;
-  $("dev-color-bg").value = t.bg;
-  $("dev-color-bg-alt").value = t.bgAlt;
-  $("dev-color-orb1").value = t.orb1;
-  $("dev-color-orb2").value = t.orb2;
-  $("dev-color-orb3").value = t.orb3;
-  $("dev-glass-alpha").value = t.glassAlpha;
-  $("dev-glass-alpha-val").textContent = `${t.glassAlpha}%`;
-  $("dev-animated-bg").checked = t.animatedBg !== false;
-
-  $("dev-layout-cols").value = String(l.gridCols || 4);
-  $("dev-layout-logo-h").value = l.logoHeight || 40;
-  $("dev-logo-h-val").textContent = `${l.logoHeight || 40}px`;
-  $("dev-ann-enabled").checked = Boolean(l.announcementEnabled);
-  $("dev-ann-text").value = l.announcementText || "";
-  $("dev-ann-link").value = l.announcementLink || "";
-  $("dev-show-authors").checked = l.showAuthors !== false;
-  $("dev-show-bookstores").checked = l.showBookstores !== false;
-  $("dev-show-events").checked = l.showEvents !== false;
-  $("dev-show-reviews").checked = l.showReviews !== false;
-  $("dev-show-rawi").checked = Boolean(l.showRawiAssistant);
-
-  const setImg = (url, prevId, btnId) => {
-    const ok = Boolean(url);
-    $(prevId).classList.toggle("hidden", !ok);
-    $(btnId).classList.toggle("hidden", !ok);
-    if (ok) $(prevId).src = url;
-  };
-  setImg(state.store?.faviconUrl, "dev-favicon-preview", "btn-del-favicon");
-  setImg(state.store?.ogImageUrl, "dev-og-preview", "btn-del-og");
-  setImg(state.store?.siteIconUrl, "dev-siteicon-preview", "btn-del-siteicon");
-
-  $("dev-bridge-url").value = state.bridgeUrl || DEFAULT_BRIDGE_URL;
-  $("dev-owner-email").value = state.accessDoc?.ownerEmail || FALLBACK_OWNER;
-  renderSysadminsList();
-}
-
-function renderSysadminsList() {
-  const box = $("dev-sysadmins-list");
-  if (!box) return;
-  box.innerHTML = state.sysadminEmails.map((em) => {
-    const locked = FALLBACK_SYSADMINS.includes(em);
-    return `<span class="sysadmin-chip" dir="ltr">${esc(em)}${locked ? "" : `<button type="button" data-del-sysadmin="${esc(em)}" title="إزالة">✕</button>`}</span>`;
-  }).join("");
-}
-
-/* ==========================================================================
-   11. ربط الأحداث والتفاعلات الكاملة
-   ========================================================================== */
-
-function switchTab(tabId) {
-  state.activeTab = tabId;
-  $$(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabId}`));
-  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.tab === tabId));
-  const [t, sub] = TAB_TITLES[tabId] || ["لوحة التحكم", ""];
-  $("topbar-page-title").textContent = t;
-  $("topbar-page-sub").textContent = sub;
-  $("admin-sidebar").classList.remove("open");
-  $("sidebar-backdrop").classList.add("hidden");
+function switchView(viewName) {
+  if (viewName === "developer" && !hasPerm("sysadmin_only")) return;
+  state.activeView = viewName;
+  $$(".nav-pill").forEach((b) => b.classList.toggle("active", b.dataset.view === viewName));
+  $$(".view-section").forEach((s) => s.classList.toggle("active", s.id === `view-${viewName}`));
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+function activateSubtab(viewId, subtabName) {
+  const root = $(viewId);
+  if (!root) return;
+  $$(".subtab", root).forEach((b) => b.classList.toggle("active", b.dataset.subtab === subtabName));
+  $$(".subview", root).forEach((v) => v.classList.toggle("active", v.id === `subview-${subtabName}`));
+}
+
+/* ==========================================================================
+   13. ربط جميع الأحداث، الرفع، والحفظ
+   ========================================================================== */
+
 function bindEvents() {
-  $("btn-google-login")?.addEventListener("click", async () => {
-    try { await signInWithPopup(auth, googleProvider); }
-    catch (err) {
-      if (err.code === "auth/popup-blocked") await signInWithRedirect(auth, googleProvider);
-      else showToast("تعذّر الدخول", err.message, "error");
-    }
-  });
-  $("btn-logout")?.addEventListener("click", () => signOut(auth));
-
-  $("btn-open-sidebar")?.addEventListener("click", () => { $("admin-sidebar").classList.add("open"); $("sidebar-backdrop").classList.remove("hidden"); });
-  $("btn-close-sidebar")?.addEventListener("click", () => { $("admin-sidebar").classList.remove("open"); $("sidebar-backdrop").classList.add("hidden"); });
-  $("sidebar-backdrop")?.addEventListener("click", () => { $("admin-sidebar").classList.remove("open"); $("sidebar-backdrop").classList.add("hidden"); });
-  $$(".nav-item[data-tab]").forEach((btn) => btn.addEventListener("click", () => {
-    if (btn.dataset.tab === "audit") { state.inspectStaffEmail = ""; state.inspectStaffName = ""; }
-    switchTab(btn.dataset.tab);
-  }));
-
-  $$(".modal-close").forEach((b) => b.addEventListener("click", closeAllModals));
-  $("btn-sc-cancel")?.addEventListener("click", closeAllModals);
-  $("modal-backdrop")?.addEventListener("click", (e) => { if (e.target === $("modal-backdrop")) closeAllModals(); });
-  $("btn-sc-confirm")?.addEventListener("click", async () => {
-    const cb = state.safetyCb;
-    closeAllModals();
-    if (cb) await cb();
-  });
-
-  // أزرار سريعة
-  $("btn-ov-quick-book")?.addEventListener("click", () => openProductModal());
-  $("btn-ov-quick-sale")?.addEventListener("click", () => openDirectSaleModal());
-  $("btn-ov-quick-task")?.addEventListener("click", () => openTaskModal());
-  $("btn-ov-goto-incomplete")?.addEventListener("click", () => { state.catFilter = "incomplete"; switchTab("catalog"); renderCatalog(); });
-
-  // الكتب والأقسام + إنشاء الكاتب السريع من داخل نافذة الكتاب
-  $("btn-add-product")?.addEventListener("click", () => openProductModal());
-  $("btn-add-section")?.addEventListener("click", () => { renderSectionsModalList(); openModal("modal-sections"); });
-  $("catalog-search")?.addEventListener("input", renderCatalog);
-  $$("[data-cat-filter]").forEach((b) => b.addEventListener("click", () => {
-    state.catFilter = b.dataset.catFilter;
-    $$("[data-cat-filter]").forEach((x) => x.classList.toggle("active", x === b));
-    renderCatalog();
-  }));
-
-  $("btn-quick-author-toggle")?.addEventListener("click", () => {
-    $("quick-author-inline").classList.toggle("hidden");
-    if (!$("quick-author-inline").classList.contains("hidden")) $("qa-name").focus();
-  });
-  $("btn-qa-close")?.addEventListener("click", () => $("quick-author-inline").classList.add("hidden"));
-  $("btn-qa-save")?.addEventListener("click", async () => {
-    const name = $("qa-name").value.trim();
-    if (!name) return showToast("أدخل اسم الكاتب", "", "warning");
-    const btn = $("btn-qa-save");
-    btn.disabled = true;
+  const triggerLogin = async () => {
     try {
-      const ref = await addDoc(collection(db, "authors"), {
-        name,
-        email: normEmail($("qa-email").value),
-        phone: $("qa-phone").value.trim(),
-        visible: true,
-        restricted: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
-      // إضافة فورية في القائمة واختياره مباشرة دون مغادرة شاشة الكتاب
-      const opt = document.createElement("option");
-      opt.value = ref.id;
-      opt.textContent = name;
-      $("prod-author").appendChild(opt);
-      $("prod-author").value = ref.id;
-      $("qa-name").value = "";
-      $("qa-email").value = "";
-      $("qa-phone").value = "";
-      $("quick-author-inline").classList.add("hidden");
-      updateLiveProductCompleteness();
-      await logAudit("إضافة كاتب سريع", `إنشاء الكاتب «${name}» من داخل نافذة الكتاب`, ref.id);
-      showToast("تم إنشاء الكاتب واختياره", name, "success");
+      await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      showToast("تعذّر إنشاء الكاتب", err.message, "error");
-    } finally {
-      btn.disabled = false;
+      if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment") {
+        await signInWithRedirect(auth, googleProvider);
+      } else if (err.code !== "auth/popup-closed-by-user") {
+        showToast("تعذّر الدخول", err.message, "error");
+      }
+    }
+  };
+
+  $("btn-google-login")?.addEventListener("click", triggerLogin);
+  $("btn-auth-switch")?.addEventListener("click", async () => {
+    await signOut(auth);
+    triggerLogin();
+  });
+  $("btn-logout")?.addEventListener("click", async () => {
+    await signOut(auth);
+    showToast("تم تسجيل الخروج", "", "info");
+  });
+
+  $("btn-bridge-health")?.addEventListener("click", () => checkBridgeHealth(true));
+  $("btn-test-bridge-diag")?.addEventListener("click", () => checkBridgeHealth(true));
+  $("btn-test-bridge-settings")?.addEventListener("click", () => {
+    const url = $("int-bridge-url").value.trim();
+    if (url) state.bridgeUrl = url;
+    checkBridgeHealth(true);
+  });
+
+  const refreshAll = async () => {
+    await loadAllAdminData();
+    showToast("تم التحديث", "تمت مزامنة كافة البيانات بنجاح.", "success", 2200);
+  };
+  $("btn-refresh-all")?.addEventListener("click", refreshAll);
+  $("btn-refresh-overview")?.addEventListener("click", refreshAll);
+
+  $$(".nav-pill").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  $$(".subtab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const parentSec = btn.closest(".view-section");
+      if (parentSec) activateSubtab(parentSec.id, btn.dataset.subtab);
+    });
+  });
+
+  $$("[data-quick-action]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const act = btn.dataset.quickAction;
+      if (act === "new-product") openProductModal();
+      else if (act === "new-bookstore") openBookstoreModal();
+      else if (act === "manual-sub") openSubManualModal();
+      else if (act === "new-coupon") openCouponModal();
+    });
+  });
+
+  $("btn-add-product")?.addEventListener("click", () => openProductModal());
+  $("btn-add-author")?.addEventListener("click", () => openAuthorModal());
+  $("btn-add-section")?.addEventListener("click", () => openSectionModal());
+  $("btn-add-manual-sub")?.addEventListener("click", () => openSubManualModal());
+  $("btn-add-coupon")?.addEventListener("click", () => openCouponModal());
+  $("btn-add-plan")?.addEventListener("click", () => openPlanModal());
+  $("btn-add-event")?.addEventListener("click", () => openEventModal());
+  $("btn-add-bookstore")?.addEventListener("click", () => openBookstoreModal());
+  $("btn-add-page")?.addEventListener("click", () => openPageModal());
+  $("btn-add-staff")?.addEventListener("click", () => openStaffModal());
+
+  $("search-products")?.addEventListener("input", renderProducts);
+  $("filter-product-section")?.addEventListener("change", renderProducts);
+  $("filter-product-status")?.addEventListener("change", renderProducts);
+  $("search-authors")?.addEventListener("input", renderAuthors);
+  $("search-subs")?.addEventListener("input", renderSubscriptions);
+  $("filter-subs-status")?.addEventListener("change", renderSubscriptions);
+  $("search-orders")?.addEventListener("input", renderOrders);
+  $("filter-orders-status")?.addEventListener("change", renderOrders);
+  $("search-tickets")?.addEventListener("input", renderTickets);
+  $("filter-tickets-status")?.addEventListener("change", renderTickets);
+  $("filter-reviews-status")?.addEventListener("change", renderReviews);
+  $("search-bookstores")?.addEventListener("input", renderBookstores);
+  $("search-users")?.addEventListener("input", renderUsers);
+
+  $("btn-purge-expired-trash")?.addEventListener("click", async () => {
+    const expired = state.products.filter((p) => {
+      if (p.trashed !== true) return false;
+      const d = toDateObj(p.trashedAt);
+      return d && (Date.now() - d.getTime()) >= TRASH_RETENTION_DAYS * 86400000;
+    });
+    if (!expired.length) return showToast("لا توجد عناصر منتهية", "جميع العناصر في سلة المحذوفات ما زالت ضمن مهلة 30 يوماً.", "info");
+    for (const p of expired) {
+      await Promise.all([
+        deleteFileFromBridge(p.coverKey),
+        deleteFileFromBridge(p.epubKey),
+        deleteFileFromBridge(p.previewKey),
+        deleteDoc(doc(db, "products", p.id))
+      ]);
+    }
+    showToast("تم التنظيف", `تم مسح ${expired.length} عنصر منتهٍ نهائياً.`, "success");
+    await loadAllAdminData();
+  });
+
+  /* === أحداث نافذة الكتاب وإنشاء المؤلف المدمج === */
+  $("prod-section")?.addEventListener("change", (e) => populateProductSubsections(e.target.value));
+  $("prod-paper-available")?.addEventListener("change", syncProductAvailabilityUI);
+  $("prod-digital-available")?.addEventListener("change", syncProductAvailabilityUI);
+  $("prod-cover-url")?.addEventListener("input", (e) => setPreviewImage("preview-prod-cover", "preview-prod-cover-empty", e.target.value));
+
+  $("prod-author-search")?.addEventListener("input", (e) => {
+    populateProductAuthorSelect($("prod-author").value, e.target.value);
+  });
+
+  $("btn-toggle-inline-author")?.addEventListener("click", () => {
+    const box = $("inline-author-box");
+    const opening = box.classList.contains("hidden");
+    box.classList.toggle("hidden", !opening);
+    if (opening) {
+      const q = $("prod-author-search").value.trim();
+      if (q && !$("ia-name").value) $("ia-name").value = q;
+      $("ia-name").focus();
     }
   });
 
-  $("form-product")?.addEventListener("input", updateLiveProductCompleteness);
-  $("form-product")?.addEventListener("change", updateLiveProductCompleteness);
-  $("prod-title")?.addEventListener("input", () => {
-    const q = normAr($("prod-title").value);
-    const id = $("prod-id").value;
-    const match = q.length >= 3 ? state.products.find((p) => !p.trashed && p.id !== id && normAr(p.title).includes(q)) : null;
-    $("prod-dup-warning").classList.toggle("hidden", !match);
-    if (match) $("prod-dup-msg").textContent = `تنبيه ذكي: يوجد كتاب بعنوان مشابه «${match.title}» — تأكد قبل الحفظ لعدم التكرار.`;
+  $("btn-quick-create-named-author")?.addEventListener("click", () => {
+    const q = $("prod-author-search").value.trim();
+    $("inline-author-box").classList.remove("hidden");
+    $("ia-name").value = q;
+    $("ia-name").focus();
   });
 
-  $("form-section")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const name = $("sec-name-input").value.trim();
-    if (!name) return;
-    await addDoc(collection(db, "sections"), { name, createdAt: serverTimestamp() });
-    $("sec-name-input").value = "";
-    showToast("تمت إضافة القسم", name, "success");
-  });
+  $("btn-cancel-inline-author")?.addEventListener("click", resetInlineAuthorBox);
+  $("btn-save-inline-author")?.addEventListener("click", handleSaveInlineAuthor);
 
-  $("form-product")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = $("btn-submit-product");
-    btn.disabled = true;
+  $("ia-file-photo")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $("ia-photo-status").textContent = "جاري رفع صورة المؤلف...";
     try {
-      const id = $("prod-id").value;
-      const existing = id ? state.products.find((p) => p.id === id) : null;
-      const author = state.authors.find((a) => a.id === $("prod-author").value);
+      const res = await uploadFileToBridge(file, "authors");
+      $("ia-photo-url").value = res.url;
+      $("ia-photo-key").value = res.key;
+      setPreviewImage("preview-ia-photo", "preview-ia-photo-empty", res.url);
+      $("ia-photo-status").textContent = "تم رفع الصورة ✓";
+      showToast("تم الرفع", "أُرفقت صورة المؤلف بنجاح.", "success", 2400);
+    } catch (err) {
+      $("ia-photo-status").textContent = "فشل الرفع";
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
 
+  $("file-prod-cover")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await uploadFileToBridge(file, "covers");
+      $("prod-cover-url").value = res.url;
+      $("prod-cover-key").value = res.key;
+      setPreviewImage("preview-prod-cover", "preview-prod-cover-empty", res.url);
+      showToast("تم رفع الغلاف", "تم حفظ صورة الغلاف في حاوية R2 بنجاح.", "success");
+    } catch (err) {
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  $("file-prod-epub")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $("label-prod-epub").textContent = "جاري رفع ملف الكتاب...";
+    try {
+      const res = await uploadFileToBridge(file, "books");
+      $("prod-epub-key").value = res.key;
+      $("label-prod-epub").textContent = `تم الرفع ✓ (${file.name})`;
+      showToast("تم رفع الكتاب الرقمي", file.name, "success");
+    } catch (err) {
+      $("label-prod-epub").textContent = "فشل الرفع";
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  $("file-prod-preview")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $("label-prod-preview").textContent = "جاري رفع العينة...";
+    try {
+      const res = await uploadFileToBridge(file, "previews");
+      $("prod-preview-url").value = res.url;
+      $("prod-preview-key").value = res.key;
+      $("label-prod-preview").textContent = `تم الرفع ✓ (${file.name})`;
+      showToast("تم رفع العينة المجانية", file.name, "success");
+    } catch (err) {
+      $("label-prod-preview").textContent = "فشل الرفع";
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  $("form-product")?.addEventListener("submit", handleSaveProduct);
+
+  /* === رفع شعار نقطة التوزيع / المكتبة وحفظها === */
+  $("file-bs-logo")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await uploadFileToBridge(file, "bookstores");
+      $("bs-logo-url").value = res.url;
+      $("bs-logo-key").value = res.key;
+      setPreviewImage("preview-bs-logo", "preview-bs-logo-empty", res.url);
+      showToast("تم رفع شعار المكتبة", "", "success", 2200);
+    } catch (err) {
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+  $("bs-logo-url")?.addEventListener("input", (e) => setPreviewImage("preview-bs-logo", "preview-bs-logo-empty", e.target.value));
+
+  $("form-bookstore")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("bs-id").value;
+    const name = $("bs-name").value.trim();
+    if (!name) return;
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    setBtnLoading(btn, true, "جاري الحفظ...");
+    try {
       const payload = {
-        title: $("prod-title").value.trim(),
-        sectionId: $("prod-section").value,
-        authorId: $("prod-author").value,
-        authorName: author?.name || existing?.authorName || "",
-        authorEmail: normEmail(author?.email || existing?.authorEmail || ""),
-        price: Number($("prod-price").value || 0),
-        published: $("prod-published").checked,
-        featured: $("prod-featured").checked,
-        summary: $("prod-summary").value.trim(),
-        pages: Number($("prod-pages").value || 0) || null,
-        isbn: $("prod-isbn").value.trim(),
-        edition: $("prod-edition").value.trim(),
-        digitalPrice: $("prod-digital-price").value !== "" ? Number($("prod-digital-price").value) : Number($("prod-price").value || 0),
-        freeRead: $("prod-free-read").checked,
-        authorFree: $("prod-author-free").checked,
-        royaltyRate: Number($("prod-royalty").value || 20),
-        contractDate: $("prod-contract-date").value,
-        contractMonths: Number($("prod-contract-months").value || 24),
-        stock: Number($("prod-stock").value || 0),
-        contractDriveUrl: $("prod-contract-drive").value.trim(),
-        printDriveUrl: $("prod-print-drive").value.trim(),
-        authorAccessMode: $("prod-author-access").value,
-        contractNotes: $("prod-contract-notes").value.trim(),
-        updatedByName: state.displayName,
-        updatedByEmail: normEmail(state.user.email),
+        name,
+        slug: slugify(name, "store"),
+        order: Number($("bs-order").value) || 999,
+        logoUrl: $("bs-logo-url").value.trim(),
+        logoKey: $("bs-logo-key").value.trim(),
+        country: $("bs-country").value.trim(),
+        region: $("bs-region").value.trim(),
+        city: $("bs-city").value.trim(),
+        address: $("bs-address").value.trim(),
+        mapsUrl: $("bs-maps-url").value.trim(),
+        whatsapp: $("bs-whatsapp").value.trim(),
+        phone: $("bs-phone").value.trim(),
+        website: $("bs-website").value.trim(),
+        email: $("bs-email").value.trim(),
+        hours: $("bs-hours").value.trim(),
+        notes: $("bs-notes").value.trim(),
+        visible: $("bs-visible").checked,
         updatedAt: serverTimestamp()
       };
 
-      const fFront = $("prod-cover-file").files[0];
-      const fBack = $("prod-back-cover-file").files[0];
-      const fSpread = $("prod-spread-cover-file").files[0];
-      const fEpub = $("prod-epub-file").files[0];
-      const fPreview = $("prod-preview-file").files[0];
+      if (id) await updateDoc(doc(db, "bookstores", id), payload);
+      else await addDoc(collection(db, "bookstores"), { ...payload, createdAt: serverTimestamp() });
 
-      if (fFront) { const u = await uploadToR2(fFront, "covers"); payload.coverUrl = u.url; payload.coverKey = u.key; }
-      if (fBack) { const u = await uploadToR2(fBack, "covers"); payload.backCoverUrl = u.url; payload.backCoverKey = u.key; }
-      if (fSpread) { const u = await uploadToR2(fSpread, "covers"); payload.spreadCoverUrl = u.url; payload.spreadCoverKey = u.key; }
-      if (fEpub) { const u = await uploadToR2(fEpub, "books"); payload.epubKey = u.key; payload.digitalAvailable = true; }
-      if (fPreview) { const u = await uploadToR2(fPreview, "previews"); payload.previewUrl = u.url; payload.previewKey = u.key; }
-
-      if (id) {
-        await updateDoc(doc(db, "products", id), payload);
-        await logAudit("تحديث واستكمال كتاب", `تحديث كتاب «${payload.title}»`, id);
-      } else {
-        payload.createdByName = state.displayName;
-        payload.createdByEmail = normEmail(state.user.email);
-        payload.copiesSold = 0;
-        payload.digitalCopiesSold = 0;
-        payload.trashed = false;
-        payload.createdAt = serverTimestamp();
-        const whId = $("prod-warehouse").value;
-        if (whId) payload.warehouseStocks = { [whId]: payload.stock };
-        const ref = await addDoc(collection(db, "products"), payload);
-        await logAudit("إضافة كتاب جديد", `رفع كتاب «${payload.title}» بواسطة ${state.displayName}`, ref.id);
-      }
       closeAllModals();
-      showToast("تم حفظ الكتاب بنجاح", "", "success");
+      showToast("تم حفظ نقطة التوزيع", `أصبحت «${name}» ظاهرة للقراء في قسم «أين تتوفر كتبنا؟».`, "success");
+      await loadAllAdminData();
     } catch (err) {
       showToast("تعذّر الحفظ", err.message, "error");
     } finally {
-      btn.disabled = false;
+      setBtnLoading(btn, false);
     }
   });
 
-  // البكجات والكوبونات والمؤلفون وتقاريرهم
-  $("btn-add-bundle")?.addEventListener("click", () => openBundleModal());
-  $("bundle-books-checklist")?.addEventListener("change", recalcBundleSavings);
-  $("bundle-price")?.addEventListener("input", recalcBundleSavings);
-  $("bundle-books-search")?.addEventListener("input", (e) => {
-    const q = normAr(e.target.value);
-    $$("#bundle-books-checklist .check-tile").forEach((el) => { el.style.display = !q || normAr(el.textContent).includes(q) ? "flex" : "none"; });
+  /* === رفع الصور التعريفية الثلاث (الشعار + الأيقونة المربعة + صورة المشاركة) === */
+  const handleLogoUpload = async (file) => {
+    if (!file) return;
+    try {
+      const res = await uploadFileToBridge(file, "branding");
+      $("set-logo-url").value = res.url;
+      $("set-logo-key").value = res.key;
+      $("dev-logo-url").value = res.url;
+      $("dev-logo-key").value = res.key;
+      setPreviewImage("preview-store-logo", "preview-store-logo-empty", res.url);
+      setPreviewImage("preview-dev-logo", "preview-dev-logo-empty", res.url);
+      syncLogoPreviewInLayout(res.url, Number($("lay-logo-height").value) || 48);
+      showToast("تم رفع الشعار الرئيسي", "اضغط حفظ لاعتماده في المتجر واللوحة.", "success");
+    } catch (err) {
+      showToast("فشل رفع الشعار", err.message, "error");
+    }
+  };
+
+  const handleLogoRemove = () => {
+    $("set-logo-url").value = "";
+    $("set-logo-key").value = "";
+    $("dev-logo-url").value = "";
+    $("dev-logo-key").value = "";
+    setPreviewImage("preview-store-logo", "preview-store-logo-empty", "");
+    setPreviewImage("preview-dev-logo", "preview-dev-logo-empty", "");
+    syncLogoPreviewInLayout("", Number($("lay-logo-height").value) || 48);
+  };
+
+  $("file-store-logo")?.addEventListener("change", (e) => { handleLogoUpload(e.target.files?.[0]); e.target.value = ""; });
+  $("file-dev-logo")?.addEventListener("change", (e) => { handleLogoUpload(e.target.files?.[0]); e.target.value = ""; });
+  $("btn-remove-logo")?.addEventListener("click", handleLogoRemove);
+  $("btn-remove-dev-logo")?.addEventListener("click", handleLogoRemove);
+
+  $("file-seo-favicon")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await uploadFileToBridge(file, "branding");
+      $("seo-favicon-url").value = res.url;
+      $("seo-favicon-key").value = res.key;
+      setPreviewImage("preview-seo-favicon", "preview-seo-favicon-empty", res.url);
+      showToast("تم رفع الأيقونة المربعة", "اضغط حفظ لتحديث أيقونة نتائج بحث جوجل والمتصفح.", "success");
+    } catch (err) {
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
   });
-  $("form-bundle")?.addEventListener("submit", async (e) => {
+  $("btn-remove-favicon")?.addEventListener("click", () => {
+    $("seo-favicon-url").value = "";
+    $("seo-favicon-key").value = "";
+    setPreviewImage("preview-seo-favicon", "preview-seo-favicon-empty", "");
+  });
+
+  $("file-seo-og")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await uploadFileToBridge(file, "branding");
+      $("seo-og-url").value = res.url;
+      $("seo-og-key").value = res.key;
+      setPreviewImage("preview-og-image", "preview-og-empty", res.url);
+      showToast("تم رفع صورة المشاركة", "اضغط حفظ لاعتماد صورة المعاينة عند مشاركة الروابط.", "success");
+    } catch (err) {
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+  $("btn-remove-og")?.addEventListener("click", () => {
+    $("seo-og-url").value = "";
+    $("seo-og-key").value = "";
+    setPreviewImage("preview-og-image", "preview-og-empty", "");
+  });
+
+  $("file-auth-photo")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await uploadFileToBridge(file, "authors");
+      $("auth-photo-url").value = res.url;
+      $("auth-photo-key").value = res.key;
+      setPreviewImage("preview-auth-photo", "preview-auth-photo-empty", res.url);
+      showToast("تم رفع صورة المؤلف", "", "success", 2200);
+    } catch (err) {
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+  $("auth-photo-url")?.addEventListener("input", (e) => setPreviewImage("preview-auth-photo", "preview-auth-photo-empty", e.target.value));
+
+  $("file-ev-image")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await uploadFileToBridge(file, "events");
+      $("ev-image-url").value = res.url;
+      $("ev-image-key").value = res.key;
+      setPreviewImage("preview-ev-img", "preview-ev-empty", res.url);
+      showToast("تم رفع صورة الفعالية", "", "success", 2200);
+    } catch (err) {
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+  $("ev-image-url")?.addEventListener("input", (e) => setPreviewImage("preview-ev-img", "preview-ev-empty", e.target.value));
+
+  /* === نماذج الحفظ في استوديو المطور والإعدادات === */
+
+  $("lay-logo-height")?.addEventListener("input", (e) => {
+    const px = Number(e.target.value) || 48;
+    state.draftLayout.logoHeight = px;
+    syncLogoPreviewInLayout($("dev-logo-url").value || state.store?.logoUrl, px);
+  });
+
+  $("layout-blocks-list")?.addEventListener("change", (e) => {
+    const key = e.target.dataset.layoutToggle;
+    if (!key) return;
+    state.draftLayout.blocks[key] = e.target.checked;
+    renderLayoutBlocksEditor();
+  });
+
+  $("layout-blocks-list")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-layout-move]");
+    if (!btn) return;
+    const key = btn.dataset.layoutMove;
+    const dir = Number(btn.dataset.dir);
+    const arr = state.draftLayout.blockOrder;
+    const idx = arr.indexOf(key);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= arr.length) return;
+    [arr[idx], arr[target]] = [arr[target], arr[idx]];
+    renderLayoutBlocksEditor();
+  });
+
+  $("btn-reset-layout")?.addEventListener("click", () => {
+    state.draftLayout = structuredClone(DEFAULT_LAYOUT);
+    $("lay-logo-height").value = DEFAULT_LAYOUT.logoHeight;
+    syncLogoPreviewInLayout(state.store?.logoUrl, DEFAULT_LAYOUT.logoHeight);
+    $("lay-default-display-mode").value = DEFAULT_LAYOUT.defaultDisplayMode;
+    $("lay-new-book-days").value = DEFAULT_LAYOUT.newBookDays;
+    $("lay-cols-desktop").value = String(DEFAULT_LAYOUT.colsDesktop);
+    $("lay-cols-mobile").value = String(DEFAULT_LAYOUT.colsMobile);
+    $("lay-footer-mode").value = DEFAULT_LAYOUT.footerMode;
+    $("lay-show-ratings").checked = true;
+    $("lay-show-save").checked = true;
+    $("lay-show-quick-cart").checked = true;
+    renderLayoutBlocksEditor();
+    showToast("تمت الاستعادة", "اضغط «حفظ وتطبيق التخطيط» لاعتماد الإعدادات الافتراضية.", "info");
+  });
+
+  $("form-dev-layout")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const bookIds = $$("#bundle-books-checklist input:checked").map((c) => c.value);
-    if (bookIds.length < 2) return showToast("اختر كتابين على الأقل", "البكج الجماعي يضم كتابين فأكثر.", "warning");
-    const id = $("bundle-id").value;
+    const btn = e.target.querySelector('button[type="submit"]');
+    setBtnLoading(btn, true, "جاري تطبيق التخطيط...");
+    try {
+      const layoutPayload = {
+        logoHeight: Number($("lay-logo-height").value) || 48,
+        defaultDisplayMode: $("lay-default-display-mode").value === "grid" ? "grid" : "shelf",
+        newBookDays: Math.max(0, Math.min(365, Number($("lay-new-book-days").value) || 0)),
+        colsDesktop: Number($("lay-cols-desktop").value) || 5,
+        colsMobile: Number($("lay-cols-mobile").value) === 3 ? 3 : 2,
+        footerMode: $("lay-footer-mode").value || "full",
+        showRatings: $("lay-show-ratings").checked,
+        showSaveBtn: $("lay-show-save").checked,
+        showQuickCart: $("lay-show-quick-cart").checked,
+        blockOrder: [...state.draftLayout.blockOrder],
+        blocks: { ...state.draftLayout.blocks }
+      };
+
+      await setDoc(doc(db, "settings", "store"), {
+        layout: layoutPayload,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      state.store.layout = layoutPayload;
+      renderProducts();
+      showToast("تم حفظ التخطيط", "تطبّقت إعدادات الرفوف وشارة «جديد» وبانر 3D وترتيب الكتل على المتجر فوراً.", "success");
+    } catch (err) {
+      showToast("خطأ في الحفظ", err.message, "error");
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
+
+  $("form-branding")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    setBtnLoading(btn, true, "جاري الحفظ...");
+    try {
+      const payload = {
+        storeName: $("set-store-name").value.trim() || "دار صفقات كتابية",
+        heroTitle: $("set-hero-title").value.trim(),
+        tagline: $("set-store-tagline").value.trim(),
+        logoUrl: $("set-logo-url").value.trim(),
+        logoKey: $("set-logo-key").value.trim(),
+        currency: $("set-currency").value.trim() || "ر.س",
+        whatsapp: $("set-whatsapp").value.trim(),
+        contactEmail: $("set-contact-email").value.trim(),
+        shippingFee: $("set-shipping-fee").value !== "" ? Number($("set-shipping-fee").value) : 0,
+        freeShippingMin: $("set-free-shipping-min").value !== "" ? Number($("set-free-shipping-min").value) : 0,
+        appDownloadUrl: $("set-app-download-url").value.trim(),
+        social: {
+          instagram: $("set-social-instagram").value.trim(),
+          x: $("set-social-x").value.trim(),
+          facebook: $("set-social-facebook").value.trim()
+        },
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(doc(db, "settings", "store"), payload, { merge: true });
+      state.store = { ...state.store, ...payload };
+      applyBrandingUI();
+      showToast("تم حفظ الهوية", "تحدّثت بيانات الدار والشحن في المتجر فوراً.", "success");
+    } catch (err) {
+      showToast("خطأ في الحفظ", err.message, "error");
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
+
+  $("form-dev-flags")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    setBtnLoading(btn, true, "جاري الحفظ...");
+    try {
+      const features = {
+        whatsappCheckout: $("flag-whatsapp-checkout").checked,
+        directPayment: $("flag-direct-payment").checked,
+        cod: $("flag-cod").checked,
+        digitalBooks: $("flag-digital-books").checked
+      };
+      const terms = { ...(state.store.terms || DEFAULT_TERMS), whatsappNotice: $("dev-wa-notice").value.trim() };
+      const payload = {
+        storeUrl: $("dev-store-url").value.trim(),
+        features,
+        terms,
+        gatewayLabel: $("dev-gateway-name").value.trim(),
+        gatewayPublicKey: $("dev-gateway-public-key").value.trim(),
+        gatewayCheckoutUrl: $("dev-gateway-checkout-url").value.trim(),
+        paymentInstructions: $("dev-payment-instructions").value.trim(),
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(doc(db, "settings", "store"), payload, { merge: true });
+      state.store = { ...state.store, ...payload };
+      applyBrandingUI();
+      updateDiagnosticsInfo();
+      showToast("تم تحديث مفاتيح التشغيل", "تطبّقت طرق الدفع والميزات على المتجر واللوحة.", "success");
+    } catch (err) {
+      showToast("خطأ في الحفظ", err.message, "error");
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
+
+  $("form-seo")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    setBtnLoading(btn, true, "جاري الحفظ...");
+    try {
+      const payload = {
+        logoUrl: $("dev-logo-url").value.trim(),
+        logoKey: $("dev-logo-key").value.trim(),
+        faviconUrl: $("seo-favicon-url").value.trim(),
+        faviconKey: $("seo-favicon-key").value.trim(),
+        ogImageUrl: $("seo-og-url").value.trim(),
+        ogImageKey: $("seo-og-key").value.trim(),
+        siteUrl: $("seo-site-url").value.trim(),
+        gscCode: $("seo-gsc-code").value.trim(),
+        metaTitle: $("seo-meta-title").value.trim(),
+        metaDesc: $("seo-meta-desc").value.trim(),
+        keywords: $("seo-keywords").value.trim(),
+        updatedAt: serverTimestamp()
+      };
+      await setDoc(doc(db, "settings", "store"), payload, { merge: true });
+      state.store = { ...state.store, ...payload };
+      $("set-logo-url").value = payload.logoUrl;
+      $("set-logo-key").value = payload.logoKey;
+      setPreviewImage("preview-store-logo", "preview-store-logo-empty", payload.logoUrl);
+      applyBrandingUI();
+      showToast("تم حفظ الصور و SEO", "تم تحديث الشعار والأيقونة المربعة وصورة المشاركة وبيانات جوجل.", "success");
+    } catch (err) {
+      showToast("خطأ في الحفظ", err.message, "error");
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
+
+  $$('#form-dev-theme input[type="color"]').forEach((inp) => {
+    inp.addEventListener("input", () => {
+      if ($(`${inp.id}-val`)) $(`${inp.id}-val`).textContent = inp.value;
+      applyThemeUI(readThemeFromInputs());
+    });
+  });
+  $("thm-glass-alpha")?.addEventListener("input", (e) => {
+    $("thm-glass-alpha-val").textContent = `${e.target.value}%`;
+    applyThemeUI(readThemeFromInputs());
+  });
+  $("thm-animated-bg")?.addEventListener("change", () => applyThemeUI(readThemeFromInputs()));
+
+  $$("[data-theme-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = THEME_PRESETS[btn.dataset.themePreset];
+      if (!preset) return;
+      hydrateThemeInputs(preset);
+      applyThemeUI(preset);
+    });
+  });
+
+  $("btn-reset-theme")?.addEventListener("click", () => {
+    hydrateThemeInputs(DEFAULT_THEME);
+    applyThemeUI(DEFAULT_THEME);
+  });
+
+  $("form-dev-theme")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    setBtnLoading(btn, true, "جاري الحفظ...");
+    try {
+      const theme = readThemeFromInputs();
+      await setDoc(doc(db, "settings", "store"), { theme, updatedAt: serverTimestamp() }, { merge: true });
+      state.store.theme = theme;
+      applyThemeUI(theme);
+      showToast("تم حفظ الألوان", "انطبقت الألوان الجديدة على المتجر العام ولوحة التحكم.", "success");
+    } catch (err) {
+      showToast("خطأ في الحفظ", err.message, "error");
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
+
+  $("form-dev-terms")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type="submit"]');
+    setBtnLoading(btn, true, "جاري الحفظ...");
+    try {
+      const terms = {
+        ...(state.store.terms || DEFAULT_TERMS),
+        navStore: $("term-nav-store").value.trim() || DEFAULT_TERMS.navStore,
+        navAuthors: $("term-nav-authors").value.trim() || DEFAULT_TERMS.navAuthors,
+        navDigital: $("term-nav-digital").value.trim() || DEFAULT_TERMS.navDigital,
+        navEvents: $("term-nav-events").value.trim() || DEFAULT_TERMS.navEvents,
+        btnAddCart: $("term-btn-add-cart").value.trim() || DEFAULT_TERMS.btnAddCart,
+        btnWhatsappOrder: $("term-btn-whatsapp-order").value.trim() || DEFAULT_TERMS.btnWhatsappOrder,
+        sectionFeatured: $("term-section-featured").value.trim() || DEFAULT_TERMS.sectionFeatured,
+        sectionLatest: $("term-section-latest").value.trim() || DEFAULT_TERMS.sectionLatest,
+        reviewPolicy: $("term-review-policy").value.trim() || DEFAULT_TERMS.reviewPolicy,
+        locationHint: $("term-location-hint").value.trim() || DEFAULT_TERMS.locationHint
+      };
+      await setDoc(doc(db, "settings", "store"), { terms, updatedAt: serverTimestamp() }, { merge: true });
+      state.store.terms = terms;
+      showToast("تم حفظ المصطلحات", "تحدّثت كافة النصوص والعبارات الحية في المتجر.", "success");
+    } catch (err) {
+      showToast("خطأ في الحفظ", err.message, "error");
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
+
+  $("form-internal")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = $("int-bridge-url").value.trim().replace(/\/+$/, "");
+    if (!url) return;
+    await setDoc(doc(db, "settings", "internal"), { bridgeUrl: url, updatedAt: serverTimestamp() }, { merge: true });
+    state.bridgeUrl = url;
+    showToast("تم الحفظ", "تم تحديث رابط الجسر السحابي.", "success");
+    checkBridgeHealth(false);
+  });
+
+  $("form-sysadmin-access")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newOwner = normalizeEmail($("sys-owner-email").value);
+    if (!newOwner) return;
+    askConfirm("تحديث بريد المالك الرسمي", `سيتم منح الصلاحيات الكاملة لإدارة الدار للبريد: ${newOwner}`, async () => {
+      await setDoc(doc(db, "settings", "access"), {
+        ownerEmail: newOwner,
+        sysadminEmails: state.sysadminEmails,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      state.ownerEmail = newOwner;
+      showToast("تم تحديث المالك", `المالك المعتمد الآن: ${newOwner}`, "success");
+    });
+  });
+
+  /* === حفظ النوافذ الفرعية === */
+
+  $("form-section")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("sec-id").value;
+    const name = $("sec-name").value.trim();
+    const subs = $("sec-subs").value.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
     const payload = {
-      title: $("bundle-title").value.trim(),
-      description: $("bundle-desc").value.trim(),
-      price: Number($("bundle-price").value || 0),
-      bookIds,
-      active: $("bundle-active").checked,
+      name,
+      slug: $("sec-slug").value.trim() || slugify(name, "sec"),
+      type: $("sec-type").value,
+      order: Number($("sec-order").value) || 1,
+      subsections: subs,
+      visible: $("sec-visible").checked,
       updatedAt: serverTimestamp()
     };
-    const f = $("bundle-image-file").files[0];
-    if (f) payload.imageUrl = (await uploadToR2(f, "covers")).url;
-    if (id) await updateDoc(doc(db, "bundles", id), payload);
-    else { payload.createdAt = serverTimestamp(); await addDoc(collection(db, "bundles"), payload); }
-    await logAudit("حفظ بكج عرض جماعي", `بكج «${payload.title}» بسعر ${formatMoney(payload.price)}`);
+    if (id) await updateDoc(doc(db, "sections", id), payload);
+    else await addDoc(collection(db, "sections"), { ...payload, createdAt: serverTimestamp() });
     closeAllModals();
-    showToast("تم حفظ البكج بنجاح", "", "success");
+    showToast("تم حفظ القسم", name, "success");
+    await loadAllAdminData();
   });
 
-  $("btn-add-coupon")?.addEventListener("click", () => { populateSelectsForModals(); $("form-coupon").reset(); $("cp-books-wrap").classList.add("hidden"); openModal("modal-coupon"); });
-  $("cp-type")?.addEventListener("change", (e) => {
-    const v = e.target.value;
-    $("cp-books-wrap").classList.toggle("hidden", !v.startsWith("book_"));
-    $("cp-val-label").textContent = v === "free_sub" ? "عدد أيام الاشتراك *" : v.includes("percent") ? "نسبة الخصم (%) *" : "مبلغ الخصم الثابت *";
-  });
-  $("form-coupon")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const code = $("cp-code").value.trim().toUpperCase().replace(/\s+/g, "");
-    const type = $("cp-type").value;
-    const bookIds = type.startsWith("book_") ? $$("#cp-books-checklist input:checked").map((c) => c.value) : [];
-    if (type.startsWith("book_") && !bookIds.length) return showToast("اختر الكتب المستهدفة للكوبون", "", "warning");
-    await setDoc(doc(db, "coupons", code), {
-      type,
-      value: Number($("cp-value").value || 0),
-      subDays: type === "free_sub" ? Number($("cp-value").value || 30) : 0,
-      bookIds,
-      maxUses: Number($("cp-max-uses").value || 50),
-      usedCount: 0,
-      expiresAt: $("cp-expires").value || "",
-      allowStack: $("cp-allow-stack").checked,
-      active: $("cp-active").checked,
-      createdAt: serverTimestamp()
-    });
-    await logAudit("إنشاء كوبون ذكي", `${code} (${type})`);
-    closeAllModals();
-    showToast("تم حفظ الكوبون", code, "success");
-  });
-
-  $("btn-add-author")?.addEventListener("click", () => { $("form-author").reset(); $("auth-id").value = ""; $("ma-heading").textContent = "إضافة مؤلف جديد"; openModal("modal-author"); });
-  $("authors-search")?.addEventListener("input", renderAuthors);
   $("form-author")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("auth-id").value;
+    const name = $("auth-name").value.trim();
+    const email = normalizeEmail($("auth-email").value);
     const payload = {
-      name: $("auth-name").value.trim(),
-      email: normEmail($("auth-email").value),
-      phone: $("auth-phone").value.trim(),
+      name,
+      slug: $("auth-slug").value.trim() || slugify(name, "author"),
+      email,
+      photoUrl: $("auth-photo-url").value.trim(),
+      photoKey: $("auth-photo-key").value.trim(),
       bio: $("auth-bio").value.trim(),
-      bankMethod: $("auth-bank-method").value.trim(),
-      bankAccount: $("auth-bank-account").value.trim(),
-      bankHolder: $("auth-bank-holder").value.trim(),
-      bankCountry: $("auth-bank-country").value.trim(),
       visible: $("auth-visible").checked,
-      restricted: $("auth-restricted").checked,
+      freeOwnBooks: $("auth-free-own-books").checked,
       updatedAt: serverTimestamp()
     };
-    const f = $("auth-photo-file").files[0];
-    if (f) payload.photoUrl = (await uploadToR2(f, "authors")).url;
     if (id) await updateDoc(doc(db, "authors", id), payload);
-    else { payload.createdAt = serverTimestamp(); await addDoc(collection(db, "authors"), payload); }
-    await logAudit("حفظ ملف مؤلف", payload.name);
+    else await addDoc(collection(db, "authors"), { ...payload, createdAt: serverTimestamp() });
+
+    const reward = $("auth-reward-days").value;
+    if (email && reward && reward !== "none") {
+      if (reward === "revoke") {
+        await setDoc(doc(db, "subscriptions", email), { email, active: false, updatedAt: serverTimestamp() }, { merge: true });
+      } else if (reward === "lifetime") {
+        await setDoc(doc(db, "subscriptions", email), { email, active: true, lifetime: true, note: `مكافأة مؤلف: ${name}`, updatedAt: serverTimestamp() }, { merge: true });
+      } else {
+        const days = Number(reward) || 30;
+        await setDoc(doc(db, "subscriptions", email), {
+          email, active: true, lifetime: false,
+          expiresAt: Timestamp.fromDate(new Date(Date.now() + days * 86400000)),
+          note: `مكافأة مؤلف (${days} يوماً)`,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      }
+    }
+
     closeAllModals();
-    showToast("تم حفظ ملف المؤلف", "", "success");
+    showToast("تم حفظ المؤلف", name, "success");
+    await loadAllAdminData();
   });
 
-  $("mar-type")?.addEventListener("change", buildAuthorReportText);
-  $("btn-mar-copy")?.addEventListener("click", () => { navigator.clipboard.writeText($("mar-text").value); showToast("تم نسخ النص", "", "success"); });
-  $("btn-mar-whatsapp")?.addEventListener("click", () => {
-    const a = state.authors.find((x) => x.id === $("mar-author-id").value);
-    if (!a?.phone) return showToast("لا يوجد رقم واتساب محفوظ لهذا المؤلف", "يمكنك نسخ النص أو إضافة الرقم من تعديل المؤلف.", "warning");
-    window.open(buildWhatsAppUrl(a.phone, $("mar-text").value), "_blank");
-  });
-  $("btn-mar-email")?.addEventListener("click", () => {
-    const a = state.authors.find((x) => x.id === $("mar-author-id").value);
-    if (!a?.email) return showToast("لا يوجد بريد محفوظ لهذا المؤلف", "", "warning");
-    window.location.href = `mailto:${encodeURIComponent(a.email)}?subject=${encodeURIComponent("بيان رسمي | " + (state.store?.storeName || "دار صفقات كتابية"))}&body=${encodeURIComponent($("mar-text").value)}`;
+  $("sub-preset")?.addEventListener("change", (e) => {
+    $("sub-custom-date-wrap").classList.toggle("hidden", e.target.value !== "custom");
   });
 
-  // الطلبات والمالية
-  $$("[data-ord-filter]").forEach((b) => b.addEventListener("click", () => {
-    state.ordFilter = b.dataset.ordFilter;
-    $$("[data-ord-filter]").forEach((x) => x.classList.toggle("active", x === b));
-    renderOrders();
-  }));
-
-  $$(".js-chart-type").forEach((b) => b.addEventListener("click", () => {
-    state.chartType = b.dataset.ctype;
-    $$(".js-chart-type").forEach((x) => { x.className = `btn ${x === b ? "btn-primary" : "btn-ghost"} btn-xs js-chart-type`; });
-    renderErpChart();
-  }));
-
-  $("btn-erp-new-sale")?.addEventListener("click", () => openDirectSaleModal());
-  $("btn-erp-new-expense")?.addEventListener("click", () => { populateSelectsForModals(); $("form-expense").reset(); $("exp-books-wrap").classList.add("hidden"); $("exp-event-wrap").classList.add("hidden"); openModal("modal-expense"); });
-  $("btn-erp-new-payout")?.addEventListener("click", () => { populateSelectsForModals(); $("form-payout").reset(); $("pay-bank-preview").textContent = "اختر المؤلف لعرض بياناته البنكية."; openModal("modal-payout"); });
-
-  ["ds-book", "ds-format", "ds-qty", "ds-disc"].forEach((id) => $(id)?.addEventListener("input", recalcDirectSale));
-  $("form-direct-sale")?.addEventListener("submit", (e) => {
+  $("form-sub-manual")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const b = state.products.find((p) => p.id === $("ds-book").value);
-    if (!b) return;
-    const fmt = $("ds-format").value;
-    const qty = Math.max(1, Number($("ds-qty").value || 1));
-    if (fmt === "paper" && Number(b.stock || 0) < qty) return showToast("مخزون غير كافٍ", `المتوفر (${Number(b.stock || 0)}) نسخة فقط.`, "error");
-    const disc = Number($("ds-disc").value || 0);
-    const unit = fmt === "digital" ? Number(b.digitalPrice || b.price || 0) : Number(b.price || 0);
-    const total = Number((qty * unit * (1 - disc / 100)).toFixed(2));
-    const authorCut = Number((total * (Number(b.royaltyRate || 0) / 100)).toFixed(2));
-    const whId = $("ds-wh").value;
-    const channel = $("ds-channel").value;
-    const eventId = $("ds-event").value;
+    const email = normalizeEmail($("sub-email").value);
+    if (!email) return;
+    const preset = $("sub-preset").value;
+    let lifetime = false;
+    let expiresAt = null;
+    if (preset === "lifetime") lifetime = true;
+    else if (preset === "custom") {
+      const dt = new Date($("sub-expires-at").value);
+      if (Number.isNaN(dt.getTime())) return showToast("تاريخ غير صالح", "اختر تاريخ انتهاء صحيح.", "warning");
+      expiresAt = Timestamp.fromDate(dt);
+    } else {
+      const days = Number(preset) || 30;
+      expiresAt = Timestamp.fromDate(new Date(Date.now() + days * 86400000));
+    }
 
-    askSafetyConfirm({
-      title: "تأكيد تسجيل عملية البيع",
-      type: "ok",
-      impacts: [
-        { kind: "pos", text: `إضافة ${formatMoney(total)} للسجل المالي (نصيب المؤلف: ${formatMoney(authorCut)}).` },
-        fmt === "paper" ? { kind: "neg", text: `خصم (${qty}) نسخة ورقية من مخزون «${b.title}».` } : { kind: "pos", text: "نسخة إلكترونية: لا تخصم من المخزون الورقي." }
-      ],
-      onConfirm: async () => {
-        await recordSingleSaleAndStock(b, fmt, qty, total, authorCut, channel, whId, eventId);
-        await logAudit("تسجيل بيع مباشر", `بيع (${qty}) نسخة من «${b.title}» بمبلغ ${formatMoney(total)}`, b.id);
-        showToast("تم توثيق البيع بنجاح", "", "success");
-      }
-    });
-  });
+    await setDoc(doc(db, "subscriptions", email), {
+      email,
+      active: $("sub-active").checked,
+      lifetime,
+      ...(expiresAt ? { expiresAt } : {}),
+      note: $("sub-note").value.trim(),
+      updatedAt: serverTimestamp()
+    }, { merge: true });
 
-  $("exp-scope")?.addEventListener("change", (e) => {
-    $("exp-books-wrap").classList.toggle("hidden", e.target.value !== "books");
-    $("exp-event-wrap").classList.toggle("hidden", e.target.value !== "event");
-  });
-  $("form-expense")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const title = $("exp-title").value.trim();
-    const amount = Number($("exp-amount").value || 0);
-    const category = $("exp-cat").value;
-    const scope = $("exp-scope").value;
-    const bookIds = scope === "books" ? $$("#exp-books-checklist input:checked").map((c) => c.value) : [];
-    const eventId = scope === "event" ? $("exp-event").value : "";
-
-    askSafetyConfirm({
-      title: "تأكيد تسجيل مصروف",
-      type: "danger",
-      impacts: [{ kind: "neg", text: `خصم ${formatMoney(amount)} من صافي محفظة الدار (${title}).` }],
-      onConfirm: async () => {
-        await addDoc(collection(db, "expenses"), { title, amount, category, scope, bookIds, eventId, addedBy: state.displayName, dateString: todayStr(), createdAt: serverTimestamp() });
-        await logAudit("تسجيل مصروف", `${title} بقيمة ${formatMoney(amount)}`);
-        showToast("تم توثيق المصروف", "", "success");
-      }
-    });
-  });
-
-  $("pay-author")?.addEventListener("change", (e) => {
-    const a = state.authors.find((x) => x.id === e.target.value);
-    $("pay-bank-preview").textContent = a?.bankAccount ? `البنك/الطريقة: ${a.bankMethod || ""} · المستفيد: ${a.bankHolder || a.name} · الحساب: ${a.bankAccount}` : "لم تُسجل بيانات بنكية لهذا المؤلف بعد.";
-  });
-  $("form-payout")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const a = state.authors.find((x) => x.id === $("pay-author").value);
-    if (!a) return;
-    const amount = Number($("pay-amount").value || 0);
-    const method = $("pay-method").value.trim();
-    const notes = $("pay-notes").value.trim();
-    const file = $("pay-receipt-file").files[0];
-
-    askSafetyConfirm({
-      title: "تأكيد صرف دفعة لمؤلف",
-      type: "warn",
-      impacts: [{ kind: "neg", text: `تسجيل حوالة بمبلغ ${formatMoney(amount)} للمؤلف «${a.name}» وخصمها من رصيده.` }],
-      onConfirm: async () => {
-        const receiptUrl = file ? (await uploadToR2(file, "receipts")).url : "";
-        await addDoc(collection(db, "payouts"), { authorId: a.id, authorName: a.name, authorEmail: normEmail(a.email), amount, method, notes, receiptUrl, paidBy: state.displayName, dateString: todayStr(), createdAt: serverTimestamp() });
-        await logAudit("صرف دفعة لمؤلف", `تحويل ${formatMoney(amount)} للمؤلف ${a.name}`);
-        showToast("تم توثيق الدفعة بنجاح", "", "success");
-      }
-    });
-  });
-
-  $$("[data-frange]").forEach((b) => b.addEventListener("click", () => {
-    $$("[data-frange]").forEach((x) => x.classList.toggle("active", x === b));
-    const r = b.dataset.frange;
-    const now = new Date();
-    const to = todayStr();
-    state.finFrom = r === "today" ? to : r === "week" ? new Date(now - 7 * 86400000).toISOString().split("T")[0] : r === "month" ? new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0] : "";
-    state.finTo = r === "all" ? "" : to;
-    $("fin-date-from").value = state.finFrom;
-    $("fin-date-to").value = state.finTo;
-    renderErpFinance();
-  }));
-  $("btn-fin-apply-dates")?.addEventListener("click", () => { state.finFrom = $("fin-date-from").value; state.finTo = $("fin-date-to").value; renderErpFinance(); });
-
-  $("btn-calc-sub-share")?.addEventListener("click", () => {
-    const pool = Number($("sub-pool-total").value || 0) * (Number($("sub-pool-pct").value || 0) / 100);
-    const activeBooks = state.products.filter((p) => !p.trashed && p.digitalAvailable);
-    const perAuthor = new Map();
-    activeBooks.forEach((b) => {
-      const k = b.authorName || "مؤلف";
-      perAuthor.set(k, (perAuthor.get(k) || 0) + Math.max(1, Number(b.digitalCopiesSold || 0) + 1));
-    });
-    const totalWeight = Array.from(perAuthor.values()).reduce((s, v) => s + v, 0) || 1;
-    $("sub-share-result").innerHTML = `<div class="alert-box alert-info">صندوق المؤلفين القابل للتوزيع: <strong>${formatMoney(pool)}</strong></div>` +
-      Array.from(perAuthor.entries()).map(([name, w]) => `<div class="row-item"><strong>${esc(name)}</strong><strong class="money-pos">${formatMoney((pool * w) / totalWeight)}</strong></div>`).join("");
-  });
-
-  // المستودعات والطبعات والأمانة
-  $("btn-add-warehouse")?.addEventListener("click", () => { $("form-warehouse").reset(); openModal("modal-warehouse"); });
-  $("form-warehouse")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    await addDoc(collection(db, "warehouses"), { name: $("wh-name").value.trim(), location: $("wh-location").value.trim(), createdAt: serverTimestamp() });
     closeAllModals();
-    showToast("تمت إضافة المستودع", "", "success");
+    showToast("تم حفظ الاشتراك", email, "success");
+    await loadAllAdminData();
   });
 
-  $("btn-add-edition")?.addEventListener("click", () => { populateSelectsForModals(); $("form-edition").reset(); $("ed-from-wrap").classList.add("hidden"); openModal("modal-edition"); });
-  $("ed-type")?.addEventListener("change", (e) => $("ed-from-wrap").classList.toggle("hidden", e.target.value !== "transfer"));
-  $("form-edition")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const opType = $("ed-type").value;
-    const b = state.products.find((p) => p.id === $("ed-book").value);
-    if (!b) return;
-    const qty = Math.max(1, Number($("ed-qty").value || 1));
-    const fromWh = $("ed-from-wh").value;
-    const toWh = $("ed-to-wh").value;
-    const title = $("ed-title").value.trim() || (opType === "transfer" ? "نقل مخزني" : "طبعة جديدة");
+  $("coup-type")?.addEventListener("change", syncCouponTypeUI);
+  $("btn-gen-coupon-code")?.addEventListener("click", () => {
+    const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+    $("coup-code").value = `SQ-${rand}`;
+  });
 
-    askSafetyConfirm({
-      title: opType === "transfer" ? "تأكيد نقل المخزون" : "تأكيد إضافة طبعة جديدة",
-      type: "ok",
-      impacts: [{ kind: "pos", text: `${opType === "transfer" ? "نقل" : "إضافة"} (${qty}) نسخة من «${b.title}».` }],
-      onConfirm: async () => {
-        const whStocks = { ...(b.warehouseStocks || {}) };
-        if (opType === "transfer") {
-          whStocks[fromWh] = Math.max(0, Number(whStocks[fromWh] ?? b.stock ?? 0) - qty);
-          whStocks[toWh] = Number(whStocks[toWh] || 0) + qty;
-          await updateDoc(doc(db, "products", b.id), { warehouseStocks: whStocks });
-        } else {
-          whStocks[toWh] = Number(whStocks[toWh] || 0) + qty;
-          await updateDoc(doc(db, "products", b.id), { stock: Number(b.stock || 0) + qty, warehouseStocks: whStocks, edition: title });
-        }
-        await addDoc(collection(db, "editions"), { opType, bookId: b.id, bookTitle: b.title, qty, fromWh, toWh, title, addedBy: state.displayName, dateString: todayStr(), createdAt: serverTimestamp() });
-        await logAudit(opType === "transfer" ? "نقل مخزون" : "إضافة طبعة", `${title} (${qty} نسخة) لكتاب «${b.title}»`, b.id);
-        showToast("تم تحديث المستودع بنجاح", "", "success");
-      }
+  $("form-coupon")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = $("coup-code").value.trim().toUpperCase();
+    if (!code) return;
+    const expStr = $("coup-expires").value;
+    const payload = {
+      code,
+      type: $("coup-type").value,
+      value: Number($("coup-value").value) || 0,
+      subDays: Number($("coup-sub-days").value) || 30,
+      maxUses: Math.max(1, Number($("coup-max-uses").value) || 1),
+      scope: $("coup-scope").value,
+      note: $("coup-note").value.trim(),
+      active: $("coup-active").checked,
+      expiresAt: expStr ? Timestamp.fromDate(new Date(`${expStr}T23:59:59`)) : null,
+      updatedAt: serverTimestamp()
+    };
+    const isEditing = Boolean($("coup-editing").value);
+    await setDoc(doc(db, "coupons", code), isEditing ? payload : { ...payload, usedCount: 0, usedBy: [], createdAt: serverTimestamp() }, { merge: true });
+    closeAllModals();
+    showToast("تم حفظ الكوبون", code, "success");
+    await loadAllAdminData();
+  });
+
+  $("form-plan")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("plan-id").value;
+    const features = $("plan-features").value.split("\n").map((x) => x.trim()).filter(Boolean);
+    const payload = {
+      title: $("plan-title").value.trim(),
+      badge: $("plan-badge").value.trim(),
+      price: Number($("plan-price").value) || 0,
+      days: Math.max(1, Number($("plan-days").value) || 30),
+      order: Number($("plan-order").value) || 1,
+      features,
+      active: $("plan-active").checked,
+      updatedAt: serverTimestamp()
+    };
+    if (id) await updateDoc(doc(db, "plans", id), payload);
+    else await addDoc(collection(db, "plans"), { ...payload, createdAt: serverTimestamp() });
+    closeAllModals();
+    showToast("تم حفظ الباقة", payload.title, "success");
+    await loadAllAdminData();
+  });
+
+  $("btn-copy-shipping")?.addEventListener("click", async () => {
+    const o = state.orders.find((x) => x.id === $("ord-id").value);
+    if (!o) return;
+    const txt = [
+      `فاتورة #${o.invoiceNo || ""}`,
+      `الاسم: ${o.userName || ""}`,
+      `الجوال: ${o.phone || ""}`,
+      `العنوان: ${o.address || ""}`,
+      `الموقع: ${o.locationUrl || o.mapsUrl || ""}`,
+      `الإجمالي: ${formatPrice(o.total)}`
+    ].join("\n");
+    await navigator.clipboard.writeText(txt).catch(() => {});
+    showToast("تم النسخ", "بيانات الشحن والموقع الجغرافي جاهزة للإرسال للمندوب.", "success");
+  });
+
+  $("form-order-status")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("ord-id").value;
+    await updateDoc(doc(db, "orders", id), {
+      status: $("ord-status").value,
+      adminNote: $("ord-admin-note").value.trim(),
+      updatedAt: serverTimestamp()
+    });
+    closeAllModals();
+    showToast("تم تحديث الطلب", "تحدّثت حالة الفاتورة لدى العميل.", "success");
+    await loadAllAdminData();
+  });
+
+  $("btn-approve-sub-order")?.addEventListener("click", async () => {
+    const o = state.orders.find((x) => x.id === $("ord-id").value);
+    if (!o || !o.userEmail) return;
+    const email = normalizeEmail(o.userEmail);
+    const days = Number(o.planDays) || 30;
+    await setDoc(doc(db, "subscriptions", email), {
+      email,
+      active: true,
+      lifetime: false,
+      expiresAt: Timestamp.fromDate(new Date(Date.now() + days * 86400000)),
+      note: `اعتماد طلب اشتراك #${o.invoiceNo || ""}`,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    await updateDoc(doc(db, "orders", o.id), { status: "completed", updatedAt: serverTimestamp() });
+    closeAllModals();
+    showToast("تم التفعيل", `فُعّل الاشتراك الرقمي للبريد ${email} لمدة ${days} يوماً.`, "success");
+    await loadAllAdminData();
+  });
+
+  $("btn-del-order")?.addEventListener("click", () => {
+    const id = $("ord-id").value;
+    askConfirm("حذف الطلب نهائياً", "هل أنت متأكد من حذف هذا السجل؟ لا يمكن التراجع بعد الحذف.", async () => {
+      await deleteDoc(doc(db, "orders", id));
+      closeAllModals();
+      showToast("تم الحذف", "تم حذف الطلب من السجلات.", "info");
+      await loadAllAdminData();
     });
   });
 
-  ["lt-book", "lt-qty"].forEach((id) => $(id)?.addEventListener("input", () => {
-    if ($("lt-type").value !== "settle") return;
-    const lib = state.bookstores.find((x) => x.id === $("lt-lib-id").value);
-    const b = state.products.find((p) => p.id === $("lt-book").value);
-    if (!lib || !b) return;
-    const qty = Math.max(1, Number($("lt-qty").value || 1));
-    $("lt-amount").value = Number((qty * Number(b.price || 0) * (1 - Number(lib.discount || 0) / 100)).toFixed(2));
-  }));
-
-  $("form-lib-tx")?.addEventListener("submit", (e) => {
+  $("form-ticket-reply")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const lib = state.bookstores.find((x) => x.id === $("lt-lib-id").value);
-    const b = state.products.find((p) => p.id === $("lt-book").value);
-    if (!lib || !b) return;
-    const txType = $("lt-type").value;
-    const qty = Math.max(1, Number($("lt-qty").value || 1));
-    const whId = $("lt-wh").value;
-    const amount = Number($("lt-amount").value || 0);
-    const notes = $("lt-notes").value.trim();
-    if (txType === "supply" && Number(b.stock || 0) < qty) return showToast("مخزون غير كافٍ للتوريد", "", "error");
-
-    askSafetyConfirm({
-      title: txType === "supply" ? "تأكيد توريد شحنة أمانة" : "تأكيد تصفية مبيعات مكتبة",
-      type: txType === "supply" ? "warn" : "ok",
-      impacts: txType === "supply"
-        ? [{ kind: "neg", text: `خصم (${qty}) نسخة من المستودع وتسجيلها عهدة أمانة على «${lib.name}».` }]
-        : [{ kind: "pos", text: `اعتماد بيع (${qty}) نسخة وتحصيل ${formatMoney(amount)} وإضافة نسبة المؤلف.` }],
-      onConfirm: async () => {
-        if (txType === "supply") {
-          await updateDoc(doc(db, "products", b.id), { stock: Math.max(0, Number(b.stock || 0) - qty) });
-          await addDoc(collection(db, "library_transactions"), { txType, libraryId: lib.id, libraryName: lib.name, bookId: b.id, bookTitle: b.title, qty, whId, notes, dateString: todayStr(), createdAt: serverTimestamp() });
-        } else {
-          const authorCut = Number((amount * (Number(b.royaltyRate || 0) / 100)).toFixed(2));
-          await recordSingleSaleAndStock(b, "paper", qty, amount, authorCut, `تصفية مكتبة: ${lib.name}`);
-          await addDoc(collection(db, "library_transactions"), { txType, libraryId: lib.id, libraryName: lib.name, bookId: b.id, bookTitle: b.title, qty, amount, notes, dateString: todayStr(), createdAt: serverTimestamp() });
-        }
-        await logAudit(txType === "supply" ? "توريد لمكتبة" : "تصفية مكتبة", `${qty} نسخة من «${b.title}» — ${lib.name}`);
-        showToast("تم تنفيذ العملية بنجاح", "", "success");
-      }
+    await updateDoc(doc(db, "tickets", $("tkt-id").value), {
+      reply: $("tkt-reply").value.trim(),
+      status: $("tkt-status").value,
+      updatedAt: serverTimestamp()
     });
+    closeAllModals();
+    showToast("تم إرسال الرد", "سيظهر رد الإدارة للقارئ داخل حسابه.", "success");
+    await loadAllAdminData();
   });
 
-  // المعارض (مع كاشف التكرار)، المكتبات، المهام + تقرير الإنجاز، التذاكر، التوجيهات، الموظفون
-  $("btn-add-event")?.addEventListener("click", () => { populateSelectsForModals(); $("form-event").reset(); $("ev-id").value = ""; $("ev-dup-warning").classList.add("hidden"); openModal("modal-event"); });
-  $("ev-title")?.addEventListener("input", () => {
-    const q = normAr($("ev-title").value);
-    const id = $("ev-id").value;
-    const m = q.length >= 3 ? state.events.find((ev) => ev.id !== id && normAr(ev.title).includes(q)) : null;
-    $("ev-dup-warning").classList.toggle("hidden", !m);
-    if (m) $("ev-dup-msg").textContent = `تنبيه ذكي: يوجد معرض بعنوان مشابه «${m.title}» بتاريخ ${m.startDate || "—"}.`;
-  });
   $("form-event")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("ev-id").value;
     const payload = {
       title: $("ev-title").value.trim(),
+      date: $("ev-date").value,
       location: $("ev-location").value.trim(),
-      startDate: $("ev-start").value,
-      endDate: $("ev-end").value,
-      budget: Number($("ev-budget").value || 0),
-      description: $("ev-desc").value.trim(),
+      imageUrl: $("ev-image-url").value.trim(),
+      imageKey: $("ev-image-key").value.trim(),
+      content: $("ev-content").value.trim(),
+      link: $("ev-link").value.trim(),
       published: $("ev-published").checked,
-      erpTracked: $("ev-erp-tracked").checked,
-      bookIds: $$("#ev-books-checklist input:checked").map((c) => c.value),
       updatedAt: serverTimestamp()
     };
-    const f = $("ev-image-file").files[0];
-    if (f) payload.imageUrl = (await uploadToR2(f, "events")).url;
     if (id) await updateDoc(doc(db, "events", id), payload);
-    else { payload.createdAt = serverTimestamp(); await addDoc(collection(db, "events"), payload); }
+    else await addDoc(collection(db, "events"), { ...payload, createdAt: serverTimestamp() });
     closeAllModals();
-    showToast("تم حفظ المعرض بنجاح", "", "success");
+    showToast("تم حفظ الفعالية", payload.title, "success");
+    await loadAllAdminData();
   });
 
-  $("btn-add-bookstore")?.addEventListener("click", () => { $("form-bookstore").reset(); $("bs-id").value = ""; openModal("modal-bookstore"); });
-  $("form-bookstore")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const id = $("bs-id").value;
-    const payload = {
-      name: $("bs-name").value.trim(),
-      city: $("bs-city").value.trim(),
-      phone: $("bs-phone").value.trim(),
-      discount: Number($("bs-discount").value || 30),
-      address: $("bs-address").value.trim(),
-      visible: $("bs-visible").checked,
-      consignment: $("bs-consignment").checked,
-      updatedAt: serverTimestamp()
-    };
-    if (id) await updateDoc(doc(db, "bookstores", id), payload);
-    else { payload.createdAt = serverTimestamp(); await addDoc(collection(db, "bookstores"), payload); }
-    closeAllModals();
-    showToast("تم حفظ المكتبة", "", "success");
+  $("btn-seed-default-pages")?.addEventListener("click", async () => {
+    const defaults = [
+      { id: "about", title: "عن دار صفقات كتابية", content: "دار صفقات كتابية للنشر والتوزيع — نسعى لصناعة كتاب عربي راقٍ يجمع بين جودة المحتوى وجمال الإخراج." },
+      { id: "shipping", title: "سياسة الشحن والتوصيل", content: "يتم تجهيز الطلبات وشحنها خلال 2 إلى 5 أيام عمل مع تتبع مباشر عبر حساب القارئ وواتساب الدار." },
+      { id: "privacy", title: "سياسة الخصوصية", content: "نحترم خصوصية قرائنا ولا نشارك بيانات الطلبات أو العناوين إلا مع جهات الشحن المعتمدة لتوصيل كتبكم." },
+      { id: "terms", title: "شروط الاستخدام", content: "جميع حقوق النشر محفوظة لدار صفقات كتابية ومؤلفيها." }
+    ];
+    for (const pg of defaults) {
+      await setDoc(doc(db, "pages", pg.id), { ...pg, slug: pg.id, published: true, showInFooter: true, updatedAt: serverTimestamp() }, { merge: true });
+    }
+    showToast("تم الإنشاء", "أصبحت الصفحات الأربع الأساسية جاهزة للتعديل.", "success");
+    await loadAllAdminData();
   });
 
-  $("btn-add-task")?.addEventListener("click", openTaskModal);
-  $$("[data-tfilter]").forEach((b) => b.addEventListener("click", () => {
-    state.taskFilter = b.dataset.tfilter;
-    $$("[data-tfilter]").forEach((x) => x.classList.toggle("active", x === b));
-    renderTasks();
-  }));
-  $("form-task")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const assignedTo = $$("#task-staff-checklist input:checked").map((c) => c.value);
-    if (!assignedTo.length) return showToast("اختر موظفاً واحداً على الأقل", "", "warning");
-    await addDoc(collection(db, "tasks"), {
-      title: $("task-title").value.trim(),
-      description: $("task-desc").value.trim(),
-      priority: $("task-priority").value,
-      dueDate: $("task-due").value,
-      bookId: $("task-book").value,
-      assignedTo,
-      status: "open",
-      createdBy: state.displayName,
-      createdAt: serverTimestamp()
-    });
-    await logAudit("إصدار مهمة", `مهمة «${$("task-title").value.trim()}» إلى ${assignedTo.join("، ")}`);
-    closeAllModals();
-    showToast("تم إصدار المهمة للفريق", "", "success");
-  });
-
-  $("form-task-complete")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const id = $("tc-task-id").value;
-    const note = $("tc-note").value.trim();
-    await updateDoc(doc(db, "tasks", id), {
-      status: "done",
-      completionNote: note,
-      completedBy: state.displayName,
-      completedAt: serverTimestamp()
-    });
-    await logAudit("إتمام مهمة", `أنجز «${$("tc-task-title").textContent}»${note ? ` — ${note}` : ""}`, id);
-    closeAllModals();
-    showToast("أحسنت! تم إتمام المهمة وتوثيق التقرير", "", "success");
-  });
-
-  $("form-ticket-reply")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const id = $("tr-ticket-id").value;
-    const reply = $("tr-reply-text").value.trim();
-    const closeAfter = $("tr-close-after").checked;
-    await updateDoc(doc(db, "tickets", id), {
-      adminReply: reply,
-      repliedBy: state.displayName,
-      repliedAt: serverTimestamp(),
-      status: closeAfter ? "closed" : "open",
-      updatedAt: serverTimestamp()
-    });
-    await logAudit("الرد على تذكرة", `الرد على التذكرة ${id.slice(0, 6)}`, id);
-    closeAllModals();
-    showToast("تم حفظ الرد على التذكرة", "", "success");
-  });
-
-  const openSendNotifModal = () => {
-    $("form-send-notif").reset();
-    const opts = `<option value="all">جميع الموظفين وفريق العمل</option>` +
-      state.staff.map((s) => `<option value="${esc(s.id)}">موظف: ${esc(s.name || s.id)}</option>`).join("") +
-      state.authors.filter((a) => a.email).map((a) => `<option value="${esc(normEmail(a.email))}">مؤلف: ${esc(a.name)}</option>`).join("");
-    $("sn-target").innerHTML = opts;
-    openModal("modal-send-notif");
-  };
-  $("btn-open-send-notif")?.addEventListener("click", openSendNotifModal);
-  $("btn-staff-directive")?.addEventListener("click", openSendNotifModal);
-  $("form-send-notif")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    await addDoc(collection(db, "notifications"), {
-      target: $("sn-target").value,
-      priority: $("sn-priority").value,
-      title: $("sn-title").value.trim(),
-      body: $("sn-body").value.trim(),
-      senderName: state.displayName,
-      dateString: todayStr(),
-      createdAt: serverTimestamp()
-    });
-    await logAudit("إرسال توجيه إداري", `${$("sn-title").value.trim()} ← ${$("sn-target").value}`);
-    closeAllModals();
-    showToast("تم إرسال التوجيه بنجاح", "", "success");
-  });
-
-  $("btn-add-staff")?.addEventListener("click", () => { $("form-staff").reset(); $("st-email").readOnly = false; $("ms-heading").textContent = "إضافة موظف جديد"; openModal("modal-staff"); });
-  $("form-staff")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const email = normEmail($("st-email").value);
-    const perms = $$("#staff-perms-grid input:checked").map((c) => c.value);
-    await setDoc(doc(db, "staff", email), { name: $("st-name").value.trim(), email, title: $("st-title").value.trim(), perms, active: $("st-active").checked, updatedAt: serverTimestamp() }, { merge: true });
-    await logAudit("حفظ صلاحيات موظف", `${$("st-name").value.trim()} (${email})`);
-    closeAllModals();
-    showToast("تم اعتماد الموظف وصلاحياته", "", "success");
-  });
-
-  $("btn-add-plan")?.addEventListener("click", () => { $("form-plan").reset(); openModal("modal-plan"); });
-  $("form-plan")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    await addDoc(collection(db, "plans"), { name: $("pl-name").value.trim(), price: Number($("pl-price").value || 0), days: Number($("pl-days").value || 30), description: $("pl-desc").value.trim(), createdAt: serverTimestamp() });
-    closeAllModals();
-    showToast("تمت إضافة الباقة", "", "success");
-  });
-
-  $("btn-grant-sub")?.addEventListener("click", () => { $("form-sub-grant").reset(); openModal("modal-sub-grant"); });
-  $("form-sub-grant")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const email = normEmail($("sg-email").value);
-    const lifetime = $("sg-lifetime").checked;
-    const days = Math.max(1, Number($("sg-days").value || 30));
-    await setDoc(doc(db, "subscriptions", email), {
-      email,
-      active: true,
-      lifetime,
-      expiresAt: lifetime ? null : Timestamp.fromDate(new Date(Date.now() + days * 86400000)),
-      note: $("sg-note").value.trim(),
-      updatedAt: serverTimestamp()
-    });
-    closeAllModals();
-    showToast("تم تفعيل الاشتراك بنجاح", email, "success");
-  });
-
-  $("btn-add-page")?.addEventListener("click", () => { $("form-page").reset(); $("pg-id").value = ""; openModal("modal-page"); });
   $("form-page")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const id = $("pg-id").value;
-    const payload = { title: $("pg-title").value.trim(), content: $("pg-content").value.trim(), published: $("pg-published").checked, updatedAt: serverTimestamp() };
-    if (id) await updateDoc(doc(db, "pages", id), payload);
-    else { payload.createdAt = serverTimestamp(); await addDoc(collection(db, "pages"), payload); }
-    closeAllModals();
-    showToast("تم حفظ الصفحة", "", "success");
-  });
-
-  // الإعدادات والعملة وحذف الشعار
-  $("set-currency-preset")?.addEventListener("change", (e) => {
-    const [code, sym] = e.target.value.split("|");
-    if (code !== "CUSTOM") { $("set-currency-code").value = code; $("set-currency-symbol").value = sym; }
-  });
-
-  $("btn-del-logo")?.addEventListener("click", async () => {
-    if (state.store?.logoKey) await deleteFromR2(state.store.logoKey);
-    await setDoc(doc(db, "settings", "store"), { logoUrl: "", logoKey: "" }, { merge: true });
-    showToast("تم حذف الشعار", "", "info");
-  });
-
-  $("form-store-settings")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const payload = {
-      storeName: $("set-store-name").value.trim(),
-      tagline: $("set-tagline").value.trim(),
-      storeUrl: $("set-store-url").value.trim(),
-      whatsapp: $("set-whatsapp").value.trim(),
-      email: $("set-email").value.trim(),
-      readerAppUrl: $("set-app-url").value.trim(),
-      shippingFee: Number($("set-shipping-fee").value || 0),
-      currencySymbol: $("set-currency-symbol").value.trim() || "ج.م",
-      currencyCode: $("set-currency-code").value.trim().toUpperCase() || "EGP",
-      paymentInstructions: $("set-payment-instructions").value.trim(),
-      minPriceFloorPct: Number($("set-min-price-floor").value || 35),
-      paymentGateway: { provider: $("set-pg-provider").value, publicKey: $("set-pg-public-key").value.trim() },
+    const editing = $("page-editing").value;
+    const title = $("page-title").value.trim();
+    const slug = editing || $("page-slug").value.trim() || slugify(title, "page");
+    await setDoc(doc(db, "pages", slug), {
+      title,
+      slug,
+      content: $("page-content").value.trim(),
+      published: $("page-published").checked,
+      showInFooter: $("page-footer").checked,
       updatedAt: serverTimestamp()
-    };
-    const f = $("set-logo-file").files[0];
-    if (f) { const u = await uploadToR2(f, "branding"); payload.logoUrl = u.url; payload.logoKey = u.key; }
-    await setDoc(doc(db, "settings", "store"), payload, { merge: true });
-    await logAudit("تحديث إعدادات المتجر", `العملة: ${payload.currencySymbol} (${payload.currencyCode})`);
-    showToast("تم حفظ الإعدادات وتعميمها", "", "success");
+    }, { merge: true });
+    closeAllModals();
+    showToast("تم حفظ الصفحة", title, "success");
+    await loadAllAdminData();
   });
 
-  // استوديو المطور الكامل: معاينة الألوان الـ 8 حياً + التخطيط + حذف صور R2 + فحص الجسر + المطورون
-  const previewDevTheme = () => {
-    $("dev-glass-alpha-val").textContent = `${$("dev-glass-alpha").value}%`;
-    $("dev-logo-h-val").textContent = `${$("dev-layout-logo-h").value}px`;
-    applyThemeLive({
-      brand: $("dev-color-brand").value,
-      accent: $("dev-color-accent").value,
-      ink: $("dev-color-ink").value,
-      inkSec: $("dev-color-ink-sec").value,
-      bg: $("dev-color-bg").value,
-      bgAlt: $("dev-color-bg-alt").value,
-      orb1: $("dev-color-orb1").value,
-      orb2: $("dev-color-orb2").value,
-      orb3: $("dev-color-orb3").value,
-      glassAlpha: Number($("dev-glass-alpha").value),
-      animatedBg: $("dev-animated-bg").checked
-    }, Number($("dev-layout-logo-h").value));
-  };
-  ["dev-color-brand", "dev-color-accent", "dev-color-ink", "dev-color-ink-sec", "dev-color-bg", "dev-color-bg-alt", "dev-color-orb1", "dev-color-orb2", "dev-color-orb3", "dev-glass-alpha", "dev-animated-bg", "dev-layout-logo-h"]
-    .forEach((id) => $(id)?.addEventListener("input", previewDevTheme));
-
-  $("btn-dev-reset-theme")?.addEventListener("click", () => {
-    $("dev-color-brand").value = DEFAULT_THEME.brand;
-    $("dev-color-accent").value = DEFAULT_THEME.accent;
-    $("dev-color-ink").value = DEFAULT_THEME.ink;
-    $("dev-color-ink-sec").value = DEFAULT_THEME.inkSec;
-    $("dev-color-bg").value = DEFAULT_THEME.bg;
-    $("dev-color-bg-alt").value = DEFAULT_THEME.bgAlt;
-    $("dev-color-orb1").value = DEFAULT_THEME.orb1;
-    $("dev-color-orb2").value = DEFAULT_THEME.orb2;
-    $("dev-color-orb3").value = DEFAULT_THEME.orb3;
-    $("dev-glass-alpha").value = DEFAULT_THEME.glassAlpha;
-    $("dev-animated-bg").checked = true;
-    previewDevTheme();
-    showToast("تمت استعادة الألوان الافتراضية للمعاينة", "اضغط حفظ لتعميمها.", "info");
-  });
-
-  const bindDelBrandImg = (btnId, urlField, keyField) => {
-    $(btnId)?.addEventListener("click", async () => {
-      if (state.store?.[keyField]) await deleteFromR2(state.store[keyField]);
-      await setDoc(doc(db, "settings", "store"), { [urlField]: "", [keyField]: "" }, { merge: true });
-      showToast("تم حذف الصورة من R2", "", "info");
+  $("stf-role-preset")?.addEventListener("change", (e) => {
+    const preset = STAFF_PRESETS[e.target.value];
+    const box = $("stf-recommendation-box");
+    if (!preset) {
+      box.classList.add("hidden");
+      return;
+    }
+    $("stf-title").value = preset.title;
+    $("stf-rec-title").textContent = preset.title;
+    $("stf-rec-text").textContent = preset.note;
+    box.classList.remove("hidden");
+    $$('input[name="stf-perm"]').forEach((cb) => {
+      cb.checked = preset.perms.includes(cb.value);
     });
-  };
-  bindDelBrandImg("btn-del-favicon", "faviconUrl", "faviconKey");
-  bindDelBrandImg("btn-del-og", "ogImageUrl", "ogImageKey");
-  bindDelBrandImg("btn-del-siteicon", "siteIconUrl", "siteIconKey");
-
-  $("btn-test-bridge")?.addEventListener("click", async () => {
-    const url = ($("dev-bridge-url").value.trim() || state.bridgeUrl).replace(/\/+$/, "");
-    const out = $("bridge-health-result");
-    out.textContent = "جاري فحص الجسر السحابي...";
-    try {
-      const r = await fetch(`${url}/health`);
-      const d = await r.json().catch(() => ({}));
-      out.textContent = r.ok ? `✓ الاتصال سليم (${d.status || "OK"} · R2 متصل)` : `✗ خطأ (رمز ${r.status})`;
-    } catch (err) {
-      out.textContent = `✗ تعذّر الوصول للجسر: ${err.message}`;
-    }
   });
 
-  $("btn-add-sysadmin")?.addEventListener("click", () => {
-    const em = normEmail($("dev-new-sysadmin-email").value);
-    if (!em || !em.includes("@")) return showToast("أدخل بريداً صحيحاً", "", "warning");
-    if (!state.sysadminEmails.includes(em)) state.sysadminEmails.push(em);
-    $("dev-new-sysadmin-email").value = "";
-    renderSysadminsList();
-  });
-
-  $("form-dev-studio")?.addEventListener("submit", async (e) => {
+  $("form-staff")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const btn = $("btn-save-dev-studio");
-    btn.disabled = true;
-    try {
-      const features = {
-        erpSystem: $("dev-feat-erp").checked,
-        showAuthorFinancials: $("dev-feat-author-fin").checked,
-        subRevenueShare: $("dev-feat-sub-share").checked,
-        teamTasks: $("dev-feat-tasks").checked,
-        bundlesEnabled: $("dev-feat-bundles").checked,
-        digitalLibrary: $("dev-feat-digital").checked,
-        onlinePayments: $("dev-feat-payments").checked
-      };
-      const theme = {
-        brand: $("dev-color-brand").value,
-        accent: $("dev-color-accent").value,
-        ink: $("dev-color-ink").value,
-        inkSec: $("dev-color-ink-sec").value,
-        bg: $("dev-color-bg").value,
-        bgAlt: $("dev-color-bg-alt").value,
-        orb1: $("dev-color-orb1").value,
-        orb2: $("dev-color-orb2").value,
-        orb3: $("dev-color-orb3").value,
-        glassAlpha: Number($("dev-glass-alpha").value || 72),
-        animatedBg: $("dev-animated-bg").checked
-      };
-      const layout = {
-        gridCols: Number($("dev-layout-cols").value || 4),
-        logoHeight: Number($("dev-layout-logo-h").value || 40),
-        announcementEnabled: $("dev-ann-enabled").checked,
-        announcementText: $("dev-ann-text").value.trim(),
-        announcementLink: $("dev-ann-link").value.trim(),
-        showAuthors: $("dev-show-authors").checked,
-        showBookstores: $("dev-show-bookstores").checked,
-        showEvents: $("dev-show-events").checked,
-        showReviews: $("dev-show-reviews").checked,
-        showRawiAssistant: $("dev-show-rawi").checked
-      };
-
-      const storePatch = { features, theme, layout, updatedAt: serverTimestamp() };
-      const fFav = $("dev-favicon-file").files[0];
-      const fOg = $("dev-og-file").files[0];
-      const fSite = $("dev-siteicon-file").files[0];
-      if (fFav) { const u = await uploadToR2(fFav, "branding"); storePatch.faviconUrl = u.url; storePatch.faviconKey = u.key; }
-      if (fOg) { const u = await uploadToR2(fOg, "branding"); storePatch.ogImageUrl = u.url; storePatch.ogImageKey = u.key; }
-      if (fSite) { const u = await uploadToR2(fSite, "branding"); storePatch.siteIconUrl = u.url; storePatch.siteIconKey = u.key; }
-
-      await Promise.all([
-        setDoc(doc(db, "settings", "store"), storePatch, { merge: true }),
-        setDoc(doc(db, "settings", "internal"), { bridgeUrl: $("dev-bridge-url").value.trim() || DEFAULT_BRIDGE_URL }, { merge: true }),
-        setDoc(doc(db, "settings", "access"), {
-          ownerEmail: normEmail($("dev-owner-email").value || FALLBACK_OWNER),
-          sysadminEmails: state.sysadminEmails
-        }, { merge: true })
-      ]);
-      await logAudit("تحديث استوديو المطور", `ERP: ${features.erpSystem ? "مفعّل" : "مغلق"} · المهام: ${features.teamTasks ? "مفعّل" : "مغلق"}`);
-      showToast("تم تطبيق إعدادات المطور فوراً", "تحدّثت الصلاحيات والألوان والتخطيط على مستوى المنظومة.", "success");
-    } catch (err) {
-      showToast("تعذّر حفظ إعدادات المطور", err.message, "error");
-    } finally {
-      btn.disabled = false;
-    }
+    const email = normalizeEmail($("stf-email").value);
+    if (!email) return;
+    const perms = $$('input[name="stf-perm"]:checked').map((cb) => cb.value);
+    await setDoc(doc(db, "staff", email), {
+      name: $("stf-name").value.trim(),
+      email,
+      title: $("stf-title").value.trim() || "موظف",
+      perms,
+      active: $("stf-active").checked,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    closeAllModals();
+    showToast("تم حفظ الموظف", email, "success");
+    await loadAllAdminData();
   });
 
-  // الحاسبة الذكية (الكتب + الأزرار الرقمية)، مركز التنبيهات، والتدقيق
-  $("btn-open-calc")?.addEventListener("click", () => { populateSelectsForModals(); recalcSmartCalc(); openModal("modal-calc"); });
-  ["calc-book", "calc-format", "calc-qty", "calc-disc"].forEach((id) => $(id)?.addEventListener("input", recalcSmartCalc));
-  $$("[data-ckey]").forEach((btn) => btn.addEventListener("click", () => {
-    const k = btn.dataset.ckey;
-    const scr = $("calc-screen");
-    if (k === "C") { state.calcExpr = ""; scr.value = "0"; }
-    else if (k === "=") {
-      try {
-        const safe = state.calcExpr.replace(/[^0-9+\-*/.()]/g, "");
-        const res = Function(`"use strict"; return (${safe || 0})`)();
-        scr.value = Number(Number(res).toFixed(2));
-        state.calcExpr = String(scr.value);
-      } catch { scr.value = "Error"; state.calcExpr = ""; }
-    } else { state.calcExpr += k; scr.value = state.calcExpr; }
-  }));
+  $("btn-confirm-ok")?.addEventListener("click", async () => {
+    const cb = state.confirmCallback;
+    closeAllModals();
+    if (cb) await cb();
+  });
 
-  $("btn-open-notifs")?.addEventListener("click", openNotificationsCenter);
-  $("archive-search")?.addEventListener("input", renderArchive);
-  $("audit-search")?.addEventListener("input", renderAuditLogs);
-  $("btn-audit-filter")?.addEventListener("click", renderAuditLogs);
-  $("btn-audit-reset")?.addEventListener("click", () => { $("audit-search").value = ""; $("audit-date-from").value = ""; $("audit-date-to").value = ""; renderAuditLogs(); });
-  $("btn-audit-clear-inspect")?.addEventListener("click", () => { state.inspectStaffEmail = ""; state.inspectStaffName = ""; renderAuditLogs(); });
+  $$(".modal-close").forEach((btn) => btn.addEventListener("click", closeAllModals));
+  $("modal-backdrop")?.addEventListener("click", (e) => {
+    if (e.target === $("modal-backdrop")) closeAllModals();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeAllModals();
+  });
 
-  // تفويض النقرات الديناميكية لكافة البطاقات
+  // تفويض النقرات لجميع العناصر الديناميكية
   document.addEventListener("click", async (e) => {
     const el = e.target.closest(
-      "[data-jump-tab],[data-jump-cat],[data-edit-product],[data-complete-product],[data-book-detail],[data-trash-product],[data-restore-product],[data-edit-bundle],[data-toggle-coupon],[data-edit-author],[data-open-wallet],[data-open-author-report],[data-toggle-author-restrict],[data-approve-aname],[data-reject-aname],[data-open-order],[data-undo-sale],[data-edit-event],[data-edit-bs],[data-lib-tx],[data-start-task],[data-open-complete-task],[data-reopen-task],[data-toggle-sub],[data-toggle-review],[data-reply-ticket],[data-close-ticket],[data-reopen-ticket],[data-edit-page],[data-edit-staff],[data-inspect-staff],[data-del-sysadmin],[data-del-doc]"
+      "[data-edit-product],[data-toggle-pub],[data-trash-product],[data-restore-product],[data-purge-product],[data-edit-author],[data-del-author],[data-edit-section],[data-del-section],[data-edit-sub],[data-del-sub],[data-edit-coupon],[data-del-coupon],[data-edit-plan],[data-del-plan],[data-open-order],[data-open-ticket],[data-toggle-review],[data-restrict-reviewer],[data-del-review],[data-edit-event],[data-del-event],[data-edit-bookstore],[data-del-bookstore],[data-toggle-review-restrict],[data-toggle-ban],[data-edit-page],[data-del-page],[data-edit-staff],[data-del-staff]"
     );
     if (!el) return;
 
-    if (el.dataset.jumpTab) { closeAllModals(); return switchTab(el.dataset.jumpTab); }
-    if (el.dataset.jumpCat) { closeAllModals(); state.catFilter = el.dataset.jumpCat; switchTab("catalog"); return renderCatalog(); }
-    if (el.dataset.editProduct) return openProductModal(el.dataset.editProduct, false);
-    if (el.dataset.completeProduct) return openProductModal(el.dataset.completeProduct, true);
-    if (el.dataset.bookDetail) return openBookDetailModal(el.dataset.bookDetail);
-
+    if (el.dataset.editProduct) return openProductModal(el.dataset.editProduct);
+    if (el.dataset.togglePub) {
+      const p = state.products.find((x) => x.id === el.dataset.togglePub);
+      if (!p) return;
+      await updateDoc(doc(db, "products", p.id), { published: p.published === false, updatedAt: serverTimestamp() });
+      showToast("تم التحديث", p.published === false ? "أصبح العمل منشوراً في المتجر." : "تم تحويل العمل إلى مسودة.", "success");
+      return loadAllAdminData();
+    }
     if (el.dataset.trashProduct) {
-      const id = el.dataset.trashProduct;
-      const b = state.products.find((p) => p.id === id);
-      return askSafetyConfirm({
-        title: "نقل الكتاب إلى المحذوفات",
-        desc: `سيتم إخفاء «${b?.title || ""}» من المتجر العام والبقاء في المحذوفات.`,
-        type: "danger",
-        impacts: [{ kind: "neg", text: "سيختفي الكتاب من المتجر العام والبكجات المرتبطة به فوراً." }],
-        onConfirm: async () => { await updateDoc(doc(db, "products", id), { trashed: true, published: false }); await logAudit("حذف كتاب", b?.title || id, id); showToast("نُقل إلى المحذوفات", "", "warning"); }
-      });
+      const p = state.products.find((x) => x.id === el.dataset.trashProduct);
+      if (!p) return;
+      return askConfirm("نقل إلى سلة المحذوفات", `سيُنقل «${p.title}» إلى سلة المحذوفات لمدة 30 يوماً قبل الحذف النهائي.`, async () => {
+        await updateDoc(doc(db, "products", p.id), { trashed: true, published: false, trashedAt: serverTimestamp() });
+        showToast("نُقل للمحذوفات", "يمكنك استعادته خلال 30 يوماً.", "info");
+        await loadAllAdminData();
+      }, "نقل للمحذوفات");
     }
-    if (el.dataset.restoreProduct) { await updateDoc(doc(db, "products", el.dataset.restoreProduct), { trashed: false }); return showToast("تمت استعادة الكتاب", "", "success"); }
-    if (el.dataset.editBundle) return openBundleModal(el.dataset.editBundle);
-    if (el.dataset.toggleCoupon) {
-      const c = state.coupons.find((x) => x.id === el.dataset.toggleCoupon);
-      if (c) await updateDoc(doc(db, "coupons", c.id), { active: c.active === false });
-      return;
+    if (el.dataset.restoreProduct) {
+      await updateDoc(doc(db, "products", el.dataset.restoreProduct), { trashed: false, trashedAt: null, updatedAt: serverTimestamp() });
+      showToast("تمت الاستعادة", "عاد العمل إلى الكتالوج بنجاح.", "success");
+      return loadAllAdminData();
+    }
+    if (el.dataset.purgeProduct) {
+      const p = state.products.find((x) => x.id === el.dataset.purgeProduct);
+      if (!p) return;
+      return askConfirm("حذف نهائي مع الملفات", `سيُحذف «${p.title}» وكافة ملفاته من حاوية R2 نهائياً دون إمكانية الاسترجاع.`, async () => {
+        await Promise.all([
+          deleteFileFromBridge(p.coverKey),
+          deleteFileFromBridge(p.epubKey),
+          deleteFileFromBridge(p.previewKey),
+          deleteDoc(doc(db, "products", p.id))
+        ]);
+        showToast("تم الحذف النهائي", "تم تنظيف السجل والملفات المرتبطة.", "info");
+        await loadAllAdminData();
+      }, "حذف نهائي");
     }
 
-    if (el.dataset.editAuthor) {
-      const a = state.authors.find((x) => x.id === el.dataset.editAuthor);
+    if (el.dataset.editAuthor) return openAuthorModal(el.dataset.editAuthor);
+    if (el.dataset.delAuthor) {
+      const a = state.authors.find((x) => x.id === el.dataset.delAuthor);
       if (!a) return;
-      $("form-author").reset();
-      $("auth-id").value = a.id;
-      $("ma-heading").textContent = `تعديل المؤلف: ${a.name}`;
-      $("auth-name").value = a.name || "";
-      $("auth-email").value = a.email || "";
-      $("auth-phone").value = a.phone || "";
-      $("auth-bio").value = a.bio || "";
-      $("auth-bank-method").value = a.bankMethod || "";
-      $("auth-bank-account").value = a.bankAccount || "";
-      $("auth-bank-holder").value = a.bankHolder || "";
-      $("auth-bank-country").value = a.bankCountry || "";
-      $("auth-visible").checked = a.visible !== false;
-      $("auth-restricted").checked = Boolean(a.restricted);
-      return openModal("modal-author");
-    }
-    if (el.dataset.openWallet) return openAuthorWalletModal(el.dataset.openWallet);
-    if (el.dataset.openAuthorReport) return openAuthorReportModal(el.dataset.openAuthorReport);
-    if (el.dataset.toggleAuthorRestrict) {
-      const a = state.authors.find((x) => x.id === el.dataset.toggleAuthorRestrict);
-      if (!a) return;
-      return askSafetyConfirm({
-        title: a.restricted ? "فك تقييد المؤلف" : "تقييد حساب المؤلف",
-        type: a.restricted ? "ok" : "danger",
-        impacts: [{ kind: a.restricted ? "pos" : "neg", text: a.restricted ? `إعادة فتح وصول «${a.name}».` : `منع «${a.name}» من الوصول لبياناته مؤقتاً.` }],
-        onConfirm: async () => { await updateDoc(doc(db, "authors", a.id), { restricted: !a.restricted }); await logAudit("حالة مؤلف", `${!a.restricted ? "تقييد" : "تفعيل"} ${a.name}`, a.id); showToast("تم التحديث", "", "success"); }
-      });
-    }
-    if (el.dataset.approveAname) {
-      const a = state.authors.find((x) => x.id === el.dataset.approveAname);
-      if (!a?.pendingNameRequest) return;
-      const newName = a.pendingNameRequest;
-      await updateDoc(doc(db, "authors", a.id), { name: newName, pendingNameRequest: "" });
-      for (const b of state.products.filter((p) => p.authorId === a.id)) { await updateDoc(doc(db, "products", b.id), { authorName: newName }); }
-      await logAudit("اعتماد اسم مؤلف", `تغيير اسم المؤلف إلى ${newName}`, a.id);
-      return showToast("تم اعتماد الاسم الجديد وتحديث الكتب", newName, "success");
-    }
-    if (el.dataset.rejectAname) { await updateDoc(doc(db, "authors", el.dataset.rejectAname), { pendingNameRequest: "" }); return showToast("تم رفض طلب التعديل", "", "info"); }
-
-    if (el.dataset.openOrder) return openOrderDetailModal(el.dataset.openOrder);
-    if (el.dataset.undoSale) {
-      const s = state.sales.find((x) => x.id === el.dataset.undoSale);
-      if (!s) return;
-      return askSafetyConfirm({
-        title: "إلغاء عملية بيع خاطئة واسترجاع المخزون",
-        type: "danger",
-        impacts: [
-          { kind: "neg", text: `حذف مبلغ ${formatMoney(s.totalAmount)} من الإيرادات وخصم نصيب المؤلف (${formatMoney(s.authorCut)}).` },
-          s.copyFormat !== "digital" ? { kind: "pos", text: `إعادة (${s.qty}) نسخة ورقية إلى مخزون «${s.bookTitle}».` } : { kind: "pos", text: "تخفيض عدّاد المبيعات الرقمية للكتاب." }
-        ],
-        onConfirm: async () => {
-          await deleteDoc(doc(db, "sales", s.id));
-          if (s.bookId) {
-            if (s.copyFormat === "digital") await updateDoc(doc(db, "products", s.bookId), { digitalCopiesSold: increment(-Number(s.qty || 1)) }).catch(() => {});
-            else await updateDoc(doc(db, "products", s.bookId), { copiesSold: increment(-Number(s.qty || 1)), stock: increment(Number(s.qty || 1)) }).catch(() => {});
-          }
-          await logAudit("إلغاء عملية بيع", `إلغاء بيع (${s.qty}) نسخة من «${s.bookTitle}»`, s.id);
-          showToast("تم إلغاء البيعة واسترجاع الأرصدة", "", "warning");
-        }
+      return askConfirm("حذف مؤلف", `هل تريد حذف صفحة المؤلف «${a.name}»؟`, async () => {
+        await deleteFileFromBridge(a.photoKey);
+        await deleteDoc(doc(db, "authors", a.id));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
       });
     }
 
-    if (el.dataset.editEvent) {
-      const ev = state.events.find((x) => x.id === el.dataset.editEvent);
-      if (!ev) return;
-      populateSelectsForModals();
-      $("ev-id").value = ev.id;
-      $("ev-title").value = ev.title || "";
-      $("ev-location").value = ev.location || "";
-      $("ev-start").value = ev.startDate || "";
-      $("ev-end").value = ev.endDate || "";
-      $("ev-budget").value = ev.budget || 0;
-      $("ev-desc").value = ev.description || "";
-      $("ev-published").checked = ev.published !== false;
-      $("ev-erp-tracked").checked = ev.erpTracked !== false;
-      $$("#ev-books-checklist input").forEach((c) => { c.checked = (ev.bookIds || []).includes(c.value); });
-      return openModal("modal-event");
-    }
-    if (el.dataset.editBs) {
-      const bs = state.bookstores.find((x) => x.id === el.dataset.editBs);
-      if (!bs) return;
-      $("bs-id").value = bs.id;
-      $("bs-name").value = bs.name || "";
-      $("bs-city").value = bs.city || "";
-      $("bs-phone").value = bs.phone || "";
-      $("bs-discount").value = bs.discount ?? 30;
-      $("bs-address").value = bs.address || "";
-      $("bs-visible").checked = bs.visible !== false;
-      $("bs-consignment").checked = bs.consignment !== false;
-      return openModal("modal-bookstore");
-    }
-    if (el.dataset.libTx) {
-      const [txType, libId] = el.dataset.libTx.split("|");
-      populateSelectsForModals();
-      $("form-lib-tx").reset();
-      $("lt-lib-id").value = libId;
-      $("lt-type").value = txType;
-      $("mlt-heading").textContent = txType === "supply" ? "توريد شحنة أمانة للمكتبة" : "تصفية مبيعات محصلة من المكتبة";
-      $("lt-wh-wrap").classList.toggle("hidden", txType !== "supply");
-      $("lt-amt-wrap").classList.toggle("hidden", txType !== "settle");
-      return openModal("modal-lib-tx");
+    if (el.dataset.editBookstore) return openBookstoreModal(el.dataset.editBookstore);
+    if (el.dataset.delBookstore) {
+      const b = state.bookstores.find((x) => x.id === el.dataset.delBookstore);
+      if (!b) return;
+      return askConfirm("حذف نقطة التوزيع", `هل تريد حذف «${b.name}» من قائمة نقاط التوزيع؟`, async () => {
+        await deleteFileFromBridge(b.logoKey);
+        await deleteDoc(doc(db, "bookstores", b.id));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
+      });
     }
 
-    if (el.dataset.startTask) { await updateDoc(doc(db, "tasks", el.dataset.startTask), { status: "in_progress" }); return showToast("المهمة الآن قيد التنفيذ", "", "info"); }
-    if (el.dataset.openCompleteTask) {
-      const t = state.tasks.find((x) => x.id === el.dataset.openCompleteTask);
-      if (!t) return;
-      $("tc-task-id").value = t.id;
-      $("tc-task-title").textContent = t.title;
-      $("tc-note").value = "";
-      return openModal("modal-task-complete");
+    if (el.dataset.editSection) return openSectionModal(el.dataset.editSection);
+    if (el.dataset.delSection) {
+      return askConfirm("حذف قسم", "هل تريد حذف هذا القسم؟", async () => {
+        await deleteDoc(doc(db, "sections", el.dataset.delSection));
+        showToast("تم حذف القسم", "", "info");
+        await loadAllAdminData();
+      });
     }
-    if (el.dataset.reopenTask) { await updateDoc(doc(db, "tasks", el.dataset.reopenTask), { status: "open" }); return; }
 
-    if (el.dataset.toggleSub) {
-      const s = state.subscriptions.find((x) => x.id === el.dataset.toggleSub);
-      if (s) await updateDoc(doc(db, "subscriptions", s.id), { active: !s.active, updatedAt: serverTimestamp() });
-      return;
+    if (el.dataset.editSub) return openSubManualModal(el.dataset.editSub);
+    if (el.dataset.delSub) {
+      return askConfirm("حذف اشتراك", "هل تريد حذف سجل هذا الاشتراك؟", async () => {
+        await deleteDoc(doc(db, "subscriptions", el.dataset.delSub));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
+      });
     }
+
+    if (el.dataset.editCoupon) return openCouponModal(el.dataset.editCoupon);
+    if (el.dataset.delCoupon) {
+      return askConfirm("حذف كوبون", "هل تريد حذف هذا الكوبون نهائياً؟", async () => {
+        await deleteDoc(doc(db, "coupons", el.dataset.delCoupon));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
+      });
+    }
+
+    if (el.dataset.editPlan) return openPlanModal(el.dataset.editPlan);
+    if (el.dataset.delPlan) {
+      return askConfirm("حذف باقة", "هل تريد حذف هذه الباقة؟", async () => {
+        await deleteDoc(doc(db, "plans", el.dataset.delPlan));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
+      });
+    }
+
+    if (el.dataset.openOrder) return openOrderModal(el.dataset.openOrder);
+    if (el.dataset.openTicket) return openTicketModal(el.dataset.openTicket);
+
     if (el.dataset.toggleReview) {
       const r = state.reviews.find((x) => x.id === el.dataset.toggleReview);
-      if (r) await updateDoc(doc(db, "reviews", r.id), { hidden: !r.hidden });
-      return;
+      if (!r) return;
+      await updateDoc(doc(db, "reviews", r.id), { hidden: !r.hidden, updatedAt: serverTimestamp() });
+      showToast("تم التحديث", r.hidden ? "تم إظهار التقييم." : "تم إخفاء التقييم.", "success");
+      return loadAllAdminData();
     }
-    if (el.dataset.replyTicket) {
-      const t = state.tickets.find((x) => x.id === el.dataset.replyTicket);
-      if (!t) return;
-      $("tr-ticket-id").value = t.id;
-      $("mtr-title").textContent = `الرد على: ${t.subject || "تذكرة"}`;
-      $("tr-original-msg").innerHTML = `<strong>${esc(t.userName || t.userEmail || "")}:</strong><br>${esc(t.message || "")}`;
-      $("tr-reply-text").value = t.adminReply || "";
-      $("tr-close-after").checked = true;
-      return openModal("modal-ticket-reply");
+    if (el.dataset.restrictReviewer) {
+      await setDoc(doc(db, "users", el.dataset.restrictReviewer), { reviewRestricted: true, updatedAt: serverTimestamp() }, { merge: true });
+      showToast("تم التقييد", "تم تقييد صلاحية التقييم لهذا الحساب.", "warning");
+      return loadAllAdminData();
     }
-    if (el.dataset.closeTicket) { await updateDoc(doc(db, "tickets", el.dataset.closeTicket), { status: "closed", updatedAt: serverTimestamp() }); return showToast("تم إغلاق التذكرة", "", "success"); }
-    if (el.dataset.reopenTicket) { await updateDoc(doc(db, "tickets", el.dataset.reopenTicket), { status: "open", updatedAt: serverTimestamp() }); return; }
+    if (el.dataset.delReview) {
+      return askConfirm("حذف تقييم", "هل تريد حذف هذا التقييم نهائياً؟", async () => {
+        await deleteDoc(doc(db, "reviews", el.dataset.delReview));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
+      });
+    }
 
-    if (el.dataset.editPage) {
-      const pg = state.pages.find((x) => x.id === el.dataset.editPage);
-      if (!pg) return;
-      $("pg-id").value = pg.id;
-      $("pg-title").value = pg.title || "";
-      $("pg-content").value = pg.content || "";
-      $("pg-published").checked = pg.published !== false;
-      return openModal("modal-page");
+    if (el.dataset.editEvent) return openEventModal(el.dataset.editEvent);
+    if (el.dataset.delEvent) {
+      const ev = state.events.find((x) => x.id === el.dataset.delEvent);
+      return askConfirm("حذف فعالية", "هل تريد حذف هذه الفعالية؟", async () => {
+        await deleteFileFromBridge(ev?.imageKey);
+        await deleteDoc(doc(db, "events", el.dataset.delEvent));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
+      });
     }
-    if (el.dataset.editStaff) {
-      const st = state.staff.find((x) => x.id === el.dataset.editStaff);
-      if (!st) return;
-      $("st-name").value = st.name || "";
-      $("st-email").value = st.id;
-      $("st-email").readOnly = true;
-      $("st-title").value = st.title || "";
-      $("st-active").checked = st.active !== false;
-      $$("#staff-perms-grid input").forEach((c) => { c.checked = (st.perms || []).includes(c.value); });
-      $("ms-heading").textContent = `تعديل صلاحيات: ${st.name || st.id}`;
-      return openModal("modal-staff");
+
+    if (el.dataset.toggleReviewRestrict) {
+      const u = state.users.find((x) => x.id === el.dataset.toggleReviewRestrict);
+      if (!u) return;
+      await updateDoc(doc(db, "users", u.id), { reviewRestricted: !u.reviewRestricted, updatedAt: serverTimestamp() });
+      showToast("تم التحديث", "", "success");
+      return loadAllAdminData();
     }
-    if (el.dataset.inspectStaff) {
-      const [em, nm] = el.dataset.inspectStaff.split("|");
-      state.inspectStaffEmail = em;
-      state.inspectStaffName = nm;
-      switchTab("audit");
-      return renderAuditLogs();
+    if (el.dataset.toggleBan) {
+      const u = state.users.find((x) => x.id === el.dataset.toggleBan);
+      if (!u) return;
+      await updateDoc(doc(db, "users", u.id), { banned: !u.banned, updatedAt: serverTimestamp() });
+      showToast("تم التحديث", u.banned ? "تم رفع الحظر عن الحساب." : "تم حظر الحساب.", "warning");
+      return loadAllAdminData();
     }
-    if (el.dataset.delSysadmin) {
-      state.sysadminEmails = state.sysadminEmails.filter((x) => x !== el.dataset.delSysadmin);
-      return renderSysadminsList();
+
+    if (el.dataset.editPage) return openPageModal(el.dataset.editPage);
+    if (el.dataset.delPage) {
+      return askConfirm("حذف صفحة", "هل تريد حذف هذه الصفحة التعريفية؟", async () => {
+        await deleteDoc(doc(db, "pages", el.dataset.delPage));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
+      });
     }
-    if (el.dataset.delDoc) {
-      const [col, id, label] = el.dataset.delDoc.split("|");
-      return askSafetyConfirm({
-        title: `حذف ${label}`,
-        type: "danger",
-        impacts: [{ kind: "neg", text: "سيُحذف هذا السجل نهائياً من قاعدة البيانات." }],
-        onConfirm: async () => { await deleteDoc(doc(db, col, id)); await logAudit("حذف سجل", `${col}/${id} (${label})`); showToast("تم الحذف بنجاح", "", "warning"); }
+
+    if (el.dataset.editStaff) return openStaffModal(el.dataset.editStaff);
+    if (el.dataset.delStaff) {
+      return askConfirm("حذف موظف", "سيُزال هذا الموظف وتُلغى صلاحيات دخوله فوراً.", async () => {
+        await deleteDoc(doc(db, "staff", el.dataset.delStaff));
+        showToast("تمت الإزالة", "", "info");
+        await loadAllAdminData();
       });
     }
   });
-}
-
-function openDirectSaleModal(preBookId = "") {
-  populateSelectsForModals();
-  $("form-direct-sale").reset();
-  if (preBookId) $("ds-book").value = preBookId;
-  recalcDirectSale();
-  openModal("modal-direct-sale");
-}
-
-function recalcDirectSale() {
-  const b = state.products.find((p) => p.id === $("ds-book").value);
-  const banner = $("ds-stock-banner");
-  if (!b) { $("ds-total-preview").textContent = formatMoney(0); banner.classList.add("hidden"); return; }
-  const fmt = $("ds-format").value;
-  const qty = Math.max(1, Number($("ds-qty").value || 1));
-  const disc = Number($("ds-disc").value || 0);
-  const unit = fmt === "digital" ? Number(b.digitalPrice || b.price || 0) : Number(b.price || 0);
-  $("ds-total-preview").textContent = formatMoney(qty * unit * (1 - disc / 100));
-  $("ds-wh-wrap").classList.toggle("hidden", fmt === "digital");
-  banner.classList.remove("hidden");
-  if (fmt === "digital") {
-    banner.className = "alert-box alert-ok";
-    banner.textContent = "نسخة إلكترونية: لا تخصم من المخزون الورقي.";
-  } else if (Number(b.stock || 0) < qty) {
-    banner.className = "alert-box alert-danger";
-    banner.textContent = `تحذير: المخزون الورقي (${Number(b.stock || 0)}) غير كافٍ لبيع (${qty}) نسخة!`;
-  } else {
-    banner.className = "alert-box alert-info";
-    banner.textContent = `المخزون الورقي المتاح: ${Number(b.stock || 0)} نسخة.`;
-  }
-}
-
-function openTaskModal() {
-  populateSelectsForModals();
-  $("form-task").reset();
-  const list = `<label class="check-tile"><input type="checkbox" value="all"><span>جميع الموظفين</span></label>` +
-    state.staff.filter((s) => s.active !== false).map((s) => `<label class="check-tile"><input type="checkbox" value="${esc(s.id)}"><span>${esc(s.name || s.id)}</span></label>`).join("");
-  $("task-staff-checklist").innerHTML = list;
-  openModal("modal-task");
-}
-
-function openAuthorWalletModal(authorId) {
-  const a = state.authors.find((x) => x.id === authorId);
-  if (!a) return;
-  const aSales = state.sales.filter((s) => s.authorId === a.id || (a.email && normEmail(s.authorEmail) === normEmail(a.email)));
-  const aPayouts = state.payouts.filter((p) => p.authorId === a.id);
-  const earned = aSales.reduce((s, x) => s + Number(x.authorCut || 0), 0);
-  const paid = aPayouts.reduce((s, p) => s + Number(p.amount || 0), 0);
-  const bal = Math.max(0, earned - paid);
-
-  $("maw-title").textContent = `محفظة المؤلف: ${a.name}`;
-  $("maw-body").innerHTML = `
-    <div class="wallet-summary-grid">
-      <div class="calc-res-box"><span>إجمالي الأرباح</span><strong class="money-pos">${formatMoney(earned)}</strong></div>
-      <div class="calc-res-box"><span>المسدد</span><strong>${formatMoney(paid)}</strong></div>
-      <div class="calc-res-box"><span>المتبقي للسحب</span><strong class="money-neg">${formatMoney(bal)}</strong></div>
-    </div>
-    <div class="glass-inset" style="padding:12px;font-size:0.82rem;">
-      <strong>البيانات البنكية:</strong> ${a.bankAccount ? `${esc(a.bankMethod || "")} · ${esc(a.bankHolder || a.name)} · <span dir="ltr">${esc(a.bankAccount)}</span>` : "غير مضافة بعد."}
-    </div>
-    <div class="inline-actions" style="justify-content:flex-end;">
-      <button type="button" class="btn btn-soft btn-xs" id="btn-maw-report">إصدار كشف حساب / واتساب</button>
-      <button type="button" class="btn btn-success btn-xs" id="btn-maw-payout">صرف دفعة جديدة</button>
-    </div>
-    <h4 style="margin:4px 0 0;font-size:0.9rem;">سجل الحوالات (${aPayouts.length})</h4>
-    <div class="stack-list">
-      ${aPayouts.length ? aPayouts.map((p) => `<div class="row-item"><div><strong>${formatMoney(p.amount)}</strong><span class="field-hint">${esc(p.method)} · ${p.dateString || ""}</span></div>${p.receiptUrl ? `<a href="${esc(p.receiptUrl)}" target="_blank" class="btn btn-soft btn-xs">الإيصال</a>` : ""}</div>`).join("") : `<p class="field-hint">لا توجد حوالات سابقة.</p>`}
-    </div>`;
-
-  $("btn-maw-report")?.addEventListener("click", () => openAuthorReportModal(a.id));
-  $("btn-maw-payout")?.addEventListener("click", () => {
-    populateSelectsForModals();
-    $("form-payout").reset();
-    $("pay-author").value = a.id;
-    $("pay-author").dispatchEvent(new Event("change"));
-    openModal("modal-payout");
-  });
-  openModal("modal-author-wallet");
-}
-
-function recalcSmartCalc() {
-  const b = state.products.find((p) => p.id === $("calc-book").value);
-  const box = $("calc-breakdown");
-  if (!b) { box.innerHTML = `<p class="field-hint" style="grid-column:1/-1;text-align:center;">اختر كتاباً لعرض الحسبة الفورية.</p>`; return; }
-  const fmt = $("calc-format").value;
-  const qty = Math.max(1, Number($("calc-qty").value || 1));
-  const disc = Number($("calc-disc").value || 0);
-  const unit = fmt === "digital" ? Number(b.digitalPrice || b.price || 0) : Number(b.price || 0);
-  const gross = qty * unit;
-  const net = gross * (1 - disc / 100);
-  const authShare = net * (Number(b.royaltyRate || 0) / 100);
-  const houseShare = net - authShare;
-  box.innerHTML = `
-    <div class="calc-res-box"><span>الإجمالي قبل الخصم</span><strong>${formatMoney(gross)}</strong></div>
-    <div class="calc-res-box"><span>الصافي المحصل</span><strong class="money-pos">${formatMoney(net)}</strong></div>
-    <div class="calc-res-box"><span>نصيب المؤلف (${b.royaltyRate || 0}%)</span><strong>${formatMoney(authShare)}</strong></div>
-    <div class="calc-res-box"><span>صافي ربح الدار</span><strong class="money-pos">${formatMoney(houseShare)}</strong></div>`;
-}
-
-function openNotificationsCenter() {
-  const activeBooks = state.products.filter((p) => !p.trashed);
-  const incomplete = activeBooks.filter((b) => computeBookCompleteness(b).pct < 100);
-  const nameReqs = state.authors.filter((a) => !!a.pendingNameRequest);
-  const directives = getMyNotifications().slice(0, 10);
-  const rows = [];
-
-  directives.forEach((n) => rows.push(`<div class="row-item"><div class="row-item-main"><strong>${n.priority === "urgent" ? "🔴 عاجل: " : "📌 توجيه: "}${esc(n.title)}</strong><span class="field-hint safe-text">${esc(n.body)} · من: ${esc(n.senderName || "الإدارة")}</span></div><span class="pill-tag pill-neutral">${n.dateString || ""}</span></div>`));
-  nameReqs.forEach((a) => rows.push(`<div class="row-item"><div class="row-item-main"><strong>طلب تغيير اسم مؤلف: ${esc(a.name)} ← ${esc(a.pendingNameRequest)}</strong></div><button type="button" class="btn btn-soft btn-xs" data-jump-tab="authors">مراجعة</button></div>`));
-  incomplete.slice(0, 12).forEach((b) => {
-    const c = computeBookCompleteness(b);
-    rows.push(`<div class="row-item"><div class="row-item-main"><strong>كتاب يحتاج استكمال (${c.pct}%): ${esc(b.title)}</strong><span class="field-hint">نواقص: ${esc(c.missing.slice(0, 4).join("، "))}</span></div><button type="button" class="btn btn-primary btn-xs" data-complete-product="${esc(b.id)}">استكمال البيانات</button></div>`);
-  });
-
-  $("notifs-feed-list").innerHTML = rows.length ? rows.join("") : `<div class="alert-box alert-ok"><span class="ms-icon">verified</span><span>لا توجد تنبيهات أو نواقص حالياً.</span></div>`;
-  openModal("modal-notifs");
 }
 
 /* ==========================================================================
-   12. تشغيل لوحة التحكم
+   14. دورة حياة المصادقة وانطلاق لوحة التحكم
    ========================================================================== */
 
-function bootstrap() {
-  bindEvents();
+function initAuth() {
   getRedirectResult(auth).catch(() => {});
 
   onAuthStateChanged(auth, async (user) => {
-    const loader = $("boot-loader");
-    const gate = $("auth-gate");
-    const shell = $("app-shell");
-
     if (!user) {
-      clearListeners();
       state.user = null;
-      shell.classList.add("hidden");
-      gate.classList.remove("hidden");
-      loader.classList.add("fade-out");
-      setTimeout(() => loader.classList.add("hidden"), 320);
+      state.role = null;
+      $("admin-shell").classList.add("hidden");
+      $("auth-gate").classList.remove("hidden");
+      $("auth-loading").classList.add("hidden");
+      $("auth-denied").classList.add("hidden");
+      $("auth-actions").classList.remove("hidden");
       return;
     }
 
-    const res = await resolveUserRole(user);
-    if (res.role === "unauthorized") {
-      await signOut(auth);
-      $("auth-error-msg").textContent = `الحساب (${user.email}) غير مصرح له بدخول لوحة التحكم.`;
-      $("auth-error-box").classList.remove("hidden");
-      shell.classList.add("hidden");
-      gate.classList.remove("hidden");
-      loader.classList.add("fade-out");
-      setTimeout(() => loader.classList.add("hidden"), 320);
+    $("auth-actions").classList.add("hidden");
+    $("auth-denied").classList.add("hidden");
+    $("auth-loading").classList.remove("hidden");
+
+    const resolved = await resolveUserRole(user);
+    if (!resolved) {
+      $("auth-loading").classList.add("hidden");
+      $("auth-denied").classList.remove("hidden");
+      $("auth-denied-msg").textContent = `الحساب (${user.email}) غير مصرح له بالدخول إلى لوحة الإدارة.`;
       return;
     }
 
     state.user = user;
-    state.role = res.role;
-    state.perms = res.perms;
-    state.displayName = res.name;
+    state.role = resolved.role;
+    state.perms = resolved.perms;
 
-    $("user-display-name").textContent = res.name;
-    $("user-role-label").textContent = res.role === "sysadmin" ? "المطور السيادي" : res.role === "owner" ? "المديرة" : "موظف";
+    $("current-user-name").textContent = user.displayName || user.email.split("@")[0];
+    $("current-user-role").textContent =
+      resolved.role === "sysadmin" ? "مطور المنصة" : resolved.role === "owner" ? "إدارة الدار" : (resolved.title || "فريق العمل");
+
     if (user.photoURL) {
-      $("user-avatar-img").src = user.photoURL;
-      $("user-avatar-img").classList.remove("hidden");
-      $("user-avatar-initial").classList.add("hidden");
+      $("current-user-avatar").src = user.photoURL;
+      $("current-user-avatar").classList.remove("hidden");
     } else {
-      $("user-avatar-initial").textContent = res.name.slice(0, 1);
+      $("current-user-avatar").classList.add("hidden");
     }
 
-    gate.classList.add("hidden");
-    shell.classList.remove("hidden");
-    applyFeatureFlagsAndPermissions();
-    startRealtimeListeners();
+    $("auth-gate").classList.add("hidden");
+    $("admin-shell").classList.remove("hidden");
+    applyPermissionsUI();
 
-    loader.classList.add("fade-out");
-    setTimeout(() => loader.classList.add("hidden"), 320);
+    await loadAllAdminData();
+    if (state.role === "sysadmin") checkBridgeHealth(false);
   });
 }
 
-bootstrap();
+bindEvents();
+initAuth();
