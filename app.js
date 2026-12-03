@@ -1,8 +1,8 @@
 /* ==========================================================================
-   دار صفقات كتابية — محرك لوحة التحكم السيادية (safaqat-admin)
+   دار صفقات كتابية — المحرك السيادي النهائي للوحة التحكم (safaqat-admin)
    Firebase v10 (Auth + Firestore) + Cloudflare R2 Bridge
-   + محرك تخطيط الواجهة وترتيب الكتل وحجم الشعار + الصور التعريفية الثلاث
-   + إنشاء مؤلف جديد مباشرة داخل نافذة إضافة الكتاب + إدارة شاملة للصلاحيات
+   + إدارة نقاط التوزيع والمكتبات (أين تتوفر كتبنا؟) + بانر الفعاليات 3D
+   + نظام الرفوف وشارة «جديد» الذكية + الصور التعريفية الثلاث + إنشاء مؤلف مدمج
    ========================================================================== */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -57,22 +57,28 @@ const DEFAULT_FEATURES = {
   digitalBooks: false
 };
 
+/* الهوية الافتراضية الحمراء الداكنة الملكية (قابلة للتعديل الكامل) */
 const DEFAULT_THEME = {
-  brand: "#144a3f",
+  brand: "#8b1a2b",
   accent: "#b88435",
-  ink: "#1b1814",
-  inkSec: "#585046",
-  bg: "#f6f1e7",
-  bgAlt: "#eae1d1",
-  orb1: "#c8923e",
-  orb2: "#176152",
-  orb3: "#e4bf84",
-  glassAlpha: 62,
+  ink: "#1c1617",
+  inkSec: "#5c4f51",
+  bg: "#f7f2ee",
+  bgAlt: "#ece2dc",
+  orb1: "#c98f46",
+  orb2: "#8b1a2b",
+  orb3: "#e3be9c",
+  glassAlpha: 64,
   animatedBg: true
 };
 
 const THEME_PRESETS = {
-  emerald: { ...DEFAULT_THEME },
+  crimson: { ...DEFAULT_THEME },
+  emerald: {
+    brand: "#144a3f", accent: "#b88435", ink: "#1b1814", inkSec: "#585046",
+    bg: "#f6f1e7", bgAlt: "#eae1d1", orb1: "#c8923e", orb2: "#176152", orb3: "#e4bf84",
+    glassAlpha: 62, animatedBg: true
+  },
   royal: {
     brand: "#1b3b6f", accent: "#c5933a", ink: "#151922", inkSec: "#4d5668",
     bg: "#f2f5fa", bgAlt: "#e3eaf4", orb1: "#3b6eb5", orb2: "#1b3b6f", orb3: "#d8b068",
@@ -81,11 +87,6 @@ const THEME_PRESETS = {
   violet: {
     brand: "#4a2559", accent: "#c08552", ink: "#1d1621", inkSec: "#5a4d62",
     bg: "#f8f4fa", bgAlt: "#ece3f1", orb1: "#8d5ca3", orb2: "#4a2559", orb3: "#ddb084",
-    glassAlpha: 64, animatedBg: true
-  },
-  rose: {
-    brand: "#6b1d2f", accent: "#c28b45", ink: "#1f1517", inkSec: "#5d4c50",
-    bg: "#faf3f4", bgAlt: "#efe2e4", orb1: "#b34d64", orb2: "#6b1d2f", orb3: "#e0b379",
     glassAlpha: 64, animatedBg: true
   },
   sand: {
@@ -110,26 +111,30 @@ const DEFAULT_TERMS = {
 };
 
 const HOME_BLOCK_CATALOG = [
-  { key: "hero", title: "الافتتاحية والعمل البارز (Hero)", desc: "البانر الأدبي في أعلى الرئيسية — عطّله لتفتح الصفحة مباشرة على شبكة الكتب" },
+  { key: "events3d", title: "بانر الفعاليات ثلاثي الأبعاد (3D Carousel)", desc: "عارض فضائي 3D تفاعلي في أعلى الصفحة الرئيسية يدور تلقائياً وباللمس للفعاليات المنشورة" },
+  { key: "hero", title: "الافتتاحية والعمل البارز (Hero)", desc: "البانر الأدبي في أعلى الرئيسية — عطّله لتفتح الصفحة مباشرة على الرفوف أو الفعاليات" },
   { key: "sections", title: "شريط الأقسام السريع", desc: "أزرار التنقل السريع لأقسام الدار وتصنيفاتها" },
-  { key: "latest", title: "أحدث الإصدارات (الشبكة المباشرة)", desc: "عرض أحدث الكتب والأعمال في شبكة مصغّرة مباشرة" },
+  { key: "latest", title: "أحدث الإصدارات (رفوف المكتبة)", desc: "عرض أحدث الكتب والأعمال على رفوف المكتبة الفاخرة أو الشبكة" },
   { key: "featured", title: "مختارات الدار (المميزة)", desc: "الكتب المعلّمة بوسم «ضمن مختارات الدار»" },
   { key: "forYou", title: "مختارة لاهتماماتك", desc: "اقتراحات ذكية تتغير حسب ما يحفظه أو يتصفحه القارئ" },
   { key: "authors", title: "مؤلفو الدار (بطاقات أفقية)", desc: "شريط تعريفي بكتّاب ومؤلفي الدار" },
-  { key: "events", title: "الفعاليات والمعارض", desc: "أحدث معارض الكتب وحفلات التوقيع المنشورة" },
+  { key: "events", title: "الفعاليات والمعارض (البطاقات الكلاسيكية)", desc: "بطاقات المعارض وحفلات التوقيع أسفل الرئيسية" },
   { key: "digitalPromo", title: "بانر المكتبة الرقمية", desc: "يظهر تلقائياً فقط عند تفعيل مفتاح المكتبة الرقمية" }
 ];
 
 const DEFAULT_LAYOUT = {
-  logoHeight: 44,
+  logoHeight: 48,
   colsDesktop: 5,
   colsMobile: 2,
+  newBookDays: 14,
+  defaultDisplayMode: "shelf",
   showRatings: true,
   showSaveBtn: true,
   showQuickCart: true,
   footerMode: "full",
   blockOrder: HOME_BLOCK_CATALOG.map((b) => b.key),
   blocks: {
+    events3d: true,
     hero: true,
     sections: true,
     latest: true,
@@ -145,21 +150,21 @@ const STAFF_PRESETS = {
   support: {
     title: "أخصائي دعم فني وخدمة قراء",
     perms: ["tickets", "reviews"],
-    note: "مناسب للرد على تذاكر الدعم الفني ومراقبة التقييمات دون الوصول لتعديل الكتب أو الأسعار."
+    note: "مناسب للرد على تذاكر الدعم الفني ومراقبة التقييمات والاقتباسات دون الوصول لتعديل الكتب أو الأسعار."
   },
   editor: {
     title: "محرر محتوى وكتالوج",
-    perms: ["catalog", "authors", "events"],
-    note: "مناسب لرفع إصدارات الدار، إضافة المؤلفين، ونشر أخبار المعارض والفعاليات."
+    perms: ["catalog", "authors", "events", "bookstores"],
+    note: "مناسب لرفع إصدارات الدار، إضافة المؤلفين، إدارة نقاط التوزيع، ونشر أخبار المعارض والفعاليات."
   },
   shipping: {
     title: "منسق طلبات وشحن",
-    perms: ["orders", "tickets"],
-    note: "مناسب لمراجعة الفواتير ومواقع التوصيل والتنسيق مع شركات الشحن والرد على استفسارات الطلبات."
+    perms: ["orders", "tickets", "bookstores"],
+    note: "مناسب لمراجعة الفواتير ومواقع التوصيل والتنسيق مع شركات الشحن ونقاط التوزيع."
   },
   supervisor: {
     title: "مشرف تشغيل شامل",
-    perms: ["catalog", "authors", "orders", "tickets", "reviews", "events"],
+    perms: ["catalog", "authors", "orders", "tickets", "reviews", "events", "bookstores"],
     note: "يمتلك جميع الصلاحيات التشغيلية اليومية دون تعديل الهوية أو الكوبونات أو إعدادات المطور."
   }
 };
@@ -186,6 +191,7 @@ const state = {
   sections: [],
   products: [],
   authors: [],
+  bookstores: [],
   subscriptions: [],
   coupons: [],
   plans: [],
@@ -302,13 +308,18 @@ function getNormalizedLayout(raw = {}) {
     }
   });
   baseKeys.forEach((k) => {
-    if (!seen.has(k)) blockOrder.push(k);
+    if (!seen.has(k)) {
+      if (k === "events3d") blockOrder.unshift(k);
+      else blockOrder.push(k);
+    }
   });
 
   return {
-    logoHeight: Math.min(96, Math.max(32, Number(raw.logoHeight ?? state.store?.logoHeight ?? 44) || 44)),
+    logoHeight: Math.min(96, Math.max(32, Number(raw.logoHeight ?? state.store?.logoHeight ?? 48) || 48)),
     colsDesktop: Math.min(6, Math.max(3, Number(raw.colsDesktop ?? 5) || 5)),
     colsMobile: Number(raw.colsMobile) === 3 ? 3 : 2,
+    newBookDays: Math.max(0, Math.min(365, Number(raw.newBookDays ?? 14) || 0)),
+    defaultDisplayMode: raw.defaultDisplayMode === "grid" ? "grid" : "shelf",
     showRatings: raw.showRatings !== false,
     showSaveBtn: raw.showSaveBtn !== false,
     showQuickCart: raw.showQuickCart !== false,
@@ -316,6 +327,15 @@ function getNormalizedLayout(raw = {}) {
     blockOrder,
     blocks
   };
+}
+
+function isBookNewAdmin(product) {
+  const maxDays = getNormalizedLayout(state.store?.layout || {}).newBookDays;
+  if (maxDays <= 0 || !product) return false;
+  const created = toDateObj(product.createdAt);
+  if (!created) return false;
+  const ageDays = (Date.now() - created.getTime()) / 86400000;
+  return ageDays >= 0 && ageDays <= maxDays;
 }
 
 function isSubActive(sub) {
@@ -390,7 +410,13 @@ function hasPerm(key) {
   if (key === "owner_only") return false;
   if (key === "catalog") return state.perms.has("catalog") || state.perms.has("authors");
   if (key === "operations") {
-    return state.perms.has("orders") || state.perms.has("tickets") || state.perms.has("reviews") || state.perms.has("events");
+    return (
+      state.perms.has("orders") ||
+      state.perms.has("tickets") ||
+      state.perms.has("reviews") ||
+      state.perms.has("events") ||
+      state.perms.has("bookstores")
+    );
   }
   return state.perms.has(key);
 }
@@ -401,7 +427,6 @@ function applyPermissionsUI() {
     el.classList.toggle("hidden", !allowed);
   });
 
-  // إخفاء تبويبات فرعية معينة للموظف بحسب صلاحياته الدقيقة
   if (state.role === "staff") {
     const subPermMap = {
       products: "catalog",
@@ -412,6 +437,7 @@ function applyPermissionsUI() {
       tickets: "tickets",
       reviews: "reviews",
       events: "events",
+      bookstores: "bookstores",
       users: "orders"
     };
     Object.entries(subPermMap).forEach(([tab, perm]) => {
@@ -431,7 +457,6 @@ function applyFeatureFlagsUI() {
     $("nav-label-subs").textContent = digitalOn ? "العروض والاشتراكات" : "الكوبونات والعروض";
   }
 
-  // إذا أُغلق الرقمي وكان تبويب الاشتراكات هو النشط، ننتقل تلقائياً لتبويب الكوبونات
   if (!digitalOn) {
     const activeSubsTab = document.querySelector("#view-subs .subtab.active");
     if (activeSubsTab && activeSubsTab.dataset.feature === "digital") {
@@ -443,7 +468,7 @@ function applyFeatureFlagsUI() {
 function applyThemeUI(themeObj = {}) {
   const t = { ...DEFAULT_THEME, ...(themeObj || {}) };
   const root = document.documentElement;
-  const alphaNum = Math.min(88, Math.max(35, Number(t.glassAlpha) || 62));
+  const alphaNum = Math.min(88, Math.max(35, Number(t.glassAlpha) || 64));
 
   root.style.setProperty("--brand", t.brand);
   root.style.setProperty("--accent", t.accent);
@@ -461,7 +486,7 @@ function applyThemeUI(themeObj = {}) {
 function applyBrandingUI() {
   const s = state.store || {};
   const name = s.storeName || "دار صفقات كتابية";
-  const tagline = s.tagline || "إدارة هادئة ومنظمة لإصدارات الدار، الطلبات، والمؤلفين.";
+  const tagline = s.tagline || "إدارة هادئة ومنظمة لإصدارات الدار، الطلبات، نقاط التوزيع، والمؤلفين.";
   const logoUrl = String(s.logoUrl || "").trim();
   const faviconUrl = String(s.faviconUrl || s.siteIconUrl || logoUrl).trim();
 
@@ -600,13 +625,12 @@ async function checkBridgeHealth(showNotify = false) {
 }
 
 /* ==========================================================================
-   7. المصادقة وتحديد الصلاحيات + جلب كامل بيانات اللوحة
+   7. المصادقة وتحديد الصلاحيات + جلب كامل بيانات اللوحة (شاملاً bookstores)
    ========================================================================== */
 
 async function resolveUserRole(user) {
   const email = normalizeEmail(user.email);
 
-  // قراءة إعدادات الصلاحيات والربط الداخلي من Firestore
   const [accessSnap, internalSnap] = await Promise.all([
     getDoc(doc(db, "settings", "access")).catch(() => null),
     getDoc(doc(db, "settings", "internal")).catch(() => null)
@@ -664,6 +688,7 @@ async function loadAllAdminData() {
     sections,
     products,
     authors,
+    bookstores,
     subscriptions,
     coupons,
     plans,
@@ -679,6 +704,7 @@ async function loadAllAdminData() {
     safeGetCollection("sections"),
     safeGetCollection("products"),
     safeGetCollection("authors"),
+    safeGetCollection("bookstores"),
     safeGetCollection("subscriptions"),
     safeGetCollection("coupons"),
     safeGetCollection("plans"),
@@ -702,6 +728,9 @@ async function loadAllAdminData() {
     return (toDateObj(b.createdAt)?.getTime() || 0) - (toDateObj(a.createdAt)?.getTime() || 0);
   });
   state.authors = authors.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+  state.bookstores = bookstores.sort(
+    (a, b) => (Number(a.order) || 999) - (Number(b.order) || 999) || String(a.name || "").localeCompare(String(b.name || ""), "ar")
+  );
   state.subscriptions = subscriptions.sort((a, b) => (toDateObj(b.updatedAt)?.getTime() || 0) - (toDateObj(a.updatedAt)?.getTime() || 0));
   state.coupons = coupons.sort((a, b) => (toDateObj(b.createdAt)?.getTime() || 0) - (toDateObj(a.createdAt)?.getTime() || 0));
   state.plans = plans.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
@@ -736,6 +765,7 @@ function renderAllViews() {
   renderTickets();
   renderReviews();
   renderEvents();
+  renderBookstores();
   renderUsers();
   renderPages();
   renderStaff();
@@ -747,6 +777,7 @@ function renderOverview() {
   const activeProds = state.products.filter((p) => p.trashed !== true);
   const pubProds = activeProds.filter((p) => p.published !== false);
   const visAuthors = state.authors.filter((a) => a.visible !== false);
+  const visStores = state.bookstores.filter((b) => b.visible !== false);
   const activeSubs = state.subscriptions.filter(isSubActive);
   const pendingOrders = state.orders.filter((o) => o.status === "pending");
   const openTickets = state.tickets.filter((t) => t.status === "open");
@@ -755,6 +786,8 @@ function renderOverview() {
   $("stat-products-sub").textContent = `${pubProds.length} منشور في المتجر`;
   $("stat-authors").textContent = state.authors.length;
   $("stat-authors-sub").textContent = `${visAuthors.length} صفحة ظاهرة`;
+  if ($("stat-bookstores")) $("stat-bookstores").textContent = state.bookstores.length;
+  if ($("stat-bookstores-sub")) $("stat-bookstores-sub").textContent = `${visStores.length} مكتبة معتمدة ظاهرة`;
   $("stat-subs").textContent = activeSubs.length;
   $("stat-subs-sub").textContent = `من أصل ${state.subscriptions.length} سجل`;
   $("stat-orders").textContent = pendingOrders.length;
@@ -811,6 +844,7 @@ function renderProducts() {
         tags.push(p.published !== false
           ? `<span class="pill-tag pill-ok">منشور</span>`
           : `<span class="pill-tag pill-warn">مسودة</span>`);
+        if (isBookNewAdmin(p)) tags.push(`<span class="pill-tag pill-new">جديد</span>`);
         if (p.featured) tags.push(`<span class="pill-tag pill-accent">مختارات</span>`);
         if (Number(p.sortOrder) > 0) tags.push(`<span class="pill-tag pill-info">مثبّت #${escapeHtml(p.sortOrder)}</span>`);
         if (p.paperAvailable !== false) tags.push(`<span class="pill-tag pill-neutral">${escapeHtml(formatPrice(effPrice))}</span>`);
@@ -824,8 +858,8 @@ function renderProducts() {
             <div class="item-card-top">
               ${coverHtml}
               <div class="item-body">
-                <h4 class="item-title">${escapeHtml(p.title)}</h4>
-                <p class="item-sub">${escapeHtml(p.authorName || "بدون مؤلف")} · ${escapeHtml(p.sectionName || "غير مصنّف")}</p>
+                <h4 class="item-title safe-text">${escapeHtml(p.title)}</h4>
+                <p class="item-sub safe-text">${escapeHtml(p.authorName || "بدون مؤلف")} · ${escapeHtml(p.sectionName || "غير مصنّف")}</p>
                 <div class="item-tags">${tags.join("")}</div>
               </div>
             </div>
@@ -838,7 +872,7 @@ function renderProducts() {
       }).join("")
     : `<div class="empty-state">
          <p class="empty-state-title">لا توجد أعمال مطابقة</p>
-         <p class="empty-state-desc">أضف أول كتاب أو منتج عبر زر «+ عمل جديد» بالأعلى.</p>
+         <p class="empty-state-desc">أضف أول كتاب أو منتج عبر زر «عمل جديد» بالأعلى.</p>
        </div>`;
 }
 
@@ -860,8 +894,8 @@ function renderAuthors() {
             <div class="item-card-top">
               ${avHtml}
               <div class="item-body">
-                <h4 class="item-title">${escapeHtml(a.name)}</h4>
-                <p class="item-sub">${escapeHtml(a.email || "بدون بريد مرتبط")}</p>
+                <h4 class="item-title safe-text">${escapeHtml(a.name)}</h4>
+                <p class="item-sub safe-text">${escapeHtml(a.email || "بدون بريد مرتبط")}</p>
                 <div class="item-tags">
                   <span class="pill-tag pill-info">${count} أعمال</span>
                   <span class="pill-tag ${a.visible !== false ? "pill-ok" : "pill-warn"}">${a.visible !== false ? "ظاهر" : "مخفي"}</span>
@@ -890,12 +924,12 @@ function renderSections() {
           <article class="row-card">
             <div class="row-main">
               <div class="row-head">
-                <h4 class="row-title">${escapeHtml(s.name)}</h4>
+                <h4 class="row-title safe-text">${escapeHtml(s.name)}</h4>
                 <span class="pill-tag pill-neutral">ترتيب #${escapeHtml(s.order || 1)}</span>
                 <span class="pill-tag pill-info">${count} عمل</span>
                 <span class="pill-tag ${s.visible !== false ? "pill-ok" : "pill-warn"}">${s.visible !== false ? "ظاهر" : "مخفي"}</span>
               </div>
-              <p class="row-sub">${subs.length ? `التصنيفات الفرعية: ${subs.map(escapeHtml).join(" · ")}` : "بدون تصنيفات فرعية"}</p>
+              <p class="row-sub safe-text">${subs.length ? `التصنيفات الفرعية: ${subs.map(escapeHtml).join(" · ")}` : "بدون تصنيفات فرعية"}</p>
             </div>
             <div class="row-actions">
               <button type="button" class="btn btn-soft btn-xs" data-edit-section="${escapeHtml(s.id)}">تعديل</button>
@@ -927,10 +961,10 @@ function renderTrash() {
           <article class="row-card">
             <div class="row-main">
               <div class="row-head">
-                <h4 class="row-title">${escapeHtml(p.title)}</h4>
+                <h4 class="row-title safe-text">${escapeHtml(p.title)}</h4>
                 <span class="pill-tag ${remaining <= 3 ? "pill-danger" : "pill-warn"}">متبقي ${remaining} يوم</span>
               </div>
-              <p class="row-sub">${escapeHtml(p.authorName || "")} · نُقل للمحذوفات في ${escapeHtml(formatDateAr(p.trashedAt))}</p>
+              <p class="row-sub safe-text">${escapeHtml(p.authorName || "")} · نُقل للمحذوفات في ${escapeHtml(formatDateAr(p.trashedAt))}</p>
             </div>
             <div class="row-actions">
               <button type="button" class="btn btn-success btn-xs" data-restore-product="${escapeHtml(p.id)}">استعادة</button>
@@ -967,7 +1001,7 @@ function renderSubscriptions() {
                 <span class="pill-tag ${active ? "pill-ok" : "pill-danger"}">${active ? "نشط" : "منتهي / متوقف"}</span>
                 <span class="pill-tag pill-neutral">${s.lifetime ? "مدى الحياة" : `حتى ${formatDateAr(s.expiresAt)}`}</span>
               </div>
-              ${s.note ? `<p class="row-sub">${escapeHtml(s.note)}</p>` : ""}
+              ${s.note ? `<p class="row-sub safe-text">${escapeHtml(s.note)}</p>` : ""}
             </div>
             <div class="row-actions">
               <button type="button" class="btn btn-soft btn-xs" data-edit-sub="${escapeHtml(s.id)}">تعديل / تمديد</button>
@@ -1018,7 +1052,7 @@ function renderPlans() {
         <article class="item-card">
           <div class="item-body">
             <div class="row-head">
-              <h4 class="item-title">${escapeHtml(p.title)}</h4>
+              <h4 class="item-title safe-text">${escapeHtml(p.title)}</h4>
               ${p.badge ? `<span class="pill-tag pill-accent">${escapeHtml(p.badge)}</span>` : ""}
               <span class="pill-tag ${p.active !== false ? "pill-ok" : "pill-warn"}">${p.active !== false ? "مفعّلة" : "مخفية"}</span>
             </div>
@@ -1032,7 +1066,7 @@ function renderPlans() {
     : `<div class="empty-state"><p class="empty-state-title">لا توجد باقات اشتراك</p></div>`;
 }
 
-/* --- 8.6 الطلبات، التذاكر، التقييمات، الفعاليات، القراء --- */
+/* --- 8.6 الطلبات، التذاكر، التقييمات والاقتباسات، الفعاليات، نقاط التوزيع، القراء --- */
 const ORDER_STATUS_META = {
   pending: { label: "بانتظار المراجعة", cls: "pill-warn" },
   processing: { label: "قيد التجهيز / الشحن", cls: "pill-info" },
@@ -1068,7 +1102,7 @@ function renderOrders() {
                 <span class="pill-tag pill-neutral">${typeLabel}</span>
                 <span class="pill-tag pill-accent">${escapeHtml(formatPrice(o.total))}</span>
               </div>
-              <p class="row-sub">${escapeHtml(o.userName || "عميل")} · ${escapeHtml(o.phone || "")} ${o.city ? `· ${escapeHtml(o.city)}` : ""}</p>
+              <p class="row-sub safe-text">${escapeHtml(o.userName || "عميل")} · ${escapeHtml(o.phone || "")} ${o.city ? `· ${escapeHtml(o.city)}` : ""}</p>
               <div class="row-meta">${escapeHtml(formatDateAr(o.createdAt, true))}</div>
             </div>
             <div class="row-actions">
@@ -1096,12 +1130,12 @@ function renderTickets() {
         <article class="row-card">
           <div class="row-main">
             <div class="row-head">
-              <h4 class="row-title">${escapeHtml(t.subject)}</h4>
+              <h4 class="row-title safe-text">${escapeHtml(t.subject)}</h4>
               <span class="pill-tag ${t.status === "replied" ? "pill-ok" : t.status === "closed" ? "pill-neutral" : "pill-warn"}">
                 ${t.status === "replied" ? "تم الرد" : t.status === "closed" ? "مغلقة" : "مفتوحة"}
               </span>
             </div>
-            <p class="row-sub">${escapeHtml(t.userName || "")} (${escapeHtml(t.userEmail || "")})</p>
+            <p class="row-sub safe-text">${escapeHtml(t.userName || "")} (${escapeHtml(t.userEmail || "")})</p>
             <div class="row-meta">${escapeHtml(formatDateAr(t.createdAt, true))}</div>
           </div>
           <div class="row-actions">
@@ -1123,23 +1157,28 @@ function renderReviews() {
   });
 
   listEl.innerHTML = list.length
-    ? list.map((r) => `
-        <article class="row-card">
-          <div class="row-main">
-            <div class="row-head">
-              <h4 class="row-title">${escapeHtml(r.productTitle || "كتاب")}</h4>
-              <span class="pill-tag pill-accent">${"★".repeat(Math.min(5, Math.max(1, Number(r.rating) || 5)))}</span>
-              <span class="pill-tag ${r.hidden ? "pill-danger" : "pill-ok"}">${r.hidden ? "مخفي" : "ظاهر"}</span>
+    ? list.map((r) => {
+        const quoteText = String(r.quote || "").trim();
+        return `
+          <article class="row-card">
+            <div class="row-main">
+              <div class="row-head">
+                <h4 class="row-title safe-text">${escapeHtml(r.productTitle || "كتاب")}</h4>
+                <span class="pill-tag pill-accent">${"★".repeat(Math.min(5, Math.max(1, Number(r.rating) || 5)))}</span>
+                <span class="pill-tag ${r.hidden ? "pill-danger" : "pill-ok"}">${r.hidden ? "مخفي" : "ظاهر"}</span>
+                ${quoteText ? `<span class="pill-tag pill-info">يتضمن اقتباساً</span>` : ""}
+              </div>
+              <p class="row-sub safe-text"><strong>${escapeHtml(r.userName || "قارئ")}:</strong> ${escapeHtml(r.comment || "")}</p>
+              ${quoteText ? `<div class="review-quote-preview safe-text">«${escapeHtml(quoteText)}»</div>` : ""}
+              <div class="row-meta">${escapeHtml(r.userEmail || "")} · ${escapeHtml(formatDateAr(r.createdAt, true))}</div>
             </div>
-            <p class="row-sub"><strong>${escapeHtml(r.userName || "قارئ")}:</strong> ${escapeHtml(r.comment || "")}</p>
-            <div class="row-meta">${escapeHtml(r.userEmail || "")} · ${escapeHtml(formatDateAr(r.createdAt, true))}</div>
-          </div>
-          <div class="row-actions">
-            <button type="button" class="btn btn-soft btn-xs" data-toggle-review="${escapeHtml(r.id)}">${r.hidden ? "إظهار" : "إخفاء"}</button>
-            ${r.userId ? `<button type="button" class="btn btn-ghost btn-xs" data-restrict-reviewer="${escapeHtml(r.userId)}">تقييد الحساب</button>` : ""}
-            <button type="button" class="btn btn-danger btn-xs" data-del-review="${escapeHtml(r.id)}">حذف</button>
-          </div>
-        </article>`).join("")
+            <div class="row-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-toggle-review="${escapeHtml(r.id)}">${r.hidden ? "إظهار" : "إخفاء"}</button>
+              ${r.userId ? `<button type="button" class="btn btn-ghost btn-xs" data-restrict-reviewer="${escapeHtml(r.userId)}">تقييد الحساب</button>` : ""}
+              <button type="button" class="btn btn-danger btn-xs" data-del-review="${escapeHtml(r.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
     : `<div class="empty-state"><p class="empty-state-title">لا توجد تقييمات</p></div>`;
 }
 
@@ -1152,10 +1191,10 @@ function renderEvents() {
           ${ev.imageUrl ? `<img src="${escapeHtml(ev.imageUrl)}" style="width:100%;height:140px;object-fit:cover;border-radius:12px;" alt="" loading="lazy">` : ""}
           <div class="item-body">
             <div class="row-head">
-              <h4 class="item-title">${escapeHtml(ev.title)}</h4>
+              <h4 class="item-title safe-text">${escapeHtml(ev.title)}</h4>
               <span class="pill-tag ${ev.published !== false ? "pill-ok" : "pill-warn"}">${ev.published !== false ? "منشورة" : "مسودة"}</span>
             </div>
-            <p class="item-sub">${escapeHtml(ev.date || "")} ${ev.location ? `· ${escapeHtml(ev.location)}` : ""}</p>
+            <p class="item-sub safe-text">${escapeHtml(ev.date || "")} ${ev.location ? `· ${escapeHtml(ev.location)}` : ""}</p>
           </div>
           <div class="item-actions">
             <button type="button" class="btn btn-soft btn-xs" data-edit-event="${escapeHtml(ev.id)}">تعديل</button>
@@ -1163,6 +1202,48 @@ function renderEvents() {
           </div>
         </article>`).join("")
     : `<div class="empty-state"><p class="empty-state-title">لا توجد فعاليات معلنة</p></div>`;
+}
+
+/* --- نقاط التوزيع والمكتبات (أين تتوفر كتبنا؟) --- */
+function renderBookstores() {
+  const grid = $("list-bookstores");
+  if (!grid) return;
+  const q = String($("search-bookstores")?.value || "").trim().toLowerCase();
+  const list = state.bookstores.filter((b) =>
+    !q || `${b.name || ""} ${b.city || ""} ${b.region || ""} ${b.country || ""} ${b.address || ""}`.toLowerCase().includes(q)
+  );
+
+  grid.innerHTML = list.length
+    ? list.map((b) => {
+        const loc = [b.city, b.region, b.country].filter(Boolean).join(" · ");
+        const logoHtml = b.logoUrl
+          ? `<img src="${escapeHtml(b.logoUrl)}" class="item-logo" alt="" loading="lazy">`
+          : `<div class="item-logo"><span class="ms-icon" style="font-size:28px;">storefront</span></div>`;
+        return `
+          <article class="item-card">
+            <div class="item-card-top">
+              ${logoHtml}
+              <div class="item-body">
+                <h4 class="item-title safe-text">${escapeHtml(b.name)}</h4>
+                <p class="item-sub safe-text">${escapeHtml(loc || "بدون موقع محدد")}</p>
+                <div class="item-tags">
+                  <span class="pill-tag ${b.visible !== false ? "pill-ok" : "pill-warn"}">${b.visible !== false ? "ظاهرة للقراء" : "مخفية"}</span>
+                  ${b.mapsUrl ? `<span class="pill-tag pill-info">خريطة</span>` : ""}
+                  ${b.whatsapp ? `<span class="pill-tag pill-accent">واتساب</span>` : ""}
+                </div>
+              </div>
+            </div>
+            <div class="item-actions">
+              <button type="button" class="btn btn-soft btn-xs" data-edit-bookstore="${escapeHtml(b.id)}">تعديل</button>
+              <button type="button" class="btn btn-danger btn-xs" data-del-bookstore="${escapeHtml(b.id)}">حذف</button>
+            </div>
+          </article>`;
+      }).join("")
+    : `<div class="empty-state">
+         <span class="ms-icon" style="font-size:40px;color:var(--brand);opacity:.5;margin-bottom:6px;">storefront</span>
+         <p class="empty-state-title">لا توجد نقاط توزيع مضافة بعد</p>
+         <p class="empty-state-desc">أضف المكتبات التي تتوفر فيها كتب الدار لتظهر للقراء في قسم «أين تتوفر كتبنا؟».</p>
+       </div>`;
 }
 
 function renderUsers() {
@@ -1176,7 +1257,7 @@ function renderUsers() {
         <article class="row-card">
           <div class="row-main">
             <div class="row-head">
-              <h4 class="row-title">${escapeHtml(u.name || "قارئ")}</h4>
+              <h4 class="row-title safe-text">${escapeHtml(u.name || "قارئ")}</h4>
               ${u.banned ? `<span class="pill-tag pill-danger">محظور</span>` : ""}
               ${u.reviewRestricted ? `<span class="pill-tag pill-warn">مقيّد من التقييم</span>` : ""}
             </div>
@@ -1203,7 +1284,7 @@ function renderPages() {
         <article class="row-card">
           <div class="row-main">
             <div class="row-head">
-              <h4 class="row-title">${escapeHtml(pg.title)}</h4>
+              <h4 class="row-title safe-text">${escapeHtml(pg.title)}</h4>
               <span class="pill-tag pill-neutral" dir="ltr">${escapeHtml(pg.id)}</span>
               <span class="pill-tag ${pg.published !== false ? "pill-ok" : "pill-warn"}">${pg.published !== false ? "منشورة" : "مخفية"}</span>
             </div>
@@ -1226,7 +1307,7 @@ function renderStaff() {
           <article class="row-card">
             <div class="row-main">
               <div class="row-head">
-                <h4 class="row-title">${escapeHtml(st.name || st.id)}</h4>
+                <h4 class="row-title safe-text">${escapeHtml(st.name || st.id)}</h4>
                 <span class="pill-tag pill-info">${escapeHtml(st.title || "موظف")}</span>
                 <span class="pill-tag ${st.active !== false ? "pill-ok" : "pill-danger"}">${st.active !== false ? "نشط" : "موقوف"}</span>
               </div>
@@ -1319,9 +1400,11 @@ function hydrateAllForms() {
   $("set-social-x").value = s.social?.x || "";
   $("set-social-facebook").value = s.social?.facebook || "";
 
-  // 2. تخطيط الواجهة والكتل وحجم الشعار
+  // 2. تخطيط الواجهة والكتل وحجم الشعار ونظام الرفوف وشارة جديد
   $("lay-logo-height").value = layout.logoHeight;
   syncLogoPreviewInLayout(s.logoUrl, layout.logoHeight);
+  $("lay-default-display-mode").value = layout.defaultDisplayMode;
+  $("lay-new-book-days").value = layout.newBookDays;
   $("lay-cols-desktop").value = String(layout.colsDesktop);
   $("lay-cols-mobile").value = String(layout.colsMobile);
   $("lay-footer-mode").value = layout.footerMode;
@@ -1397,8 +1480,8 @@ function hydrateThemeInputs(t) {
     if ($(id)) $(id).value = val;
     if ($(`${id}-val`)) $(`${id}-val`).textContent = val;
   });
-  $("thm-glass-alpha").value = t.glassAlpha ?? 62;
-  $("thm-glass-alpha-val").textContent = `${t.glassAlpha ?? 62}%`;
+  $("thm-glass-alpha").value = t.glassAlpha ?? 64;
+  $("thm-glass-alpha-val").textContent = `${t.glassAlpha ?? 64}%`;
   $("thm-animated-bg").checked = t.animatedBg !== false;
 }
 
@@ -1413,7 +1496,7 @@ function readThemeFromInputs() {
     orb1: $("thm-orb1").value,
     orb2: $("thm-orb2").value,
     orb3: $("thm-orb3").value,
-    glassAlpha: Number($("thm-glass-alpha").value) || 62,
+    glassAlpha: Number($("thm-glass-alpha").value) || 64,
     animatedBg: $("thm-animated-bg").checked
   };
 }
@@ -1451,7 +1534,6 @@ function populateProductAuthorSelect(selectedAuthorId = "", searchQuery = "") {
     sel.value = "";
   }
 
-  // إظهار شريط اقتراح إنشاء المؤلف إذا بحث عن اسم غير موجود
   const notFound = $("prod-author-notfound");
   if (notFound) {
     notFound.classList.toggle("hidden", !(q.length >= 2 && filtered.length === 0));
@@ -1508,7 +1590,6 @@ function openProductModal(productId = null) {
   $("prod-title").value = p?.title || "";
   $("prod-slug").value = p?.slug || "";
 
-  // تعبئة الأقسام
   const secSel = $("prod-section");
   if (state.sections.length) {
     secSel.innerHTML = state.sections.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("");
@@ -1518,16 +1599,13 @@ function openProductModal(productId = null) {
   }
   populateProductSubsections(secSel.value, p?.subsection || "");
 
-  // تعبئة المؤلفين + تصفير البحث
   $("prod-author-search").value = "";
   populateProductAuthorSelect(p?.authorId || "", "");
 
-  // الغلاف
   $("prod-cover-url").value = p?.coverUrl || "";
   $("prod-cover-key").value = p?.coverKey || "";
   setPreviewImage("preview-prod-cover", "preview-prod-cover-empty", p?.coverUrl || "");
 
-  // مفاتيح التوفر والسعر والترتيب
   $("prod-published").checked = p ? p.published !== false : true;
   $("prod-featured").checked = Boolean(p?.featured);
   $("prod-paper-available").checked = p ? p.paperAvailable !== false : true;
@@ -1559,7 +1637,6 @@ function openProductModal(productId = null) {
   openModal("modal-product");
 }
 
-/* حفظ مؤلف جديد مباشرة من داخل نافذة إضافة الكتاب وربطه فوراً */
 async function handleSaveInlineAuthor() {
   const name = $("ia-name").value.trim();
   if (!name) {
@@ -1676,8 +1753,33 @@ async function handleSaveProduct(e) {
 }
 
 /* ==========================================================================
-   11. النوافذ الفرعية الأخرى (القسم، المؤلف، الاشتراك، الكوبون، الباقة، الطلب...)
+   11. النوافذ الفرعية (نقطة التوزيع، القسم، المؤلف، الاشتراك، الكوبون، الطلب...)
    ========================================================================== */
+
+function openBookstoreModal(id = null) {
+  const b = id ? state.bookstores.find((x) => x.id === id) : null;
+  $("form-bookstore").reset();
+  $("modal-bookstore-title").textContent = b ? `تعديل مكتبة: ${b.name}` : "إضافة مكتبة / نقطة توزيع";
+  $("bs-id").value = b?.id || "";
+  $("bs-name").value = b?.name || "";
+  $("bs-order").value = b?.order ?? (state.bookstores.length + 1);
+  $("bs-logo-url").value = b?.logoUrl || "";
+  $("bs-logo-key").value = b?.logoKey || "";
+  setPreviewImage("preview-bs-logo", "preview-bs-logo-empty", b?.logoUrl || "");
+  $("bs-country").value = b?.country || "";
+  $("bs-region").value = b?.region || "";
+  $("bs-city").value = b?.city || "";
+  $("bs-address").value = b?.address || "";
+  $("bs-maps-url").value = b?.mapsUrl || "";
+  $("bs-whatsapp").value = b?.whatsapp || "";
+  $("bs-phone").value = b?.phone || "";
+  $("bs-website").value = b?.website || "";
+  $("bs-email").value = b?.email || "";
+  $("bs-hours").value = b?.hours || "";
+  $("bs-notes").value = b?.notes || "";
+  $("bs-visible").checked = b ? b.visible !== false : true;
+  openModal("modal-bookstore");
+}
 
 function openSectionModal(id = null) {
   const s = id ? state.sections.find((x) => x.id === id) : null;
@@ -1806,7 +1908,6 @@ function openOrderModal(orderId) {
     <div class="detail-block"><strong>المحتويات:</strong>\n${itemsHtml}</div>
   `;
 
-  // خرائط جوجل، واتساب العميل، والبريد
   const mapUrl = o.locationUrl || o.mapsUrl || o.location?.mapsUrl || "";
   const mapBtn = $("btn-order-map");
   if (mapUrl) {
@@ -1834,7 +1935,6 @@ function openOrderModal(orderId) {
     mailBtn.classList.add("hidden");
   }
 
-  // الإيصال المرفق
   const recWrap = $("order-receipt-wrap");
   if (o.receiptUrl) {
     $("order-receipt-img").src = o.receiptUrl;
@@ -1844,7 +1944,6 @@ function openOrderModal(orderId) {
     recWrap.classList.add("hidden");
   }
 
-  // زر اعتماد اشتراك رقمي فوري
   $("btn-approve-sub-order").classList.toggle("hidden", !(o.type === "subscription" && o.status !== "completed"));
   openModal("modal-order");
 }
@@ -1939,7 +2038,6 @@ function activateSubtab(viewId, subtabName) {
    ========================================================================== */
 
 function bindEvents() {
-  // المصادقة
   const triggerLogin = async () => {
     try {
       await signInWithPopup(auth, googleProvider);
@@ -1962,7 +2060,6 @@ function bindEvents() {
     showToast("تم تسجيل الخروج", "", "info");
   });
 
-  // الشريط العلوي والتنقل
   $("btn-bridge-health")?.addEventListener("click", () => checkBridgeHealth(true));
   $("btn-test-bridge-diag")?.addEventListener("click", () => checkBridgeHealth(true));
   $("btn-test-bridge-settings")?.addEventListener("click", () => {
@@ -1989,17 +2086,16 @@ function bindEvents() {
     });
   });
 
-  // أزرار الإجراءات السريعة
   $$("[data-quick-action]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const act = btn.dataset.quickAction;
       if (act === "new-product") openProductModal();
+      else if (act === "new-bookstore") openBookstoreModal();
       else if (act === "manual-sub") openSubManualModal();
       else if (act === "new-coupon") openCouponModal();
     });
   });
 
-  // أزرار الإضافة والفلاتر
   $("btn-add-product")?.addEventListener("click", () => openProductModal());
   $("btn-add-author")?.addEventListener("click", () => openAuthorModal());
   $("btn-add-section")?.addEventListener("click", () => openSectionModal());
@@ -2007,6 +2103,7 @@ function bindEvents() {
   $("btn-add-coupon")?.addEventListener("click", () => openCouponModal());
   $("btn-add-plan")?.addEventListener("click", () => openPlanModal());
   $("btn-add-event")?.addEventListener("click", () => openEventModal());
+  $("btn-add-bookstore")?.addEventListener("click", () => openBookstoreModal());
   $("btn-add-page")?.addEventListener("click", () => openPageModal());
   $("btn-add-staff")?.addEventListener("click", () => openStaffModal());
 
@@ -2021,9 +2118,9 @@ function bindEvents() {
   $("search-tickets")?.addEventListener("input", renderTickets);
   $("filter-tickets-status")?.addEventListener("change", renderTickets);
   $("filter-reviews-status")?.addEventListener("change", renderReviews);
+  $("search-bookstores")?.addEventListener("input", renderBookstores);
   $("search-users")?.addEventListener("input", renderUsers);
 
-  // تنظيف سلة المحذوفات المنتهية
   $("btn-purge-expired-trash")?.addEventListener("click", async () => {
     const expired = state.products.filter((p) => {
       if (p.trashed !== true) return false;
@@ -2093,7 +2190,6 @@ function bindEvents() {
     }
   });
 
-  // رفع غلاف الكتاب والملفات الرقمية
   $("file-prod-cover")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2147,6 +2243,67 @@ function bindEvents() {
 
   $("form-product")?.addEventListener("submit", handleSaveProduct);
 
+  /* === رفع شعار نقطة التوزيع / المكتبة وحفظها === */
+  $("file-bs-logo")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await uploadFileToBridge(file, "bookstores");
+      $("bs-logo-url").value = res.url;
+      $("bs-logo-key").value = res.key;
+      setPreviewImage("preview-bs-logo", "preview-bs-logo-empty", res.url);
+      showToast("تم رفع شعار المكتبة", "", "success", 2200);
+    } catch (err) {
+      showToast("فشل الرفع", err.message, "error");
+    } finally {
+      e.target.value = "";
+    }
+  });
+  $("bs-logo-url")?.addEventListener("input", (e) => setPreviewImage("preview-bs-logo", "preview-bs-logo-empty", e.target.value));
+
+  $("form-bookstore")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = $("bs-id").value;
+    const name = $("bs-name").value.trim();
+    if (!name) return;
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    setBtnLoading(btn, true, "جاري الحفظ...");
+    try {
+      const payload = {
+        name,
+        slug: slugify(name, "store"),
+        order: Number($("bs-order").value) || 999,
+        logoUrl: $("bs-logo-url").value.trim(),
+        logoKey: $("bs-logo-key").value.trim(),
+        country: $("bs-country").value.trim(),
+        region: $("bs-region").value.trim(),
+        city: $("bs-city").value.trim(),
+        address: $("bs-address").value.trim(),
+        mapsUrl: $("bs-maps-url").value.trim(),
+        whatsapp: $("bs-whatsapp").value.trim(),
+        phone: $("bs-phone").value.trim(),
+        website: $("bs-website").value.trim(),
+        email: $("bs-email").value.trim(),
+        hours: $("bs-hours").value.trim(),
+        notes: $("bs-notes").value.trim(),
+        visible: $("bs-visible").checked,
+        updatedAt: serverTimestamp()
+      };
+
+      if (id) await updateDoc(doc(db, "bookstores", id), payload);
+      else await addDoc(collection(db, "bookstores"), { ...payload, createdAt: serverTimestamp() });
+
+      closeAllModals();
+      showToast("تم حفظ نقطة التوزيع", `أصبحت «${name}» ظاهرة للقراء في قسم «أين تتوفر كتبنا؟».`, "success");
+      await loadAllAdminData();
+    } catch (err) {
+      showToast("تعذّر الحفظ", err.message, "error");
+    } finally {
+      setBtnLoading(btn, false);
+    }
+  });
+
   /* === رفع الصور التعريفية الثلاث (الشعار + الأيقونة المربعة + صورة المشاركة) === */
   const handleLogoUpload = async (file) => {
     if (!file) return;
@@ -2158,7 +2315,7 @@ function bindEvents() {
       $("dev-logo-key").value = res.key;
       setPreviewImage("preview-store-logo", "preview-store-logo-empty", res.url);
       setPreviewImage("preview-dev-logo", "preview-dev-logo-empty", res.url);
-      syncLogoPreviewInLayout(res.url, Number($("lay-logo-height").value) || 44);
+      syncLogoPreviewInLayout(res.url, Number($("lay-logo-height").value) || 48);
       showToast("تم رفع الشعار الرئيسي", "اضغط حفظ لاعتماده في المتجر واللوحة.", "success");
     } catch (err) {
       showToast("فشل رفع الشعار", err.message, "error");
@@ -2172,7 +2329,7 @@ function bindEvents() {
     $("dev-logo-key").value = "";
     setPreviewImage("preview-store-logo", "preview-store-logo-empty", "");
     setPreviewImage("preview-dev-logo", "preview-dev-logo-empty", "");
-    syncLogoPreviewInLayout("", Number($("lay-logo-height").value) || 44);
+    syncLogoPreviewInLayout("", Number($("lay-logo-height").value) || 48);
   };
 
   $("file-store-logo")?.addEventListener("change", (e) => { handleLogoUpload(e.target.files?.[0]); e.target.value = ""; });
@@ -2180,7 +2337,6 @@ function bindEvents() {
   $("btn-remove-logo")?.addEventListener("click", handleLogoRemove);
   $("btn-remove-dev-logo")?.addEventListener("click", handleLogoRemove);
 
-  // 2. الأيقونة المربعة لمحركات البحث (Favicon)
   $("file-seo-favicon")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2202,7 +2358,6 @@ function bindEvents() {
     setPreviewImage("preview-seo-favicon", "preview-seo-favicon-empty", "");
   });
 
-  // 3. صورة المشاركة التعريفية للمنصات (OG Image)
   $("file-seo-og")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2224,7 +2379,6 @@ function bindEvents() {
     setPreviewImage("preview-og-image", "preview-og-empty", "");
   });
 
-  // رفع صورة المؤلف والفعالية
   $("file-auth-photo")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2261,9 +2415,8 @@ function bindEvents() {
 
   /* === نماذج الحفظ في استوديو المطور والإعدادات === */
 
-  // 1. تخطيط الواجهة وحجم الشعار وترتيب الكتل
   $("lay-logo-height")?.addEventListener("input", (e) => {
-    const px = Number(e.target.value) || 44;
+    const px = Number(e.target.value) || 48;
     state.draftLayout.logoHeight = px;
     syncLogoPreviewInLayout($("dev-logo-url").value || state.store?.logoUrl, px);
   });
@@ -2292,6 +2445,8 @@ function bindEvents() {
     state.draftLayout = structuredClone(DEFAULT_LAYOUT);
     $("lay-logo-height").value = DEFAULT_LAYOUT.logoHeight;
     syncLogoPreviewInLayout(state.store?.logoUrl, DEFAULT_LAYOUT.logoHeight);
+    $("lay-default-display-mode").value = DEFAULT_LAYOUT.defaultDisplayMode;
+    $("lay-new-book-days").value = DEFAULT_LAYOUT.newBookDays;
     $("lay-cols-desktop").value = String(DEFAULT_LAYOUT.colsDesktop);
     $("lay-cols-mobile").value = String(DEFAULT_LAYOUT.colsMobile);
     $("lay-footer-mode").value = DEFAULT_LAYOUT.footerMode;
@@ -2308,7 +2463,9 @@ function bindEvents() {
     setBtnLoading(btn, true, "جاري تطبيق التخطيط...");
     try {
       const layoutPayload = {
-        logoHeight: Number($("lay-logo-height").value) || 44,
+        logoHeight: Number($("lay-logo-height").value) || 48,
+        defaultDisplayMode: $("lay-default-display-mode").value === "grid" ? "grid" : "shelf",
+        newBookDays: Math.max(0, Math.min(365, Number($("lay-new-book-days").value) || 0)),
         colsDesktop: Number($("lay-cols-desktop").value) || 5,
         colsMobile: Number($("lay-cols-mobile").value) === 3 ? 3 : 2,
         footerMode: $("lay-footer-mode").value || "full",
@@ -2325,7 +2482,8 @@ function bindEvents() {
       }, { merge: true });
 
       state.store.layout = layoutPayload;
-      showToast("تم حفظ التخطيط", "تطبّقت إعدادات الشعار والأعمدة وترتيب الكتل على المتجر فوراً.", "success");
+      renderProducts();
+      showToast("تم حفظ التخطيط", "تطبّقت إعدادات الرفوف وشارة «جديد» وبانر 3D وترتيب الكتل على المتجر فوراً.", "success");
     } catch (err) {
       showToast("خطأ في الحفظ", err.message, "error");
     } finally {
@@ -2333,7 +2491,6 @@ function bindEvents() {
     }
   });
 
-  // 2. الهوية والتواصل والشحن
   $("form-branding")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector('button[type="submit"]');
@@ -2369,7 +2526,6 @@ function bindEvents() {
     }
   });
 
-  // 3. مفاتيح التشغيل والدفع
   $("form-dev-flags")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector('button[type="submit"]');
@@ -2404,7 +2560,6 @@ function bindEvents() {
     }
   });
 
-  // 4. الصور التعريفية الثلاث و SEO
   $("form-seo")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector('button[type="submit"]');
@@ -2438,7 +2593,6 @@ function bindEvents() {
     }
   });
 
-  // 5. استوديو الألوان الحي
   $$('#form-dev-theme input[type="color"]').forEach((inp) => {
     inp.addEventListener("input", () => {
       if ($(`${inp.id}-val`)) $(`${inp.id}-val`).textContent = inp.value;
@@ -2482,7 +2636,6 @@ function bindEvents() {
     }
   });
 
-  // 6. محرر المصطلحات الحية
   $("form-dev-terms")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector('button[type="submit"]');
@@ -2511,7 +2664,6 @@ function bindEvents() {
     }
   });
 
-  // 7. البنية السحابية والملكية
   $("form-internal")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const url = $("int-bridge-url").value.trim().replace(/\/+$/, "");
@@ -2537,7 +2689,7 @@ function bindEvents() {
     });
   });
 
-  /* === حفظ النوافذ المنبثقة (القسم، المؤلف، الاشتراك، الكوبون، الباقة، الطلب...) === */
+  /* === حفظ النوافذ الفرعية === */
 
   $("form-section")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2843,7 +2995,6 @@ function bindEvents() {
     await loadAllAdminData();
   });
 
-  // التأكيد وإغلاق النوافذ
   $("btn-confirm-ok")?.addEventListener("click", async () => {
     const cb = state.confirmCallback;
     closeAllModals();
@@ -2858,10 +3009,10 @@ function bindEvents() {
     if (e.key === "Escape") closeAllModals();
   });
 
-  // تفويض النقرات للعناصر الديناميكية في الجداول والبطاقات
+  // تفويض النقرات لجميع العناصر الديناميكية
   document.addEventListener("click", async (e) => {
     const el = e.target.closest(
-      "[data-edit-product],[data-toggle-pub],[data-trash-product],[data-restore-product],[data-purge-product],[data-edit-author],[data-del-author],[data-edit-section],[data-del-section],[data-edit-sub],[data-del-sub],[data-edit-coupon],[data-del-coupon],[data-edit-plan],[data-del-plan],[data-open-order],[data-open-ticket],[data-toggle-review],[data-restrict-reviewer],[data-del-review],[data-edit-event],[data-del-event],[data-toggle-review-restrict],[data-toggle-ban],[data-edit-page],[data-del-page],[data-edit-staff],[data-del-staff]"
+      "[data-edit-product],[data-toggle-pub],[data-trash-product],[data-restore-product],[data-purge-product],[data-edit-author],[data-del-author],[data-edit-section],[data-del-section],[data-edit-sub],[data-del-sub],[data-edit-coupon],[data-del-coupon],[data-edit-plan],[data-del-plan],[data-open-order],[data-open-ticket],[data-toggle-review],[data-restrict-reviewer],[data-del-review],[data-edit-event],[data-del-event],[data-edit-bookstore],[data-del-bookstore],[data-toggle-review-restrict],[data-toggle-ban],[data-edit-page],[data-del-page],[data-edit-staff],[data-del-staff]"
     );
     if (!el) return;
 
@@ -2909,6 +3060,18 @@ function bindEvents() {
       return askConfirm("حذف مؤلف", `هل تريد حذف صفحة المؤلف «${a.name}»؟`, async () => {
         await deleteFileFromBridge(a.photoKey);
         await deleteDoc(doc(db, "authors", a.id));
+        showToast("تم الحذف", "", "info");
+        await loadAllAdminData();
+      });
+    }
+
+    if (el.dataset.editBookstore) return openBookstoreModal(el.dataset.editBookstore);
+    if (el.dataset.delBookstore) {
+      const b = state.bookstores.find((x) => x.id === el.dataset.delBookstore);
+      if (!b) return;
+      return askConfirm("حذف نقطة التوزيع", `هل تريد حذف «${b.name}» من قائمة نقاط التوزيع؟`, async () => {
+        await deleteFileFromBridge(b.logoKey);
+        await deleteDoc(doc(db, "bookstores", b.id));
         showToast("تم الحذف", "", "info");
         await loadAllAdminData();
       });
