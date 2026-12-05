@@ -1,7 +1,8 @@
 /* ==========================================================================
    دار صفقات كتابية — المحرك السيادي المحدّث للوحة التحكم (safaqat-admin)
    الجزء 1 من 2:
-   - Firebase v10 + جسر Cloudflare R2 + محرك الربط المرن الفوري مع تطبيق «ص»
+   - Firebase v10 + جسر Cloudflare R2 + محرك الربط المرن والمحصّن مع تطبيق «ص»
+   - فحص تلقائي لملفات الكتب الرقمية وحالة الجسر قبل المزامنة مع «ص»
    - منظومة الكوبونات الذكية + صانع الباقات (Bundles) + الهدية التلقائية
    - أدوات الإكسسوارات المستقلة + الغلاف الخلفي (360°) + بوابة «انشر معنا» + تنبيهات التوفر
    ========================================================================== */
@@ -41,7 +42,6 @@ const FIREBASE_CONFIG = {
   storageBucket: "safaqat-kitabiya.firebasestorage.app"
 };
 
-// إحداثيات بوابة الربط السحابي مع تطبيق «ص» (تعمل فقط عند تفعيل الربط وإدخال مفتاح API)
 const SAAD_PROJECT_ID = "saad-app01";
 const SAAD_FIREBASE_KEY = "AIzaSyDb6xRfUCCyU5fsV-_uKrZF6Xnxsaw7dSg";
 const SAAD_COMMIT_URL = `https://firestore.googleapis.com/v1/projects/${SAAD_PROJECT_ID}/databases/(default)/documents:commit?key=${SAAD_FIREBASE_KEY}`;
@@ -280,6 +280,11 @@ function escapeHtml(value) {
 
 function normalizeEmail(email) {
   return String(email || "").trim().toLowerCase();
+}
+
+function getCleanBridgeUrl() {
+  const raw = String(state.bridgeUrl || DEFAULT_BRIDGE_URL).trim().replace(/\/+$/, "");
+  return /^https?:\/\//i.test(raw) ? raw : DEFAULT_BRIDGE_URL;
 }
 
 function cleanPhone(phone) {
@@ -645,7 +650,7 @@ async function uploadFileToBridge(file, folder = "general") {
   formData.append("file", file);
   formData.append("folder", folder);
 
-  const res = await fetch(`${state.bridgeUrl.replace(/\/+$/, "")}/upload`, {
+  const res = await fetch(`${getCleanBridgeUrl()}/upload`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
     body: formData
@@ -662,7 +667,7 @@ async function deleteFileFromBridge(key) {
   if (!key || !state.user) return;
   try {
     const token = await state.user.getIdToken();
-    await fetch(`${state.bridgeUrl.replace(/\/+$/, "")}/delete`, {
+    await fetch(`${getCleanBridgeUrl()}/delete`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -680,7 +685,7 @@ async function checkBridgeHealth(showNotify = false) {
   const label = $("bridge-label");
   const diagStatus = $("diag-bridge-status");
   const diagR2 = $("diag-r2-status");
-  const baseUrl = state.bridgeUrl.replace(/\/+$/, "");
+  const baseUrl = getCleanBridgeUrl();
 
   if (dot) dot.className = "status-dot dot-busy";
   if (label) label.textContent = "جاري الفحص...";
@@ -691,13 +696,26 @@ async function checkBridgeHealth(showNotify = false) {
     const data = await res.json().catch(() => ({}));
     const ok = res.ok && data.ok !== false;
     const r2Ok = data.r2Connected !== false && data.bucketBound !== false;
+    const saadReady = data.saadCompatible === true;
 
     if (ok) {
       if (dot) dot.className = "status-dot dot-ok";
       if (label) label.textContent = "الجسر متصل";
-      if (diagStatus) diagStatus.textContent = "متصل ويعمل بكفاءة ✓";
+      if (diagStatus) {
+        diagStatus.textContent = saadReady
+          ? "متصل ومحدّث لبوابة «ص» ✓"
+          : "متصل (ينقصه تحديث بوابة «ص» في Cloudflare)";
+      }
       if (diagR2) diagR2.textContent = r2Ok ? "حاوية R2 مربوطة وجاهزة ✓" : "تحقق من ربط SAFAQAT_BUCKET";
-      if (showNotify) showToast("الجسر السحابي متصل", "الاتصال بـ Cloudflare Worker وحاوية R2 سليم.", "success");
+      if (showNotify) {
+        showToast(
+          saadReady ? "الجسر السحابي متصل ومحدّث ✓" : "الجسر متصل لكنه على نسخة قديمة",
+          saadReady ? "الاتصال بـ Cloudflare Worker وحاوية R2 وبوابة قراءة «ص» سليم." : "تحقق من نشر التحديث الأخير لمستودع safaqat-bridge على Cloudflare.",
+          saadReady ? "success" : "warning",
+          4800
+        );
+      }
+      return { ok: true, r2Ok, saadReady };
     } else {
       throw new Error(data.error || "استجابة غير صالحة");
     }
@@ -707,13 +725,12 @@ async function checkBridgeHealth(showNotify = false) {
     if (diagStatus) diagStatus.textContent = `تعذّر الاتصال (${err.message})`;
     if (diagR2) diagR2.textContent = "غير معروف";
     if (showNotify) showToast("خلل في الجسر السحابي", err.message, "error");
+    return { ok: false, r2Ok: false, saadReady: false };
   }
 }
 
 /* ==========================================================================
    7. محرك الربط والمزامنة الفورية مع تطبيق «ص» (saad-app01)
-   - مرن بالكامل: يعمل عند تفعيل الربط ويتوقف فوراً عند فصل المفتاح
-   - يدفع الكتب الرقمية والمجانية، يحذفها، ويزامن الاشتراكات لحظياً
    ========================================================================== */
 
 function isSaadSyncActive(kind = "any") {
@@ -737,7 +754,7 @@ function buildSaadAuthWrite() {
 
 function buildSaadPartnerConnectedWrite() {
   const pid = state.saadConfig.partnerId;
-  const bridge = state.bridgeUrl.replace(/\/+$/, "");
+  const bridge = getCleanBridgeUrl();
   return {
     update: {
       name: `${SAAD_DOC_BASE}/partners/${pid}`,
@@ -771,16 +788,20 @@ async function commitToSaad(writes) {
 
 async function syncBookToSaad(bookId, bookData) {
   if (!isSaadSyncActive("books")) return { skipped: true };
-  if (bookData.itemKind === "accessory") return { skipped: true };
+  if (isProductAccessory(bookData)) return { skipped: true };
 
-  // إذا كان الكتاب غير رقمي أو محذوفاً أو مسودة، نحذفه من تطبيق ص ليظل الكتالوج نظيفاً
   if (!bookData.digitalAvailable || bookData.trashed === true || bookData.published === false) {
     return deleteBookFromSaad(bookId);
   }
 
   const pid = state.saadConfig.partnerId;
   const saadDocId = `${pid}_${bookId}`;
-  const keyOrUrl = String(bookData.epubKey || bookData.epubUrl || "").toLowerCase();
+  const epubKey = String(bookData.epubKey || "").trim();
+  const rawExternalUrl = String(bookData.epubUrl || "").trim();
+
+  // عند وجود ملف مرفوع في R2 (epubKey) نترك fileUrl فارغاً لكي يقرأ تطبيق «ص» عبر بوابة /read المحمية دائماً
+  const safeFileUrl = epubKey ? "" : rawExternalUrl;
+  const keyOrUrl = (epubKey || rawExternalUrl).toLowerCase();
   const format = keyOrUrl.endsWith(".epub") ? "epub" : "pdf";
 
   const writes = [
@@ -791,14 +812,15 @@ async function syncBookToSaad(bookId, bookData) {
         name: `${SAAD_DOC_BASE}/books/${saadDocId}`,
         fields: {
           partnerId: { stringValue: pid },
+          sourceBookId: { stringValue: String(bookId) },
           title: { stringValue: String(bookData.title || "") },
           authorName: { stringValue: String(bookData.authorName || "") },
           category: { stringValue: String(bookData.sectionName || bookData.subsection || "") },
           format: { stringValue: format },
           coverUrl: { stringValue: String(bookData.coverUrl || "") },
           summary: { stringValue: String(bookData.summary || "") },
-          fileUrl: { stringValue: String(bookData.epubUrl || "") },
-          externalId: { stringValue: String(bookData.epubKey || bookId) },
+          fileUrl: { stringValue: safeFileUrl },
+          externalId: { stringValue: String(epubKey || bookId) },
           freeRead: { booleanValue: Boolean(bookData.freeRead) },
           kidsFriendly: { booleanValue: false },
           published: { booleanValue: bookData.published !== false },
@@ -810,7 +832,7 @@ async function syncBookToSaad(bookId, bookData) {
   ];
 
   await commitToSaad(writes);
-  return { synced: true };
+  return { synced: true, hasFile: Boolean(epubKey || safeFileUrl) };
 }
 
 async function deleteBookFromSaad(bookId) {
@@ -881,13 +903,15 @@ async function syncAllToSaadNow() {
   }
 
   const btn = $("btn-saad-sync-all");
-  setBtnLoading(btn, true, "جاري المزامنة مع ص...");
+  setBtnLoading(btn, true, "جاري الفحص والمزامنة...");
 
   try {
-    // 1. التحقق وتفعيل حالة «تم الربط» في لوحة ص
+    const health = await checkBridgeHealth(false);
+
     await commitToSaad([buildSaadAuthWrite(), buildSaadPartnerConnectedWrite()]);
 
     let syncedBooks = 0;
+    let missingFiles = 0;
     let syncedSubs = 0;
 
     if (state.saadConfig.autoSyncBooks !== false) {
@@ -895,8 +919,9 @@ async function syncAllToSaadNow() {
         (p) => p.trashed !== true && p.published !== false && p.digitalAvailable === true && !isProductAccessory(p)
       );
       for (const b of digitalBooks) {
-        await syncBookToSaad(b.id, b);
+        const res = await syncBookToSaad(b.id, b);
         syncedBooks += 1;
+        if (res.synced && !res.hasFile) missingFiles += 1;
       }
     }
 
@@ -915,7 +940,17 @@ async function syncAllToSaadNow() {
     }, { merge: true });
 
     updateSaadStatusUI();
-    showToast("تمت المزامنة مع تطبيق «ص» ✓", `تمت مزامنة ${syncedBooks} كتاب رقمي و ${syncedSubs} اشتراك، وتحوّلت حالتك في ص إلى «تم الربط».`, "success", 5200);
+
+    const warnings = [];
+    if (!health.saadReady) warnings.push("تأكد من نشر تحديث safaqat-bridge على Cloudflare");
+    if (missingFiles > 0) warnings.push(`يوجد ${missingFiles} كتاب رقمي بدون ملف PDF/EPUB مرفوع`);
+
+    showToast(
+      "تمت المزامنة مع تطبيق «ص» ✓",
+      `تمت مزامنة ${syncedBooks} كتاب رقمي و ${syncedSubs} اشتراك.${warnings.length ? ` تنبيه: ${warnings.join(" · ")}.` : ""}`,
+      warnings.length ? "warning" : "success",
+      6000
+    );
   } catch (err) {
     showToast("فشل الاتصال بتطبيق ص", err.message, "error", 5500);
   } finally {
@@ -1182,7 +1217,8 @@ function renderProducts() {
         if (!isAcc && p.backCoverUrl) tags.push(`<span class="pill-tag pill-info">360° خلفي</span>`);
         if (p.paperAvailable !== false) tags.push(`<span class="pill-tag pill-neutral">${escapeHtml(formatPrice(effPrice))}</span>`);
         if (!isAcc && p.digitalAvailable) {
-          tags.push(`<span class="pill-tag pill-info">${p.freeRead ? "رقمي مجاني في ص" : "اشتراك في ص"}</span>`);
+          const hasDigitalFile = Boolean(String(p.epubKey || p.epubUrl || "").trim());
+          tags.push(`<span class="pill-tag ${hasDigitalFile ? "pill-info" : "pill-danger"}">${hasDigitalFile ? (p.freeRead ? "رقمي مجاني في ص ✓" : "اشتراك في ص ✓") : "رقمي بدون ملف!"}</span>`);
         }
         if (p.stock !== null && p.stock !== undefined && p.stock !== "" && Number(p.stock) <= 0) {
           tags.push(`<span class="pill-tag pill-danger">نفدت الكمية</span>`);
@@ -1912,7 +1948,7 @@ function hydrateAllForms() {
   $("term-location-hint").value = terms.locationHint;
 
   // 9. البنية السحابية والملكية
-  $("int-bridge-url").value = state.bridgeUrl;
+  $("int-bridge-url").value = getCleanBridgeUrl();
   $("sys-owner-email").value = state.ownerEmail;
 }
 
@@ -2090,7 +2126,9 @@ function openProductModal(productId = null) {
   $("prod-author-free").checked = p ? p.authorFree !== false : true;
   $("prod-epub-key").value = p?.epubKey || "";
   $("prod-epub-url").value = p?.epubUrl || "";
-  $("label-prod-epub").textContent = p?.epubKey || p?.epubUrl ? "تم رفع ملف الكتاب ✓" : "لم يتم رفع ملف";
+  $("label-prod-epub").textContent = p?.epubKey
+    ? `تم رفع ملف الكتاب ✓ (${String(p.epubKey).split("/").pop()})`
+    : (p?.epubUrl ? "تم ربط رابط ملف خارجي ✓" : "لم يتم رفع ملف");
   $("prod-preview-url").value = p?.previewUrl || "";
   $("prod-preview-key").value = p?.previewKey || "";
   $("label-prod-preview").textContent = p?.previewUrl ? "تم رفع العينة ✓" : "لا توجد عينة";
@@ -2170,6 +2208,8 @@ async function handleSaveProduct(e) {
     const tags = $("prod-tags").value.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
     const accColors = $("prod-acc-colors").value.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
     const accSizes = $("prod-acc-sizes").value.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
+    const epubKey = itemKind === "accessory" ? "" : $("prod-epub-key").value.trim();
+    const epubUrl = itemKind === "accessory" ? "" : (epubKey ? "" : $("prod-epub-url").value.trim());
 
     const payload = {
       title,
@@ -2204,8 +2244,8 @@ async function handleSaveProduct(e) {
       sortOrder: $("prod-sort-order").value !== "" ? Number($("prod-sort-order").value) : null,
       freeRead: itemKind === "accessory" ? false : $("prod-free-read").checked,
       authorFree: itemKind === "accessory" ? false : $("prod-author-free").checked,
-      epubKey: itemKind === "accessory" ? "" : $("prod-epub-key").value.trim(),
-      epubUrl: itemKind === "accessory" ? "" : $("prod-epub-url").value.trim(),
+      epubKey,
+      epubUrl,
       previewUrl: itemKind === "accessory" ? "" : $("prod-preview-url").value.trim(),
       previewKey: itemKind === "accessory" ? "" : $("prod-preview-key").value.trim(),
       summary: $("prod-summary").value.trim(),
@@ -2232,17 +2272,24 @@ async function handleSaveProduct(e) {
 
     // مزامنة لحظية مع تطبيق «ص» إذا كان الربط مفعلاً
     let saadMsg = "";
+    let toastType = "success";
     if (isSaadSyncActive("books") && itemKind === "book") {
       try {
         const res = await syncBookToSaad(savedId, payload);
-        if (res.synced) saadMsg = " وتمت مزامنته فوراً مع تطبيق «ص» ✓";
+        if (res.synced) {
+          saadMsg = res.hasFile
+            ? " وتمت مزامنته فوراً مع تطبيق «ص» ✓"
+            : " (تنبيه: زُومن مع ص لكن بدون ملف PDF/EPUB مرفوع!)";
+          if (!res.hasFile) toastType = "warning";
+        }
       } catch (syncErr) {
         saadMsg = ` (تنبيه مزامنة ص: ${syncErr.message})`;
+        toastType = "warning";
       }
     }
 
     closeAllModals();
-    showToast("تم الحفظ بنجاح", `«${title}» جاهز الآن${saadMsg}`, "success");
+    showToast("تم الحفظ بنجاح", `«${title}» جاهز الآن${saadMsg}`, toastType, 4500);
     await loadAllAdminData();
   } catch (err) {
     showToast("خطأ في الحفظ", err.message, "error");
@@ -2731,7 +2778,7 @@ function bindEvents() {
   $("btn-bridge-health")?.addEventListener("click", () => checkBridgeHealth(true));
   $("btn-test-bridge-diag")?.addEventListener("click", () => checkBridgeHealth(true));
   $("btn-test-bridge-settings")?.addEventListener("click", () => {
-    const url = $("int-bridge-url").value.trim();
+    const url = $("int-bridge-url").value.trim().replace(/\/+$/, "");
     if (url) state.bridgeUrl = url;
     checkBridgeHealth(true);
   });
@@ -2908,7 +2955,7 @@ function bindEvents() {
     try {
       const res = await uploadFileToBridge(file, "books");
       $("prod-epub-key").value = res.key || "";
-      $("prod-epub-url").value = res.url || "";
+      $("prod-epub-url").value = "";
       $("label-prod-epub").textContent = `تم الرفع ✓ (${file.name})`;
       showToast("تم رفع الكتاب الرقمي", file.name, "success");
     } catch (err) {
@@ -3074,7 +3121,6 @@ function bindEvents() {
   });
 
   $("btn-saad-sync-all")?.addEventListener("click", async () => {
-    // حفظ ما في الحقول أولاً قبل المزامنة
     state.saadConfig = {
       enabled: $("saad-enabled").checked,
       partnerId: $("saad-partner-id").value.trim(),
@@ -3431,6 +3477,9 @@ function bindEvents() {
     if (!url) return;
     await setDoc(doc(db, "settings", "internal"), { bridgeUrl: url, updatedAt: serverTimestamp() }, { merge: true });
     state.bridgeUrl = url;
+    if (isSaadSyncActive("any")) {
+      await commitToSaad([buildSaadAuthWrite(), buildSaadPartnerConnectedWrite()]).catch(() => {});
+    }
     showToast("تم تحديث رابط الجسر السحابي", "", "success");
     checkBridgeHealth(false);
   });
