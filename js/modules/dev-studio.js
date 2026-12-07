@@ -25,9 +25,12 @@ import {
 import {
   AppStore,
   DEFAULT_LABELS,
+  DEFAULT_BRANDING,
+  saveBranding,
   saveLabels,
   saveRuntimeSettings,
-  savePublicSettings
+  savePublicSettings,
+  applyDynamicThemeAndChrome
 } from "../core/store.js";
 import {
   refreshIcons,
@@ -40,9 +43,9 @@ import {
   formatDateArabic
 } from "../core/ui.js";
 
-const LABEL_DESCRIPTIONS = {
-  appName: "الاسم الجذري للتطبيق (حالياً: ص)",
-  siteName: "الاسم الرسمي للموقع والدار",
+const LABEL_FIELDS = {
+  appName: "اسم التطبيق الجذري (حالياً: ص)",
+  siteName: "الاسم الرسمي للدار والموقع",
   controlTitle: "عنوان لوحة التحكم",
   booksSection: "مسمى قسم الكتب والإصدارات",
   ebooksSection: "مسمى قسم الكتب الإلكترونية",
@@ -50,15 +53,17 @@ const LABEL_DESCRIPTIONS = {
   authorsSection: "مسمى قسم المؤلفين",
   offersSection: "مسمى قسم العروض والباكجات",
   eventsSection: "مسمى قسم المعارض والفعاليات",
-  podcastSection: "مسمى قسم البودكاست",
+  distributionSection: "مسمى قسم نقاط التوزيع والمكتبات",
   readInAppBtn: "نص زر القراءة في التطبيق",
-  buyPaperBtn: "نص زر شراء النسخة الورقية",
+  buyPaperBtn: "نص زر إضافة النسخة الورقية للسلة",
   confirmWhatsappBtn: "نص زر تأكيد الطلب عبر واتساب",
-  similarBooksTitle: "عنوان قسم الكتب المقترحة أسفل صفحة الكتاب"
+  similarBooksTitle: "عنوان قسم الأعمال المشابهة",
+  appPromoTitle: "عنوان قسم ترويج تطبيق ص",
+  appPromoSubtitle: "وصف قسم ترويج تطبيق ص"
 };
 
 let state = {
-  tab: "accounts", // accounts | labels | runtime | releases | storage
+  tab: "branding", // branding | labels | seo | accounts | storage
   devAccounts: [],
   adminAccounts: [],
   releases: [],
@@ -66,17 +71,20 @@ let state = {
   storageStats: null,
   storageFiles: [],
   storagePrefix: "",
-  bridgeHealth: null
+  bridgeHealth: null,
+  generatedSitemap: "",
+  sitemapCounts: { books: 0, authors: 0, categories: 0 }
 };
 
-export async function render(container) {
+export async function render(container, ctx = {}) {
+  ctx.restoreMainDock?.();
+  ctx.setHeadingActions?.("");
+
   if (!isDeveloper()) {
     container.innerHTML = `
-      <div class="glass-card section-card">
-        <div class="empty-state">
-          <i data-lucide="shield-off"></i>
-          <p>هذا القسم مقصور على حسابات المطور فقط.</p>
-        </div>
+      <div class="glass-card empty-state">
+        <i data-lucide="shield-off"></i>
+        <p>هذا القسم غير متاح لحسابك.</p>
       </div>
     `;
     refreshIcons(container);
@@ -84,282 +92,371 @@ export async function render(container) {
   }
 
   await loadTabData();
-  renderView(container);
+  renderView(container, ctx);
 }
 
 async function loadTabData() {
   if (state.tab === "accounts") {
-    const [dSnap, aSnap] = await Promise.all([
-      getDocs(collection(db, "dev_accounts")),
-      getDocs(collection(db, "admin_accounts"))
+    const [dSnap, aSnap, secSnap] = await Promise.all([
+      getDocs(collection(db, "dev_accounts")).catch(() => ({ docs: [] })),
+      getDocs(collection(db, "admin_accounts")).catch(() => ({ docs: [] })),
+      getDoc(doc(db, "settings", "dev_studio")).catch(() => null)
     ]);
     state.devAccounts = dSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
     state.adminAccounts = aSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
-  } else if (state.tab === "runtime") {
-    const secSnap = await getDoc(doc(db, "settings", "dev_studio")).catch(() => null);
     state.devSecrets = secSnap?.exists() ? secSnap.data() : {};
-  } else if (state.tab === "releases") {
-    const snap = await getDocs(collection(db, "app_releases"));
-    state.releases = snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => Number(b.versionCode || 0) - Number(a.versionCode || 0));
   } else if (state.tab === "storage") {
-    const [health, statsRes, filesRes] = await Promise.all([
+    const [relSnap, health, statsRes, filesRes] = await Promise.all([
+      getDocs(collection(db, "app_releases")).catch(() => ({ docs: [] })),
       getBridgeHealth().catch(() => ({ ok: false })),
       getStorageStats().catch(() => null),
       listStorageFiles(state.storagePrefix).catch(() => ({ files: [] }))
     ]);
+    state.releases = relSnap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => Number(b.versionCode || 0) - Number(a.versionCode || 0));
     state.bridgeHealth = health;
     state.storageStats = statsRes?.stats || null;
     state.storageFiles = filesRes?.files || [];
+  } else if (state.tab === "seo") {
+    await buildLiveSitemapXml();
   }
 }
 
-function renderView(container) {
+function renderView(container, ctx) {
   container.innerHTML = `
-    <div class="toolbar-row">
-      <div class="tabs-bar">
-        <button class="tab-btn ${state.tab === "accounts" ? "active" : ""}" data-dev-tab="accounts">
-          <i data-lucide="shield-check"></i>
-          <span>حسابات المطور والإدارة</span>
-        </button>
-        <button class="tab-btn ${state.tab === "labels" ? "active" : ""}" data-dev-tab="labels">
-          <i data-lucide="type"></i>
-          <span>محرر المسميات الجذري</span>
-        </button>
-        <button class="tab-btn ${state.tab === "runtime" ? "active" : ""}" data-dev-tab="runtime">
-          <i data-lucide="cpu"></i>
-          <span>التشغيل والدفع والصيانة</span>
-        </button>
-        <button class="tab-btn ${state.tab === "releases" ? "active" : ""}" data-dev-tab="releases">
-          <i data-lucide="smartphone"></i>
-          <span>التحديث الداخلي للتطبيق (APK)</span>
-        </button>
-        <button class="tab-btn ${state.tab === "storage" ? "active" : ""}" data-dev-tab="storage">
-          <i data-lucide="hard-drive"></i>
-          <span>خزنة R2 والجسر السحابي</span>
-        </button>
-      </div>
+    <div class="filter-pills-row">
+      <button type="button" class="filter-pill ${state.tab === "branding" ? "active" : ""}" data-dev-tab="branding">
+        الهوية والألوان والزجاجية
+      </button>
+      <button type="button" class="filter-pill ${state.tab === "labels" ? "active" : ""}" data-dev-tab="labels">
+        محرر المسميات
+      </button>
+      <button type="button" class="filter-pill ${state.tab === "seo" ? "active" : ""}" data-dev-tab="seo">
+        الفهرسة وخريطة Sitemap
+      </button>
+      <button type="button" class="filter-pill ${state.tab === "accounts" ? "active" : ""}" data-dev-tab="accounts">
+        الحسابات والتشغيل والصيانة
+      </button>
+      <button type="button" class="filter-pill ${state.tab === "storage" ? "active" : ""}" data-dev-tab="storage">
+        التحديث الداخلي وخزنة R2
+      </button>
     </div>
 
-    ${state.tab === "accounts" ? renderAccountsTab() : ""}
+    ${state.tab === "branding" ? renderBrandingTab() : ""}
     ${state.tab === "labels" ? renderLabelsTab() : ""}
-    ${state.tab === "runtime" ? renderRuntimeTab() : ""}
-    ${state.tab === "releases" ? renderReleasesTab() : ""}
-    ${state.tab === "storage" ? renderStorageTab() : ""}
+    ${state.tab === "seo" ? renderSeoTab() : ""}
+    ${state.tab === "accounts" ? renderAccountsRuntimeTab() : ""}
+    ${state.tab === "storage" ? renderStorageReleasesTab() : ""}
   `;
 
   container.querySelectorAll("[data-dev-tab]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       state.tab = btn.getAttribute("data-dev-tab");
       await loadTabData();
-      renderView(container);
+      renderView(container, ctx);
     });
   });
 
-  if (state.tab === "accounts") bindAccountsTab(container);
-  if (state.tab === "labels") bindLabelsTab(container);
-  if (state.tab === "runtime") bindRuntimeTab(container);
-  if (state.tab === "releases") bindReleasesTab(container);
-  if (state.tab === "storage") bindStorageTab(container);
+  if (state.tab === "branding") bindBrandingTab(container, ctx);
+  if (state.tab === "labels") bindLabelsTab(container, ctx);
+  if (state.tab === "seo") bindSeoTab(container, ctx);
+  if (state.tab === "accounts") bindAccountsRuntimeTab(container, ctx);
+  if (state.tab === "storage") bindStorageReleasesTab(container, ctx);
 
   refreshIcons(container);
 }
 
 /* ============================================================================
- * 1. حسابات المطور الاحتياطية وحسابات إدارة الدار
+ * 1. الهوية البصرية الثلاثية + الألوان + الزجاجية + الواجهة + بطاقة المطور
  * ========================================================================== */
 
-function renderAccountsTab() {
+function renderBrandingTab() {
+  const b = AppStore.branding;
+  const hero = b.hero || DEFAULT_BRANDING.hero;
+  const promo = b.appPromo || DEFAULT_BRANDING.appPromo;
+  const devCredit = b.developerCredit || DEFAULT_BRANDING.developerCredit;
+  const extSub = b.externalSubCenter || DEFAULT_BRANDING.externalSubCenter;
+
   return `
     <div class="two-col-grid">
+      <!-- الألوان والزجاجية والنقوش (معاينة فورية) -->
       <section class="glass-card section-card">
-        <div class="section-header">
-          <h3 class="section-title"><i data-lucide="key-round"></i><span>حسابات المطور الاحتياطية (سرية)</span></h3>
-          <button id="btn-add-dev-acc" class="btn btn-gold btn-sm">
-            <i data-lucide="plus"></i>
-            <span>إضافة مطور احتياطي</span>
-          </button>
-        </div>
-
-        <div class="switch-row" style="margin-bottom:10px;">
-          <div>
-            <strong class="ltr-text">${PRIMARY_DEV_EMAIL}</strong>
-            <div class="text-muted" style="font-size:0.78rem;">الحساب الأساسي المحمي (غير قابل للحذف)</div>
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="palette"></i><span>الألوان والزجاجية والنقوش الفضائية</span></h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">اللون الأساسي للهوية</label>
+            <input type="color" id="br-primary" class="form-control" style="height:46px;padding:4px;" value="${escapeHtml(b.primaryColor || "#C62828")}" />
           </div>
-          <span class="badge badge-gold">أساسي</span>
-        </div>
-
-        ${state.devAccounts.map((acc) => `
-          <div class="switch-row" style="margin-bottom:8px;">
-            <div>
-              <strong class="ltr-text">${escapeHtml(acc.email)}</strong>
-              <div class="text-muted" style="font-size:0.78rem;">${escapeHtml(acc.note || "حساب احتياطي")}</div>
-            </div>
-            <div class="actions-inline">
-              <span class="badge ${acc.active ? "badge-success" : "badge-danger"}">${acc.active ? "نشط" : "موقوف"}</span>
-              ${acc.email !== PRIMARY_DEV_EMAIL ? `
-                <button class="btn btn-danger btn-sm" data-del-dev="${escapeHtml(acc.email)}">
-                  <i data-lucide="trash-2"></i>
-                  <span>حذف</span>
-                </button>
-              ` : ""}
-            </div>
+          <div class="form-group">
+            <label class="form-label">اللون الثانوي الغامق (للتدرج)</label>
+            <input type="color" id="br-dark" class="form-control" style="height:46px;padding:4px;" value="${escapeHtml(b.primaryDark || "#A51D24")}" />
           </div>
-        `).join("")}
+          <div class="form-group full-span">
+            <label class="form-label">درجة ضبابية الزجاج (Blur): <strong id="br-blur-val">${b.glassBlurPx ?? 22}px</strong></label>
+            <input type="range" id="br-blur" min="8" max="36" step="2" value="${b.glassBlurPx ?? 22}" />
+          </div>
+          <div class="form-group full-span">
+            <label class="form-label">شفافية البطاقات الزجاجية: <strong id="br-op-val">${Math.round((b.glassOpacity ?? 0.78) * 100)}%</strong></label>
+            <input type="range" id="br-op" min="0.55" max="0.96" step="0.02" value="${b.glassOpacity ?? 0.78}" />
+          </div>
+          <div class="form-group full-span">
+            <label class="form-label">وضوح النقوش الفضائية بالخلفية: <strong id="br-motif-val">${Math.round((b.motifOpacity ?? 0.055) * 1000) / 10}%</strong></label>
+            <input type="range" id="br-motif" min="0" max="0.14" step="0.005" value="${b.motifOpacity ?? 0.055}" />
+          </div>
+        </div>
       </section>
 
+      <!-- الصور الرسمية الأربع (البانر، المشاركة، الأيقونة، وأيقونة تطبيق ص 3D) -->
       <section class="glass-card section-card">
-        <div class="section-header">
-          <h3 class="section-title"><i data-lucide="shield"></i><span>حسابات إدارة الدار (المدراء)</span></h3>
-          <button id="btn-add-admin-acc" class="btn btn-primary btn-sm">
-            <i data-lucide="plus"></i>
-            <span>إضافة حساب إدارة</span>
-          </button>
-        </div>
-
-        <div class="switch-row" style="margin-bottom:10px;">
-          <div>
-            <strong class="ltr-text">${PRIMARY_ADMIN_EMAIL}</strong>
-            <div class="text-muted" style="font-size:0.78rem;">حساب الإدارة الأساسي للدار</div>
-          </div>
-          <span class="badge badge-info">إدارة رئيسية</span>
-        </div>
-
-        ${state.adminAccounts.map((acc) => `
-          <div class="switch-row" style="margin-bottom:8px;">
-            <div>
-              <strong class="ltr-text">${escapeHtml(acc.email)}</strong>
-              <div class="text-muted" style="font-size:0.78rem;">${escapeHtml(acc.name || "مدير إضافي")}</div>
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="images"></i><span>الشعارات والأيقونات الرسمية</span></h3>
+        <div class="form-group" style="gap:10px;">
+          <div class="upload-box">
+            <label class="form-label">1. الشعار الرسمي للبانر (يظهر في بانر الموقع ولوحة التحكم)</label>
+            <div class="upload-preview-row">
+              <img id="prev-logo" class="upload-thumb ${b.logoUrl ? "" : "hidden"}" style="height:44px;width:auto;background:var(--brand-500);padding:6px;" src="${escapeHtml(b.logoUrl || "")}" alt="" />
+              <input type="file" id="up-logo" accept="image/*" class="form-control" style="flex:1;" />
             </div>
-            <div class="actions-inline">
-              <span class="badge ${acc.active ? "badge-success" : "badge-danger"}">${acc.active ? "نشط" : "موقوف"}</span>
-              ${acc.email !== PRIMARY_ADMIN_EMAIL ? `
-                <button class="btn btn-danger btn-sm" data-del-admin="${escapeHtml(acc.email)}">
-                  <i data-lucide="trash-2"></i>
-                  <span>حذف</span>
-                </button>
-              ` : ""}
-            </div>
+            <small id="st-logo" class="form-hint"></small>
           </div>
-        `).join("")}
+
+          <div class="upload-box">
+            <label class="form-label">2. صورة المعاينة الافتراضية عند مشاركة رابط الموقع (OG Image)</label>
+            <div class="upload-preview-row">
+              <img id="prev-og" class="upload-thumb ${b.ogImageUrl ? "" : "hidden"}" style="height:48px;width:86px;" src="${escapeHtml(b.ogImageUrl || "")}" alt="" />
+              <input type="file" id="up-og" accept="image/*" class="form-control" style="flex:1;" />
+            </div>
+            <small id="st-og" class="form-hint">عند مشاركة رابط كتاب محدد تُستخدم صورة غلاف الكتاب تلقائياً.</small>
+          </div>
+
+          <div class="upload-box">
+            <label class="form-label">3. أيقونة محركات البحث وتثبيت تطبيق الويب (Favicon & PWA)</label>
+            <div class="upload-preview-row">
+              <img id="prev-fav" class="upload-thumb ${b.faviconUrl ? "" : "hidden"}" style="height:46px;width:46px;" src="${escapeHtml(b.faviconUrl || "")}" alt="" />
+              <input type="file" id="up-fav" accept="image/*" class="form-control" style="flex:1;" />
+            </div>
+            <small id="st-fav" class="form-hint"></small>
+          </div>
+
+          <div class="upload-box">
+            <label class="form-label">4. أيقونة تطبيق «ص» ثلاثية الأبعاد (تطفو وتدور 360° بكل الاتجاهات)</label>
+            <div class="upload-preview-row">
+              <img id="prev-appicon" class="upload-thumb ${b.appIconUrl ? "" : "hidden"}" style="height:46px;width:46px;" src="${escapeHtml(b.appIconUrl || "")}" alt="" />
+              <input type="file" id="up-appicon" accept="image/*" class="form-control" style="flex:1;" />
+            </div>
+            <small id="st-appicon" class="form-hint"></small>
+          </div>
+        </div>
       </section>
+
+      <!-- نصوص الواجهة العلوية (Hero) مع إمكانية إخفاء النص وبقاء الكتب 360° -->
+      <section class="glass-card section-card">
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="layout-template"></i><span>قسم الواجهة العلوي (Hero)</span></h3>
+        <div class="form-grid">
+          <div class="form-group full-span">
+            <div class="switch-row">
+              <span>إظهار نص الترحيب العلوي (عند إخفائه تبقى الكتب البارزة 360° فقط)</span>
+              <label class="switch-control">
+                <input type="checkbox" id="hr-show" ${hero.showText !== false ? "checked" : ""} />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group full-span"><label class="form-label">الشارة العلوية</label><input type="text" id="hr-badge" class="form-control" value="${escapeHtml(hero.badge || "")}" /></div>
+          <div class="form-group full-span"><label class="form-label">العنوان الرئيسي</label><input type="text" id="hr-title" class="form-control" value="${escapeHtml(hero.title || "")}" /></div>
+          <div class="form-group full-span"><label class="form-label">الوصف الفرعي</label><textarea id="hr-sub" class="form-control">${escapeHtml(hero.subtitle || "")}</textarea></div>
+        </div>
+      </section>
+
+      <!-- قسم «ليه تثبّت تطبيق ص؟» + بطاقة المطور + مركز الاشتراكات الخارجي -->
+      <section class="glass-card section-card">
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="sparkles"></i><span>ترويج تطبيق «ص»، بطاقة المطور، ومركز الاشتراكات</span></h3>
+        <div class="form-grid">
+          <div class="form-group full-span">
+            <div class="switch-row">
+              <span>إظهار بطاقة ترويج تطبيق «ص» ثلاثية الأبعاد بالموقع</span>
+              <label class="switch-control">
+                <input type="checkbox" id="pr-on" ${promo.enabled !== false ? "checked" : ""} />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group full-span"><label class="form-label">عنوان الترويج</label><input type="text" id="pr-title" class="form-control" value="${escapeHtml(promo.title || "")}" /></div>
+          <div class="form-group full-span"><label class="form-label">الوصف</label><textarea id="pr-sub" class="form-control" style="min-height:66px;">${escapeHtml(promo.subtitle || "")}</textarea></div>
+          <div class="form-group full-span"><label class="form-label">مزايا التطبيق (كل ميزة في سطر)</label><textarea id="pr-feats" class="form-control">${escapeHtml((promo.features || []).join("\n"))}</textarea></div>
+
+          <div class="form-group full-span" style="border-top:1px solid var(--glass-border);padding-top:12px;">
+            <div class="switch-row">
+              <span>إظهار بطاقة المطور القابلة للنقر فوق سطر الحقوق</span>
+              <label class="switch-control">
+                <input type="checkbox" id="dc-on" ${devCredit.enabled ? "checked" : ""} />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group"><label class="form-label">العبارة التمهيدية</label><input type="text" id="dc-pre" class="form-control" value="${escapeHtml(devCredit.prefix || "تطوير وبرمجة")}" /></div>
+          <div class="form-group"><label class="form-label">اسم المطور</label><input type="text" id="dc-name" class="form-control" value="${escapeHtml(devCredit.name || "راوي الشمال")}" /></div>
+          <div class="form-group full-span"><label class="form-label">رابط المطور عند النقر</label><input type="url" id="dc-url" class="form-control ltr-text" value="${escapeHtml(devCredit.url || "")}" placeholder="https://..." /></div>
+
+          <div class="form-group full-span" style="border-top:1px solid var(--glass-border);padding-top:12px;">
+            <div class="switch-row">
+              <span>مركز بيع الاشتراكات الخارجي (مخفي افتراضياً)</span>
+              <label class="switch-control">
+                <input type="checkbox" id="ex-on" ${extSub.enabled ? "checked" : ""} />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group"><label class="form-label">اسم المتجر / المنصة الخارجية</label><input type="text" id="ex-name" class="form-control" value="${escapeHtml(extSub.name || "")}" placeholder="مثال: متجر سلة" /></div>
+          <div class="form-group"><label class="form-label">الرابط</label><input type="url" id="ex-url" class="form-control ltr-text" value="${escapeHtml(extSub.url || "")}" /></div>
+          <div class="form-group full-span">
+            <label class="form-label">أيقونة المركز الخارجي</label>
+            <input type="file" id="up-ext-icon" accept="image/*" class="form-control" />
+            <small id="st-ext-icon" class="form-hint">${extSub.iconUrl ? "الأيقونة مرفوعة." : ""}</small>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <button type="button" id="btn-reset-branding" class="btn btn-ghost">
+        <i data-lucide="rotate-ccw"></i><span>استعادة الهوية الافتراضية</span>
+      </button>
+      <button type="button" id="btn-save-branding" class="btn btn-primary btn-lg">
+        <i data-lucide="save"></i><span>اعتماد الهوية في الموقع واللوحة</span>
+      </button>
     </div>
   `;
 }
 
-function bindAccountsTab(container) {
-  container.querySelector("#btn-add-dev-acc").onclick = () => {
-    openModal({
-      title: "إضافة حساب مطور احتياطي",
-      icon: "key-round",
-      size: "sm",
-      bodyHtml: `
-        <div class="form-group">
-          <label class="form-label">البريد الإلكتروني الاحتياطي (Google) *</label>
-          <input type="email" id="new-dev-email" class="form-control ltr-text" placeholder="backup@gmail.com" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">ملاحظة تعريفية</label>
-          <input type="text" id="new-dev-note" class="form-control" placeholder="مثال: حساب الطوارئ الشخصي" />
-        </div>
-      `,
-      footerHtml: `
-        <button type="button" class="btn btn-ghost" id="btn-nd-cancel"><span>إلغاء</span></button>
-        <button type="button" class="btn btn-gold" id="btn-nd-save"><i data-lucide="check"></i><span>إضافة الحساب</span></button>
-      `
-    });
-    document.getElementById("btn-nd-cancel").onclick = closeModal;
-    document.getElementById("btn-nd-save").onclick = async () => {
-      const email = document.getElementById("new-dev-email").value.trim().toLowerCase();
-      if (!email || !email.includes("@")) return showToast("بريد غير صالح.", "warning");
-      await setDoc(doc(db, "dev_accounts", email), {
-        email,
-        note: document.getElementById("new-dev-note").value.trim(),
-        active: true,
-        createdAt: serverTimestamp()
-      });
-      await logAudit("add_dev_account", "dev_account", email, `إضافة مطور احتياطي ${email}`);
-      closeModal();
-      showToast("تمت إضافة حساب المطور الاحتياطي.", "success");
-      await loadTabData();
-      renderView(container);
-    };
+function bindBrandingTab(container, ctx) {
+  const b = AppStore.branding;
+  const draft = {
+    logoUrl: b.logoUrl || "",
+    logoKey: b.logoKey || "",
+    ogImageUrl: b.ogImageUrl || "",
+    ogImageKey: b.ogImageKey || "",
+    faviconUrl: b.faviconUrl || "",
+    faviconKey: b.faviconKey || "",
+    appIconUrl: b.appIconUrl || "",
+    appIconKey: b.appIconKey || "",
+    extIconUrl: b.externalSubCenter?.iconUrl || "",
+    extIconKey: b.externalSubCenter?.iconKey || ""
   };
 
-  container.querySelector("#btn-add-admin-acc").onclick = () => {
-    openModal({
-      title: "إضافة حساب إدارة دار جديد",
-      icon: "shield",
-      size: "sm",
-      bodyHtml: `
-        <div class="form-group">
-          <label class="form-label">البريد الإلكتروني للمدير (Google) *</label>
-          <input type="email" id="new-adm-email" class="form-control ltr-text" placeholder="manager@gmail.com" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">الاسم / الصفة</label>
-          <input type="text" id="new-adm-name" class="form-control" placeholder="مثال: نائب مدير الدار" />
-        </div>
-      `,
-      footerHtml: `
-        <button type="button" class="btn btn-ghost" id="btn-na-cancel"><span>إلغاء</span></button>
-        <button type="button" class="btn btn-primary" id="btn-na-save"><i data-lucide="check"></i><span>اعتماد المدير</span></button>
-      `
-    });
-    document.getElementById("btn-na-cancel").onclick = closeModal;
-    document.getElementById("btn-na-save").onclick = async () => {
-      const email = document.getElementById("new-adm-email").value.trim().toLowerCase();
-      if (!email || !email.includes("@")) return showToast("بريد غير صالح.", "warning");
-      await setDoc(doc(db, "admin_accounts", email), {
-        email,
-        name: document.getElementById("new-adm-name").value.trim(),
-        active: true,
-        createdAt: serverTimestamp()
-      });
-      await logAudit("add_admin_account", "admin_account", email, `إضافة حساب إدارة ${email}`);
-      closeModal();
-      showToast("تمت إضافة حساب الإدارة بنجاح.", "success");
-      await loadTabData();
-      renderView(container);
-    };
+  // معاينة حية للألوان والزجاجية أثناء السحب
+  const livePreview = () => {
+    AppStore.branding.primaryColor = container.querySelector("#br-primary").value;
+    AppStore.branding.primaryDark = container.querySelector("#br-dark").value;
+    AppStore.branding.glassBlurPx = Number(container.querySelector("#br-blur").value);
+    AppStore.branding.glassOpacity = Number(container.querySelector("#br-op").value);
+    AppStore.branding.motifOpacity = Number(container.querySelector("#br-motif").value);
+    container.querySelector("#br-blur-val").textContent = `${AppStore.branding.glassBlurPx}px`;
+    container.querySelector("#br-op-val").textContent = `${Math.round(AppStore.branding.glassOpacity * 100)}%`;
+    container.querySelector("#br-motif-val").textContent = `${Math.round(AppStore.branding.motifOpacity * 1000) / 10}%`;
+    applyDynamicThemeAndChrome();
   };
 
-  container.querySelectorAll("[data-del-dev]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const email = btn.getAttribute("data-del-dev");
-      const ok = await confirmAction({
-        title: "حذف حساب مطور احتياطي",
-        message: `سيتم سحب صلاحية المطور من (${email}). هل أنت متأكد؟`,
-        danger: true
-      });
-      if (!ok) return;
-      await deleteDoc(doc(db, "dev_accounts", email));
-      showToast("تم حذف الحساب الاحتياطي.", "success");
-      await loadTabData();
-      renderView(container);
-    });
+  ["#br-primary", "#br-dark", "#br-blur", "#br-op", "#br-motif"].forEach((sel) => {
+    container.querySelector(sel)?.addEventListener("input", livePreview);
   });
 
-  container.querySelectorAll("[data-del-admin]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const email = btn.getAttribute("data-del-admin");
-      const ok = await confirmAction({
-        title: "حذف حساب إدارة",
-        message: `سيتم سحب صلاحية الإدارة من (${email}). هل أنت متأكد؟`,
-        danger: true
-      });
-      if (!ok) return;
-      await deleteDoc(doc(db, "admin_accounts", email));
-      showToast("تم سحب صلاحية الإدارة.", "success");
-      await loadTabData();
-      renderView(container);
+  const bindUpload = (inputId, prevId, stId, urlKey, keyKey) => {
+    container.querySelector(`#${inputId}`)?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const st = container.querySelector(`#${stId}`);
+      st.textContent = "جاري الرفع...";
+      try {
+        const res = await uploadToBridge(file, "public/brand");
+        if (draft[keyKey] && draft[keyKey] !== b[keyKey]) deleteFromBridge(draft[keyKey]).catch(() => {});
+        draft[urlKey] = res.url;
+        draft[keyKey] = res.key;
+        if (prevId) {
+          const img = container.querySelector(`#${prevId}`);
+          if (img) { img.src = res.url; img.classList.remove("hidden"); }
+        }
+        st.textContent = "تم الرفع بنجاح — اضغط اعتماد الهوية للحفظ.";
+      } catch (err) {
+        st.textContent = err.message;
+        showToast(err.message, "danger");
+      }
     });
+  };
+
+  bindUpload("up-logo", "prev-logo", "st-logo", "logoUrl", "logoKey");
+  bindUpload("up-og", "prev-og", "st-og", "ogImageUrl", "ogImageKey");
+  bindUpload("up-fav", "prev-fav", "st-fav", "faviconUrl", "faviconKey");
+  bindUpload("up-appicon", "prev-appicon", "st-appicon", "appIconUrl", "appIconKey");
+  bindUpload("up-ext-icon", null, "st-ext-icon", "extIconUrl", "extIconKey");
+
+  container.querySelector("#btn-reset-branding")?.addEventListener("click", async () => {
+    const ok = await confirmAction({
+      title: "استعادة الهوية الافتراضية",
+      message: "إرجاع الألوان والزجاجية إلى القيم الافتراضية لدار صفقات كتابية؟",
+      danger: true
+    });
+    if (!ok) return;
+    await saveBranding({
+      primaryColor: DEFAULT_BRANDING.primaryColor,
+      primaryDark: DEFAULT_BRANDING.primaryDark,
+      glassBlurPx: DEFAULT_BRANDING.glassBlurPx,
+      glassOpacity: DEFAULT_BRANDING.glassOpacity,
+      motifOpacity: DEFAULT_BRANDING.motifOpacity
+    });
+    showToast("تمت استعادة الهوية الافتراضية.", "success");
+    renderView(container, ctx);
+  });
+
+  container.querySelector("#btn-save-branding")?.addEventListener("click", async () => {
+    const feats = container.querySelector("#pr-feats").value.split("\n").map((x) => x.trim()).filter(Boolean);
+    await saveBranding({
+      primaryColor: container.querySelector("#br-primary").value,
+      primaryDark: container.querySelector("#br-dark").value,
+      glassBlurPx: Number(container.querySelector("#br-blur").value),
+      glassOpacity: Number(container.querySelector("#br-op").value),
+      motifOpacity: Number(container.querySelector("#br-motif").value),
+      logoUrl: draft.logoUrl,
+      logoKey: draft.logoKey,
+      ogImageUrl: draft.ogImageUrl,
+      ogImageKey: draft.ogImageKey,
+      faviconUrl: draft.faviconUrl,
+      faviconKey: draft.faviconKey,
+      appIconUrl: draft.appIconUrl,
+      appIconKey: draft.appIconKey,
+      hero: {
+        showText: container.querySelector("#hr-show").checked,
+        badge: container.querySelector("#hr-badge").value.trim(),
+        title: container.querySelector("#hr-title").value.trim(),
+        subtitle: container.querySelector("#hr-sub").value.trim()
+      },
+      appPromo: {
+        enabled: container.querySelector("#pr-on").checked,
+        title: container.querySelector("#pr-title").value.trim(),
+        subtitle: container.querySelector("#pr-sub").value.trim(),
+        features: feats
+      },
+      developerCredit: {
+        enabled: container.querySelector("#dc-on").checked,
+        prefix: container.querySelector("#dc-pre").value.trim(),
+        name: container.querySelector("#dc-name").value.trim(),
+        url: container.querySelector("#dc-url").value.trim()
+      },
+      externalSubCenter: {
+        enabled: container.querySelector("#ex-on").checked,
+        name: container.querySelector("#ex-name").value.trim(),
+        url: container.querySelector("#ex-url").value.trim(),
+        iconUrl: draft.extIconUrl,
+        iconKey: draft.extIconKey
+      }
+    });
+    await logAudit("update_branding", "settings", "branding", "تحديث الهوية البصرية والألوان");
+    showToast("تم حفظ واعتماد الهوية البصرية بنجاح.", "success");
   });
 }
 
 /* ============================================================================
- * 2. محرر المسميات الجذري (حصري للمطور)
+ * 2. محرر المسميات الجذري
  * ========================================================================== */
 
 function renderLabelsTab() {
@@ -367,67 +464,168 @@ function renderLabelsTab() {
   return `
     <section class="glass-card section-card">
       <div class="section-header">
-        <h3 class="section-title"><i data-lucide="type"></i><span>محرر المسميات الجذري للمنظومة</span></h3>
-        <button id="btn-reset-labels" class="btn btn-ghost btn-sm">
-          <i data-lucide="rotate-ccw"></i>
-          <span>استعادة الافتراضي</span>
-        </button>
+        <h3 class="section-title"><i data-lucide="type"></i><span>محرر المسميات والنصوص</span></h3>
+        <button type="button" id="btn-reset-labels" class="btn btn-ghost btn-sm">استعادة الافتراضي</button>
       </div>
-
       <div class="form-grid">
-        ${Object.entries(LABEL_DESCRIPTIONS).map(([key, desc]) => `
+        ${Object.entries(LABEL_FIELDS).map(([k, desc]) => `
           <div class="form-group">
             <label class="form-label">${desc}</label>
-            <input type="text" class="form-control" data-label-key="${key}" value="${escapeHtml(labels[key] ?? DEFAULT_LABELS[key] ?? "")}" />
+            <input type="text" class="form-control" data-lbl-k="${k}" value="${escapeHtml(labels[k] ?? DEFAULT_LABELS[k] ?? "")}" />
           </div>
         `).join("")}
       </div>
-
-      <div style="margin-top:18px;display:flex;justify-content:flex-end;">
-        <button id="btn-save-labels" class="btn btn-gold">
-          <i data-lucide="save"></i>
-          <span>اعتماد المسميات فوراً في الموقع والتطبيق</span>
-        </button>
+      <div style="margin-top:16px;display:flex;justify-content:flex-end;">
+        <button type="button" id="btn-save-labels" class="btn btn-primary">اعتماد المسميات فوراً</button>
       </div>
     </section>
   `;
 }
 
-function bindLabelsTab(container) {
-  container.querySelector("#btn-save-labels").onclick = async () => {
-    const ok = await confirmAction({
-      title: "تحديث المسميات الجذرية",
-      message: "ستتغير المسميات المحددة في الموقع العام والتطبيق ولوحة التحكم فور الحفظ. متابعة؟"
-    });
-    if (!ok) return;
-
+function bindLabelsTab(container, ctx) {
+  container.querySelector("#btn-save-labels")?.addEventListener("click", async () => {
     const updated = {};
-    container.querySelectorAll("[data-label-key]").forEach((inp) => {
-      updated[inp.getAttribute("data-label-key")] = inp.value.trim();
+    container.querySelectorAll("[data-lbl-k]").forEach((inp) => {
+      updated[inp.getAttribute("data-lbl-k")] = inp.value.trim();
     });
     await saveLabels(updated);
-    await logAudit("update_labels", "settings", "labels", "تحديث مسميات المنصة من استوديو المطور");
-    showToast("تم اعتماد المسميات الجديدة بنجاح.", "success");
-  };
+    await logAudit("update_labels", "settings", "labels", "تحديث مسميات المنصة");
+    showToast("تم حفظ المسميات بنجاح.", "success");
+  });
 
-  container.querySelector("#btn-reset-labels").onclick = async () => {
-    const ok = await confirmAction({
-      title: "استعادة المسميات الافتراضية",
-      message: "سيتم إرجاع جميع المسميات إلى قيمها الافتراضية الرسمية.",
-      danger: true
-    });
+  container.querySelector("#btn-reset-labels")?.addEventListener("click", async () => {
+    const ok = await confirmAction({ title: "استعادة المسميات", message: "إرجاع جميع المسميات لقيمها الافتراضية؟", danger: true });
     if (!ok) return;
     await saveLabels({ ...DEFAULT_LABELS });
     showToast("تمت استعادة المسميات الافتراضية.", "success");
-    renderView(container);
-  };
+    renderView(container, ctx);
+  });
 }
 
 /* ============================================================================
- * 3. إعدادات التشغيل والدفع والصيانة والحد الأقصى للأجهزة
+ * 3. مولّد خريطة الموقع Sitemap.xml للفهرسة القوية في Google Search Console
  * ========================================================================== */
 
-function renderRuntimeTab() {
+async function buildLiveSitemapXml() {
+  const baseUrl = (AppStore.publicSettings.appLinks?.webBaseUrl || "https://safaqatkitabiya.com").replace(/\/+$/, "");
+  const today = new Date().toISOString().slice(0, 10);
+
+  const [booksSnap, authorsSnap, catsSnap] = await Promise.all([
+    getDocs(collection(db, "books")).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "authors")).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "categories")).catch(() => ({ docs: [] }))
+  ]);
+
+  const books = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => b.published !== false);
+  const authors = authorsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const categories = catsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.visible !== false);
+
+  state.sitemapCounts = { books: books.length, authors: authors.length, categories: categories.length };
+
+  const urls = [
+    { loc: `${baseUrl}/`, priority: "1.0", freq: "daily" },
+    { loc: `${baseUrl}/?p=catalog`, priority: "0.9", freq: "daily" },
+    { loc: `${baseUrl}/?p=authors`, priority: "0.8", freq: "weekly" },
+    { loc: `${baseUrl}/?p=offers`, priority: "0.8", freq: "weekly" },
+    { loc: `${baseUrl}/?p=events`, priority: "0.7", freq: "weekly" },
+    { loc: `${baseUrl}/?p=distribution`, priority: "0.7", freq: "monthly" },
+    { loc: `${baseUrl}/?p=subscriptions`, priority: "0.8", freq: "weekly" }
+  ];
+
+  books.forEach((b) => {
+    urls.push({ loc: `${baseUrl}/?p=book&id=${encodeURIComponent(b.id)}`, priority: "0.9", freq: "weekly" });
+  });
+  authors.forEach((a) => {
+    urls.push({ loc: `${baseUrl}/?p=author&id=${encodeURIComponent(a.id)}`, priority: "0.8", freq: "weekly" });
+  });
+  categories.forEach((c) => {
+    urls.push({ loc: `${baseUrl}/?p=catalog&cat=${encodeURIComponent(c.id)}`, priority: "0.7", freq: "weekly" });
+  });
+
+  const xmlEsc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  state.generatedSitemap =
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    urls.map((u) =>
+      `  <url>\n` +
+      `    <loc>${xmlEsc(u.loc)}</loc>\n` +
+      `    <lastmod>${today}</lastmod>\n` +
+      `    <changefreq>${u.freq}</changefreq>\n` +
+      `    <priority>${u.priority}</priority>\n` +
+      `  </url>`
+    ).join("\n") +
+    `\n</urlset>`;
+}
+
+function renderSeoTab() {
+  const baseUrl = (AppStore.publicSettings.appLinks?.webBaseUrl || "https://safaqatkitabiya.com").replace(/\/+$/, "");
+  const c = state.sitemapCounts;
+
+  return `
+    <section class="glass-card section-card">
+      <div class="section-header">
+        <div>
+          <h3 class="section-title"><i data-lucide="globe"></i><span>مولّد خريطة الموقع للفهرسة (Google Search Console)</span></h3>
+          <small class="text-muted">روابط نظيفة قابلة للفهرسة بدون علامة # لجميع الكتب والمؤلفين والأقسام.</small>
+        </div>
+        <button type="button" id="btn-rebuild-sitemap" class="btn btn-ghost btn-sm">
+          <i data-lucide="refresh-cw"></i><span>تحديث الخريطة</span>
+        </button>
+      </div>
+
+      <div class="detail-info-grid" style="margin-bottom:14px;">
+        <div class="info-tile"><small>النطاق المعتمد</small><strong class="ltr-text">${escapeHtml(baseUrl)}</strong></div>
+        <div class="info-tile"><small>الكتب المفهرسة</small><strong>${c.books} كتاب</strong></div>
+        <div class="info-tile"><small>المؤلفون المفهرسون</small><strong>${c.authors} مؤلف</strong></div>
+        <div class="info-tile"><small>الأقسام المفهرسة</small><strong>${c.categories} قسم</strong></div>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <button type="button" id="btn-download-sitemap" class="btn btn-primary">
+          <i data-lucide="download"></i><span>تحميل ملف sitemap.xml جاهز للرفع</span>
+        </button>
+        <button type="button" id="btn-copy-sitemap" class="btn btn-ghost">
+          <i data-lucide="copy"></i><span>نسخ كود XML</span>
+        </button>
+      </div>
+
+      <textarea id="seo-sitemap-preview" class="form-control ltr-text" style="min-height:240px;font-family:monospace;font-size:0.8rem;" readonly>${escapeHtml(state.generatedSitemap)}</textarea>
+      <p class="form-hint" style="margin-top:8px;">
+        ارفع ملف <strong>sitemap.xml</strong> إلى جذر مستودع الموقع العام، ثم أضف الرابط <strong class="ltr-text">${escapeHtml(baseUrl)}/sitemap.xml</strong> في Google Search Console.
+      </p>
+    </section>
+  `;
+}
+
+function bindSeoTab(container, ctx) {
+  container.querySelector("#btn-rebuild-sitemap")?.addEventListener("click", async () => {
+    await buildLiveSitemapXml();
+    renderView(container, ctx);
+    showToast("تم تحديث خريطة الموقع بأحدث الكتب والمؤلفين.", "success");
+  });
+
+  container.querySelector("#btn-copy-sitemap")?.addEventListener("click", async () => {
+    await navigator.clipboard?.writeText(state.generatedSitemap).catch(() => {});
+    showToast("تم نسخ كود sitemap.xml.", "success");
+  });
+
+  container.querySelector("#btn-download-sitemap")?.addEventListener("click", () => {
+    const blob = new Blob([state.generatedSitemap], { type: "application/xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sitemap.xml";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("تم تنزيل ملف sitemap.xml بنجاح.", "success");
+  });
+}
+
+/* ============================================================================
+ * 4. حسابات المطور الاحتياطية، مدراء الدار، وإعدادات التشغيل والصيانة
+ * ========================================================================== */
+
+function renderAccountsRuntimeTab() {
   const rt = AppStore.runtimeSettings;
   const sec = state.devSecrets || {};
 
@@ -435,317 +633,176 @@ function renderRuntimeTab() {
     <div class="two-col-grid">
       <section class="glass-card section-card">
         <div class="section-header">
-          <h3 class="section-title"><i data-lucide="sliders"></i><span>أوضاع الدفع والأجهزة والصيانة</span></h3>
+          <h3 class="section-title"><i data-lucide="key-round"></i><span>حسابات المطور الاحتياطية</span></h3>
+          <button type="button" id="btn-add-dev" class="btn btn-primary btn-sm">إضافة</button>
         </div>
+        <div class="switch-row" style="margin-bottom:8px;">
+          <strong class="ltr-text">${PRIMARY_DEV_EMAIL}</strong>
+          <span class="badge badge-brand">أساسي</span>
+        </div>
+        ${state.devAccounts.map((acc) => `
+          <div class="switch-row" style="margin-bottom:6px;">
+            <div>
+              <strong class="ltr-text">${escapeHtml(acc.email)}</strong>
+              <div class="form-hint">${escapeHtml(acc.note || "احتياطي")}</div>
+            </div>
+            ${acc.email !== PRIMARY_DEV_EMAIL ? `<button type="button" class="btn btn-danger btn-sm" data-del-dev="${escapeHtml(acc.email)}">حذف</button>` : ""}
+          </div>
+        `).join("")}
+      </section>
+
+      <section class="glass-card section-card">
+        <div class="section-header">
+          <h3 class="section-title"><i data-lucide="shield"></i><span>حسابات إدارة الدار</span></h3>
+          <button type="button" id="btn-add-adm" class="btn btn-primary btn-sm">إضافة</button>
+        </div>
+        <div class="switch-row" style="margin-bottom:8px;">
+          <strong class="ltr-text">${PRIMARY_ADMIN_EMAIL}</strong>
+          <span class="badge badge-info">مديرة الدار</span>
+        </div>
+        ${state.adminAccounts.map((acc) => `
+          <div class="switch-row" style="margin-bottom:6px;">
+            <div>
+              <strong class="ltr-text">${escapeHtml(acc.email)}</strong>
+              <div class="form-hint">${escapeHtml(acc.name || "مدير إضافي")}</div>
+            </div>
+            ${acc.email !== PRIMARY_ADMIN_EMAIL ? `<button type="button" class="btn btn-danger btn-sm" data-del-adm="${escapeHtml(acc.email)}">حذف</button>` : ""}
+          </div>
+        `).join("")}
+      </section>
+
+      <section class="glass-card section-card">
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="cpu"></i><span>الصيانة وأوضاع التشغيل</span></h3>
         <div class="form-grid">
           <div class="form-group full-span">
             <div class="switch-row">
-              <span>تفعيل وضع الصيانة العام (إيقاف مؤقت للزوار)</span>
-              <label class="switch-control">
-                <input type="checkbox" id="rt-maint-on" ${rt.maintenanceMode ? "checked" : ""} />
-                <span class="switch-slider"></span>
-              </label>
+              <span>تفعيل وضع الصيانة العام</span>
+              <label class="switch-control"><input type="checkbox" id="rt-m-on" ${rt.maintenanceMode ? "checked" : ""} /><span class="switch-slider"></span></label>
             </div>
           </div>
-
-          <div class="form-group full-span">
-            <label class="form-label">رسالة وضع الصيانة</label>
-            <input type="text" id="rt-maint-msg" class="form-control" value="${escapeHtml(rt.maintenanceMessage || "")}" />
-          </div>
-
+          <div class="form-group full-span"><label class="form-label">رسالة الصيانة</label><input type="text" id="rt-m-msg" class="form-control" value="${escapeHtml(rt.maintenanceMessage || "")}" /></div>
           <div class="form-group">
-            <label class="form-label">وضع دفع المتجر الورقي (الموقع)</label>
-            <select id="rt-pay-web" class="form-control">
-              <option value="whatsapp_cod" ${rt.paymentModeWeb === "whatsapp_cod" ? "selected" : ""}>فواتير واتساب / الدفع عند الاستلام</option>
-              <option value="gateway_live" ${rt.paymentModeWeb === "gateway_live" ? "selected" : ""}>بوابة دفع إلكترونية (بطاقات / فودافون كاش)</option>
+            <label class="form-label">دفع المتجر</label>
+            <select id="rt-p-web" class="form-control">
+              <option value="whatsapp_cod" ${rt.paymentModeWeb === "whatsapp_cod" ? "selected" : ""}>واتساب / عند الاستلام</option>
+              <option value="gateway_live" ${rt.paymentModeWeb === "gateway_live" ? "selected" : ""}>بوابة دفع إلكترونية</option>
             </select>
           </div>
-
           <div class="form-group">
-            <label class="form-label">وضع اشتراكات التطبيق</label>
-            <select id="rt-pay-app" class="form-control">
-              <option value="manual_admin" ${rt.paymentModeApp === "manual_admin" ? "selected" : ""}>تفعيل إداري عبر البريد الإلكتروني</option>
-              <option value="google_play_billing" ${rt.paymentModeApp === "google_play_billing" ? "selected" : ""}>Google Play Billing (الربط الرسمي)</option>
-            </select>
-          </div>
-
-          <div class="form-group full-span">
-            <label class="form-label">الحد الافتراضي للأجهزة لكل اشتراك (جهاز رئيسي + إضافية)</label>
-            <input type="number" min="1" max="20" id="rt-max-devices" class="form-control" value="${rt.defaultMaxDevices ?? 5}" />
+            <label class="form-label">الحد الافتراضي للأجهزة</label>
+            <input type="number" min="1" max="20" id="rt-dev-max" class="form-control" value="${rt.defaultMaxDevices ?? 5}" />
           </div>
         </div>
       </section>
 
       <section class="glass-card section-card">
-        <div class="section-header">
-          <h3 class="section-title"><i data-lucide="plug"></i><span>مقبس الربط المستقبلي لبوابات الدفع (Payment Adapter)</span></h3>
-        </div>
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="plug"></i><span>مفاتيح بوابة الدفع المستقبلية</span></h3>
         <div class="form-grid">
-          <div class="form-group full-span">
-            <label class="form-label">مزود الدفع المستقبلي للويب (مثل Paymob / Tap / Moyasar)</label>
-            <input type="text" id="sec-gw-provider" class="form-control ltr-text" value="${escapeHtml(sec.gatewayProvider || "")}" placeholder="paymob / tap / moyasar" />
-          </div>
-          <div class="form-group full-span">
-            <label class="form-label">المفتاح العام للبوابة (Public Key)</label>
-            <input type="text" id="sec-gw-pub" class="form-control ltr-text" value="${escapeHtml(sec.gatewayPublicKey || "")}" />
-          </div>
-          <div class="form-group full-span">
-            <label class="form-label">معرّف التاجر أو التكامل (Integration ID)</label>
-            <input type="text" id="sec-gw-int" class="form-control ltr-text" value="${escapeHtml(sec.gatewayIntegrationId || "")}" />
-          </div>
+          <div class="form-group full-span"><label class="form-label">المزود (Paymob / Tap / Moyasar)</label><input type="text" id="gw-prov" class="form-control ltr-text" value="${escapeHtml(sec.gatewayProvider || "")}" /></div>
+          <div class="form-group full-span"><label class="form-label">المفتاح العام (Public Key)</label><input type="text" id="gw-pub" class="form-control ltr-text" value="${escapeHtml(sec.gatewayPublicKey || "")}" /></div>
+          <div class="form-group full-span"><label class="form-label">Integration ID</label><input type="text" id="gw-int" class="form-control ltr-text" value="${escapeHtml(sec.gatewayIntegrationId || "")}" /></div>
         </div>
       </section>
     </div>
 
     <div style="display:flex;justify-content:flex-end;">
-      <button id="btn-save-runtime" class="btn btn-primary btn-lg">
-        <i data-lucide="save"></i>
-        <span>حفظ إعدادات التشغيل</span>
-      </button>
+      <button type="button" id="btn-save-rt-all" class="btn btn-primary btn-lg">حفظ إعدادات التشغيل</button>
     </div>
   `;
 }
 
-function bindRuntimeTab(container) {
-  container.querySelector("#btn-save-runtime").onclick = async () => {
-    const ok = await confirmAction({
-      title: "حفظ إعدادات التشغيل",
-      message: "تؤثر هذه الإعدادات على وضع الصيانة ونظام الدفع وعدد الأجهزة المسموح بها. متابعة؟"
+function bindAccountsRuntimeTab(container, ctx) {
+  container.querySelector("#btn-add-dev")?.addEventListener("click", () => {
+    openModal({
+      title: "إضافة حساب مطور احتياطي",
+      icon: "key-round",
+      size: "sm",
+      bodyHtml: `
+        <div class="form-group"><label class="form-label">البريد الإلكتروني *</label><input type="email" id="nd-em" class="form-control ltr-text" /></div>
+        <div class="form-group"><label class="form-label">ملاحظة</label><input type="text" id="nd-nt" class="form-control" /></div>
+      `,
+      footerHtml: `<button type="button" class="btn btn-ghost" id="nd-c">إلغاء</button><button type="button" class="btn btn-primary" id="nd-s">حفظ</button>`
     });
-    if (!ok) return;
+    document.getElementById("nd-c").onclick = closeModal;
+    document.getElementById("nd-s").onclick = async () => {
+      const email = document.getElementById("nd-em").value.trim().toLowerCase();
+      if (!email || !email.includes("@")) return showToast("بريد غير صالح.", "warning");
+      await setDoc(doc(db, "dev_accounts", email), { email, note: document.getElementById("nd-nt").value.trim(), active: true, createdAt: serverTimestamp() });
+      closeModal();
+      showToast("تمت الإضافة.", "success");
+      await loadTabData();
+      renderView(container, ctx);
+    };
+  });
 
+  container.querySelector("#btn-add-adm")?.addEventListener("click", () => {
+    openModal({
+      title: "إضافة حساب إدارة دار",
+      icon: "shield",
+      size: "sm",
+      bodyHtml: `
+        <div class="form-group"><label class="form-label">البريد الإلكتروني *</label><input type="email" id="na-em" class="form-control ltr-text" /></div>
+        <div class="form-group"><label class="form-label">الاسم</label><input type="text" id="na-nm" class="form-control" /></div>
+      `,
+      footerHtml: `<button type="button" class="btn btn-ghost" id="na-c">إلغاء</button><button type="button" class="btn btn-primary" id="na-s">اعتماد</button>`
+    });
+    document.getElementById("na-c").onclick = closeModal;
+    document.getElementById("na-s").onclick = async () => {
+      const email = document.getElementById("na-em").value.trim().toLowerCase();
+      if (!email || !email.includes("@")) return showToast("بريد غير صالح.", "warning");
+      await setDoc(doc(db, "admin_accounts", email), { email, name: document.getElementById("na-nm").value.trim(), active: true, createdAt: serverTimestamp() });
+      closeModal();
+      showToast("تمت الإضافة.", "success");
+      await loadTabData();
+      renderView(container, ctx);
+    };
+  });
+
+  container.querySelectorAll("[data-del-dev]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const email = btn.getAttribute("data-del-dev");
+      const ok = await confirmAction({ title: "حذف مطور احتياطي", message: `حذف (${email})؟`, danger: true });
+      if (!ok) return;
+      await deleteDoc(doc(db, "dev_accounts", email));
+      await loadTabData();
+      renderView(container, ctx);
+    });
+  });
+
+  container.querySelectorAll("[data-del-adm]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const email = btn.getAttribute("data-del-adm");
+      const ok = await confirmAction({ title: "حذف حساب إدارة", message: `سحب صلاحية (${email})؟`, danger: true });
+      if (!ok) return;
+      await deleteDoc(doc(db, "admin_accounts", email));
+      await loadTabData();
+      renderView(container, ctx);
+    });
+  });
+
+  container.querySelector("#btn-save-rt-all")?.addEventListener("click", async () => {
     await saveRuntimeSettings({
-      maintenanceMode: container.querySelector("#rt-maint-on").checked,
-      maintenanceMessage: container.querySelector("#rt-maint-msg").value.trim(),
-      paymentModeWeb: container.querySelector("#rt-pay-web").value,
-      paymentModeApp: container.querySelector("#rt-pay-app").value,
-      defaultMaxDevices: Math.max(1, Number(container.querySelector("#rt-max-devices").value || 5))
+      maintenanceMode: container.querySelector("#rt-m-on").checked,
+      maintenanceMessage: container.querySelector("#rt-m-msg").value.trim(),
+      paymentModeWeb: container.querySelector("#rt-p-web").value,
+      defaultMaxDevices: Math.max(1, Number(container.querySelector("#rt-dev-max").value || 5))
     });
-
     await setDoc(doc(db, "settings", "dev_studio"), {
-      gatewayProvider: container.querySelector("#sec-gw-provider").value.trim(),
-      gatewayPublicKey: container.querySelector("#sec-gw-pub").value.trim(),
-      gatewayIntegrationId: container.querySelector("#sec-gw-int").value.trim(),
+      gatewayProvider: container.querySelector("#gw-prov").value.trim(),
+      gatewayPublicKey: container.querySelector("#gw-pub").value.trim(),
+      gatewayIntegrationId: container.querySelector("#gw-int").value.trim(),
       updatedAt: serverTimestamp()
     }, { merge: true });
-
-    await logAudit("update_runtime", "settings", "runtime", "تحديث إعدادات التشغيل والدفع والصيانة");
-    showToast("تم حفظ إعدادات التشغيل بنجاح.", "success");
-  };
-}
-
-/* ============================================================================
- * 4. إدارة التحديث الداخلي للتطبيق (In-App APK Updater)
- * ========================================================================== */
-
-function renderReleasesTab() {
-  return `
-    <section class="glass-card section-card">
-      <div class="section-header">
-        <h3 class="section-title"><i data-lucide="smartphone"></i><span>إصدارات التحديث الداخلي للتطبيق</span></h3>
-        <button id="btn-add-release" class="btn btn-primary">
-          <i data-lucide="upload-cloud"></i>
-          <span>نشر إصدار تحديث جديد (APK)</span>
-        </button>
-      </div>
-
-      ${state.releases.length === 0 ? `
-        <div class="empty-state">
-          <i data-lucide="smartphone"></i>
-          <p>لم يتم رفع أي إصدار للتطبيق بعد. عند نشر إصدار جديد سيتحقق التطبيق منه تلقائياً ويُشعر المستخدم بالتحديث.</p>
-        </div>
-      ` : `
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>الإصدار</th>
-                <th>رقم البناء (Code)</th>
-                <th>نوع التحديث</th>
-                <th>ملخص التحسينات</th>
-                <th>تاريخ النشر</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${state.releases.map((r) => `
-                <tr>
-                  <td><strong class="ltr-text">v${escapeHtml(r.versionName)}</strong></td>
-                  <td><span class="badge badge-info">${r.versionCode}</span></td>
-                  <td>
-                    <span class="badge ${r.mandatory ? "badge-danger" : "badge-success"}">
-                      ${r.mandatory ? "إجباري" : "اختياري"}
-                    </span>
-                  </td>
-                  <td>${escapeHtml((r.changelog || "").slice(0, 80))}</td>
-                  <td>${formatDateArabic(r.createdAt)}</td>
-                  <td>
-                    <div class="actions-inline">
-                      ${r.apkUrl ? `
-                        <a href="${escapeHtml(r.apkUrl)}" target="_blank" class="btn btn-ghost btn-sm">
-                          <i data-lucide="download"></i>
-                          <span>تحميل</span>
-                        </a>
-                      ` : ""}
-                      <button class="btn btn-danger btn-sm" data-del-release="${r.id}">
-                        <i data-lucide="trash-2"></i>
-                        <span>حذف</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>
-      `}
-    </section>
-  `;
-}
-
-function bindReleasesTab(container) {
-  container.querySelector("#btn-add-release").onclick = () => {
-    let apkUrl = "";
-    let apkKey = "";
-
-    openModal({
-      title: "نشر تحديث داخلي جديد للتطبيق",
-      icon: "upload-cloud",
-      bodyHtml: `
-        <div class="form-grid">
-          <div class="form-group">
-            <label class="form-label">اسم الإصدار * (مثال: 1.0.1)</label>
-            <input type="text" id="rel-ver-name" class="form-control ltr-text" placeholder="1.0.1" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">رقم البناء الرقمي * (يزداد مع كل تحديث)</label>
-            <input type="number" min="1" id="rel-ver-code" class="form-control" value="${(state.releases[0]?.versionCode || 0) + 1}" />
-          </div>
-          <div class="form-group full-span">
-            <label class="form-label">رفع ملف APK مباشرة إلى خزنة R2</label>
-            <div class="upload-box">
-              <input type="file" id="rel-apk-file" accept=".apk,application/vnd.android.package-archive" class="form-control" />
-              <div id="rel-prog-wrap" class="hidden">
-                <div class="progress-track"><div id="rel-prog-fill" class="progress-fill"></div></div>
-                <small id="rel-prog-text" class="form-hint">0%</small>
-              </div>
-            </div>
-          </div>
-          <div class="form-group full-span">
-            <label class="form-label">أو رابط مباشر لملف APK (يُعبّأ تلقائياً بعد الرفع)</label>
-            <input type="url" id="rel-apk-url" class="form-control ltr-text" />
-          </div>
-          <div class="form-group full-span">
-            <label class="form-label">ما الجديد في هذا التحديث؟</label>
-            <textarea id="rel-changelog" class="form-control" placeholder="تحسينات في القارئ والبودكاست وإصلاحات عامة..."></textarea>
-          </div>
-          <div class="form-group full-span">
-            <label class="check-pill">
-              <input type="checkbox" id="rel-mandatory" />
-              <span>تحديث إجباري (يطلب من المستخدم التحديث للمتابعة)</span>
-            </label>
-          </div>
-          <div class="form-group full-span">
-            <label class="check-pill">
-              <input type="checkbox" id="rel-sync-site" checked />
-              <span>تحديث رابط تحميل APK في الموقع العام تلقائياً بهذا الإصدار</span>
-            </label>
-          </div>
-        </div>
-      `,
-      footerHtml: `
-        <button type="button" class="btn btn-ghost" id="btn-rel-cancel"><span>إلغاء</span></button>
-        <button type="button" class="btn btn-primary" id="btn-rel-save"><i data-lucide="rocket"></i><span>نشر الإصدار</span></button>
-      `
-    });
-
-    document.getElementById("rel-apk-file").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const wrap = document.getElementById("rel-prog-wrap");
-      const fill = document.getElementById("rel-prog-fill");
-      const txt = document.getElementById("rel-prog-text");
-      wrap.classList.remove("hidden");
-      try {
-        const res = await uploadToBridge(file, "public/apk", {
-          onProgress: (pct) => {
-            fill.style.width = `${pct}%`;
-            txt.textContent = `جاري رفع ملف APK... ${pct}%`;
-          }
-        });
-        apkUrl = res.url;
-        apkKey = res.key;
-        document.getElementById("rel-apk-url").value = apkUrl;
-        txt.textContent = "اكتمل رفع ملف التحديث بنجاح.";
-        showToast("تم رفع ملف APK في الجسر السحابي.", "success");
-      } catch (err) {
-        txt.textContent = err.message;
-        showToast(err.message, "danger");
-      }
-    });
-
-    document.getElementById("btn-rel-cancel").onclick = closeModal;
-    document.getElementById("btn-rel-save").onclick = async () => {
-      const versionName = document.getElementById("rel-ver-name").value.trim();
-      const versionCode = Number(document.getElementById("rel-ver-code").value || 0);
-      const finalUrl = document.getElementById("rel-apk-url").value.trim();
-      if (!versionName || !versionCode || !finalUrl) {
-        showToast("يرجى إكمال رقم الإصدار ورابط ملف APK.", "warning");
-        return;
-      }
-
-      await addDoc(collection(db, "app_releases"), {
-        versionName,
-        versionCode,
-        apkUrl: finalUrl,
-        apkKey,
-        changelog: document.getElementById("rel-changelog").value.trim(),
-        mandatory: document.getElementById("rel-mandatory").checked,
-        active: true,
-        createdAt: serverTimestamp()
-      });
-
-      if (document.getElementById("rel-sync-site").checked) {
-        await savePublicSettings({
-          appLinks: {
-            directApkUrl: finalUrl,
-            directApkEnabled: true
-          }
-        });
-      }
-
-      await logAudit("publish_release", "release", versionName, `نشر تحديث التطبيق v${versionName}`);
-      closeModal();
-      showToast(`تم نشر الإصدار v${versionName} بنجاح.`, "success");
-      await loadTabData();
-      renderView(container);
-    };
-  };
-
-  container.querySelectorAll("[data-del-release]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const rel = state.releases.find((r) => r.id === btn.getAttribute("data-del-release"));
-      if (!rel) return;
-      const ok = await confirmAction({
-        title: "حذف الإصدار",
-        message: `هل تريد حذف الإصدار v${rel.versionName} وملفه من الخزنة؟`,
-        danger: true
-      });
-      if (!ok) return;
-      if (rel.apkKey) await deleteFromBridge(rel.apkKey).catch(() => {});
-      await deleteDoc(doc(db, "app_releases", rel.id));
-      showToast("تم حذف الإصدار.", "success");
-      await loadTabData();
-      renderView(container);
-    });
+    await logAudit("update_runtime", "settings", "runtime", "تحديث إعدادات التشغيل");
+    showToast("تم حفظ إعدادات التشغيل.", "success");
   });
 }
 
 /* ============================================================================
- * 5. مراقب خزنة Cloudflare R2 ومستعرض الملفات
+ * 5. التحديث الداخلي للتطبيق APK + مراقب خزنة Cloudflare R2
  * ========================================================================== */
 
-function renderStorageTab() {
+function renderStorageReleasesTab() {
   const st = state.storageStats;
   const ok = state.bridgeHealth?.ok && state.bridgeHealth?.bucketConnected;
 
@@ -753,105 +810,182 @@ function renderStorageTab() {
     <div class="kpi-grid">
       <div class="glass-card kpi-card">
         <div class="kpi-icon ${ok ? "green" : ""}"><i data-lucide="activity"></i></div>
-        <div class="kpi-info">
-          <span>حالة الجسر السحابي</span>
-          <strong style="font-size:1.15rem;">${ok ? "متصل وسليم" : "غير متصل"}</strong>
-        </div>
+        <div class="kpi-info"><span>الجسر السحابي</span><strong style="font-size:1.1rem;">${ok ? "متصل وسليم" : "غير متصل"}</strong></div>
       </div>
       <div class="glass-card kpi-card">
         <div class="kpi-icon navy"><i data-lucide="files"></i></div>
-        <div class="kpi-info">
-          <span>إجمالي الملفات بالخزنة</span>
-          <strong>${st?.totalFiles ?? 0}</strong>
-        </div>
+        <div class="kpi-info"><span>الملفات بالخزنة</span><strong>${st?.totalFiles ?? 0}</strong></div>
       </div>
       <div class="glass-card kpi-card">
         <div class="kpi-icon"><i data-lucide="hard-drive"></i></div>
-        <div class="kpi-info">
-          <span>المساحة المستخدمة</span>
-          <strong>${formatBytes(st?.totalBytes || 0)}</strong>
-        </div>
+        <div class="kpi-info"><span>المساحة المستخدمة</span><strong>${formatBytes(st?.totalBytes || 0)}</strong></div>
       </div>
       <div class="glass-card kpi-card">
         <div class="kpi-icon blue"><i data-lucide="book-lock"></i></div>
-        <div class="kpi-info">
-          <span>ملفات الكتب المحمية</span>
-          <strong>${st?.breakdown?.books?.files ?? 0} (${formatBytes(st?.breakdown?.books?.bytes || 0)})</strong>
-        </div>
+        <div class="kpi-info"><span>الكتب المحمية</span><strong>${st?.breakdown?.books?.files ?? 0}</strong></div>
       </div>
     </div>
 
     <section class="glass-card section-card">
-      <div class="toolbar-row">
-        <select id="r2-prefix-filter" class="form-control" style="max-width:280px;">
-          <option value="" ${state.storagePrefix === "" ? "selected" : ""}>كل المجلدات</option>
-          <option value="books/" ${state.storagePrefix === "books/" ? "selected" : ""}>الكتب المحمية (books/)</option>
-          <option value="public/covers/" ${state.storagePrefix === "public/covers/" ? "selected" : ""}>الأغلفة (public/covers/)</option>
-          <option value="public/avatars/" ${state.storagePrefix === "public/avatars/" ? "selected" : ""}>صور المؤلفين (public/avatars/)</option>
-          <option value="public/apk/" ${state.storagePrefix === "public/apk/" ? "selected" : ""}>تحديثات التطبيق (public/apk/)</option>
-        </select>
-        <button id="btn-refresh-r2" class="btn btn-ghost">
-          <i data-lucide="refresh-cw"></i>
-          <span>تحديث الخزنة</span>
-        </button>
+      <div class="section-header">
+        <h3 class="section-title"><i data-lucide="smartphone"></i><span>إصدارات التحديث الداخلي (APK)</span></h3>
+        <button type="button" id="btn-pub-apk" class="btn btn-primary btn-sm">نشر تحديث APK</button>
+      </div>
+      ${state.releases.length === 0 ? `<p class="text-muted">لم يتم نشر أي إصدار APK بعد.</p>` : `
+        <div class="entity-cards-list">
+          ${state.releases.map((r) => `
+            <div class="glass-card slim-card" style="cursor:default;">
+              <div class="slim-thumb square"><i data-lucide="smartphone"></i></div>
+              <div class="slim-body">
+                <div class="slim-title ltr-text" style="text-align:right;">v${escapeHtml(r.versionName)} (Build ${r.versionCode})</div>
+                <div class="slim-sub">${escapeHtml((r.changelog || "").slice(0, 70))}</div>
+                <div class="slim-meta">
+                  <span class="badge ${r.mandatory ? "badge-danger" : "badge-success"}">${r.mandatory ? "إجباري" : "اختياري"}</span>
+                  <span class="badge badge-neutral">${formatDateArabic(r.createdAt)}</span>
+                </div>
+              </div>
+              <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-rel="${r.id}"><i data-lucide="trash-2"></i></button>
+            </div>
+          `).join("")}
+        </div>
+      `}
+    </section>
+
+    <section class="glass-card section-card">
+      <div class="section-header">
+        <h3 class="section-title"><i data-lucide="folder-open"></i><span>مستعرض ملفات خزنة R2</span></h3>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <select id="r2-pref" class="form-control" style="width:auto;">
+            <option value="" ${state.storagePrefix === "" ? "selected" : ""}>الكل</option>
+            <option value="books/" ${state.storagePrefix === "books/" ? "selected" : ""}>books/</option>
+            <option value="public/covers/" ${state.storagePrefix === "public/covers/" ? "selected" : ""}>public/covers/</option>
+            <option value="public/avatars/" ${state.storagePrefix === "public/avatars/" ? "selected" : ""}>public/avatars/</option>
+            <option value="public/brand/" ${state.storagePrefix === "public/brand/" ? "selected" : ""}>public/brand/</option>
+            <option value="public/receipts/" ${state.storagePrefix === "public/receipts/" ? "selected" : ""}>public/receipts/</option>
+            <option value="public/apk/" ${state.storagePrefix === "public/apk/" ? "selected" : ""}>public/apk/</option>
+          </select>
+          <button type="button" id="btn-ref-r2" class="icon-only-btn"><i data-lucide="refresh-cw"></i></button>
+        </div>
       </div>
 
-      ${state.storageFiles.length === 0 ? `
-        <div class="empty-state"><p>لا توجد ملفات في هذا المسار.</p></div>
-      ` : `
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr><th>المسار (Key)</th><th>الحجم</th><th>تاريخ الرفع</th><th>إجراء</th></tr>
-            </thead>
-            <tbody>
-              ${state.storageFiles.map((f) => `
-                <tr>
-                  <td class="ltr-text" style="font-size:0.84rem;">${escapeHtml(f.key)}</td>
-                  <td>${formatBytes(f.size)}</td>
-                  <td>${formatDateArabic(f.uploaded)}</td>
-                  <td>
-                    <button class="btn btn-danger btn-sm" data-del-r2="${escapeHtml(f.key)}">
-                      <i data-lucide="trash-2"></i>
-                      <span>حذف</span>
-                    </button>
-                  </td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
+      ${state.storageFiles.length === 0 ? `<p class="text-muted">لا توجد ملفات في هذا المسار.</p>` : `
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${state.storageFiles.map((f) => `
+            <div class="switch-row">
+              <div style="min-width:0;overflow:hidden;">
+                <div class="ltr-text" style="font-size:0.83rem;font-weight:600;text-overflow:ellipsis;overflow:hidden;">${escapeHtml(f.key)}</div>
+                <small class="text-muted">${formatBytes(f.size)} • ${formatDateArabic(f.uploaded)}</small>
+              </div>
+              <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-r2="${escapeHtml(f.key)}"><i data-lucide="trash-2"></i></button>
+            </div>
+          `).join("")}
         </div>
       `}
     </section>
   `;
 }
 
-function bindStorageTab(container) {
-  container.querySelector("#r2-prefix-filter").addEventListener("change", async (e) => {
+function bindStorageReleasesTab(container, ctx) {
+  container.querySelector("#r2-pref")?.addEventListener("change", async (e) => {
     state.storagePrefix = e.target.value;
     await loadTabData();
-    renderView(container);
+    renderView(container, ctx);
   });
 
-  container.querySelector("#btn-refresh-r2").onclick = async () => {
+  container.querySelector("#btn-ref-r2")?.addEventListener("click", async () => {
     await loadTabData();
-    renderView(container);
-    showToast("تم تحديث بيانات خزنة R2.", "info");
-  };
+    renderView(container, ctx);
+    showToast("تم تحديث الخزنة.", "info");
+  });
 
   container.querySelectorAll("[data-del-r2]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const key = btn.getAttribute("data-del-r2");
-      const ok = await confirmAction({
-        title: "حذف ملف من الخزنة السحابية",
-        message: `سيتم حذف الملف (${key}) نهائياً من Cloudflare R2. هل أنت متأكد؟`,
-        danger: true
-      });
+      const ok = await confirmAction({ title: "حذف ملف من R2", message: `حذف (${key}) نهائياً؟`, danger: true });
       if (!ok) return;
       await deleteFromBridge(key);
-      showToast("تم حذف الملف من الخزنة.", "success");
+      showToast("تم حذف الملف.", "success");
       await loadTabData();
-      renderView(container);
+      renderView(container, ctx);
     });
+  });
+
+  container.querySelectorAll("[data-del-rel]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const rel = state.releases.find((r) => r.id === btn.getAttribute("data-del-rel"));
+      if (!rel) return;
+      const ok = await confirmAction({ title: "حذف الإصدار", message: `حذف v${rel.versionName}؟`, danger: true });
+      if (!ok) return;
+      if (rel.apkKey) await deleteFromBridge(rel.apkKey).catch(() => {});
+      await deleteDoc(doc(db, "app_releases", rel.id));
+      await loadTabData();
+      renderView(container, ctx);
+    });
+  });
+
+  container.querySelector("#btn-pub-apk")?.addEventListener("click", () => {
+    let apkUrl = "";
+    let apkKey = "";
+    openModal({
+      title: "نشر تحديث داخلي جديد (APK)",
+      icon: "upload-cloud",
+      bodyHtml: `
+        <div class="form-grid">
+          <div class="form-group"><label class="form-label">الإصدار *</label><input type="text" id="rl-vn" class="form-control ltr-text" placeholder="1.0.1" /></div>
+          <div class="form-group"><label class="form-label">رقم البناء *</label><input type="number" id="rl-vc" class="form-control" value="${(state.releases[0]?.versionCode || 0) + 1}" /></div>
+          <div class="form-group full-span">
+            <label class="form-label">رفع ملف APK</label>
+            <input type="file" id="rl-file" accept=".apk" class="form-control" />
+            <div id="rl-pw" class="hidden" style="margin-top:6px;"><div class="progress-track"><div id="rl-pf" class="progress-fill"></div></div><small id="rl-pt" class="form-hint"></small></div>
+          </div>
+          <div class="form-group full-span"><label class="form-label">رابط APK</label><input type="url" id="rl-url" class="form-control ltr-text" /></div>
+          <div class="form-group full-span"><label class="form-label">التحسينات</label><textarea id="rl-log" class="form-control"></textarea></div>
+          <div class="form-group full-span">
+            <label class="check-pill"><input type="checkbox" id="rl-mand" /><span>تحديث إجباري</span></label>
+          </div>
+        </div>
+      `,
+      footerHtml: `<button type="button" class="btn btn-ghost" id="rl-c">إلغاء</button><button type="button" class="btn btn-primary" id="rl-s">نشر</button>`
+    });
+
+    document.getElementById("rl-file").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      document.getElementById("rl-pw").classList.remove("hidden");
+      try {
+        const res = await uploadToBridge(file, "public/apk", {
+          onProgress: (p) => {
+            document.getElementById("rl-pf").style.width = `${p}%`;
+            document.getElementById("rl-pt").textContent = `${p}%`;
+          }
+        });
+        apkUrl = res.url;
+        apkKey = res.key;
+        document.getElementById("rl-url").value = apkUrl;
+      } catch (err) { showToast(err.message, "danger"); }
+    });
+
+    document.getElementById("rl-c").onclick = closeModal;
+    document.getElementById("rl-s").onclick = async () => {
+      const versionName = document.getElementById("rl-vn").value.trim();
+      const versionCode = Number(document.getElementById("rl-vc").value || 0);
+      const url = document.getElementById("rl-url").value.trim();
+      if (!versionName || !versionCode || !url) return showToast("أكمل بيانات الإصدار.", "warning");
+      await addDoc(collection(db, "app_releases"), {
+        versionName,
+        versionCode,
+        apkUrl: url,
+        apkKey,
+        changelog: document.getElementById("rl-log").value.trim(),
+        mandatory: document.getElementById("rl-mand").checked,
+        active: true,
+        createdAt: serverTimestamp()
+      });
+      await savePublicSettings({ appLinks: { directApkUrl: url, directApkEnabled: true } });
+      closeModal();
+      showToast(`تم نشر v${versionName}.`, "success");
+      await loadTabData();
+      renderView(container, ctx);
+    };
   });
 }
