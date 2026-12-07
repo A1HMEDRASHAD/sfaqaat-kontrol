@@ -13,181 +13,262 @@ import {
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
-import { refreshQuickSearchIndex } from "../core/store.js";
+import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
   showToast,
   openModal,
   closeModal,
-  confirmAction
+  confirmAction,
+  formatDateArabic
 } from "../core/ui.js";
 
 let authorsList = [];
 let booksList = [];
+let selectedAuthorId = null;
 let searchText = "";
 
 export async function render(container, ctx = {}) {
   await loadAuthorsData();
-  renderView(container);
+  if (ctx.focusId) selectedAuthorId = ctx.focusId;
 
-  if (ctx.focusId) {
-    const target = authorsList.find((a) => a.id === ctx.focusId);
-    if (target) openAuthorModal(target, container);
+  if (selectedAuthorId) {
+    const au = authorsList.find((a) => a.id === selectedAuthorId);
+    if (au) {
+      await renderAuthorDetailPage(container, au, ctx);
+      return;
+    }
+    selectedAuthorId = null;
   }
+
+  renderAuthorsList(container, ctx);
 }
 
 async function loadAuthorsData() {
-  const [authorsSnap, booksSnap] = await Promise.all([
+  const [aSnap, bSnap] = await Promise.all([
     getDocs(collection(db, "authors")),
     getDocs(collection(db, "books"))
   ]);
-  authorsList = authorsSnap.docs
+  authorsList = aSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
-  booksList = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  booksList = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  AppStore.cache.authors = authorsList;
 }
 
-function renderView(container) {
+function renderAuthorsList(container, ctx) {
+  ctx.restoreMainDock?.();
+  ctx.setHeadingActions?.(`
+    <button type="button" class="btn btn-primary btn-sm" id="btn-new-author-top">
+      <i data-lucide="user-plus"></i>
+      <span>إضافة مؤلف</span>
+    </button>
+  `);
+
   const q = searchText.trim().toLowerCase();
   const filtered = authorsList.filter((a) =>
-    !q || `${a.name || ""} ${a.linkedEmail || ""} ${a.bio || ""}`.toLowerCase().includes(q)
+    !q || `${a.name || ""} ${a.linkedEmail || ""}`.toLowerCase().includes(q)
   );
 
   container.innerHTML = `
-    <div class="toolbar-row">
-      <div style="flex:1;max-width:420px;">
-        <input
-          type="text"
-          id="authors-search-input"
-          class="form-control"
-          placeholder="بحث ذكي باسم المؤلف أو البريد المرتبط..."
-          value="${escapeHtml(searchText)}"
-        />
-      </div>
-      <button id="btn-new-author" class="btn btn-primary">
-        <i data-lucide="user-plus"></i>
-        <span>إضافة مؤلف جديد</span>
-      </button>
+    <div class="glass-card section-card" style="padding:12px 14px;">
+      <input
+        type="search"
+        id="authors-smart-filter"
+        class="form-control"
+        placeholder="بحث ذكي باسم المؤلف أو بريده المرتبط..."
+        value="${escapeHtml(searchText)}"
+      />
     </div>
 
-    <section class="glass-card section-card">
-      ${filtered.length === 0 ? `
-        <div class="empty-state">
-          <i data-lucide="feather"></i>
-          <p>لا يوجد مؤلفون مسجلون مطابقون للبحث.</p>
-        </div>
-      ` : `
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>المؤلف</th>
-                <th>الحساب المرتبط (للقراءة المجانية)</th>
-                <th>الأعمال المنشورة</th>
-                <th>المتابعون / القراءات</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filtered.map((a) => {
-                const authorBooks = booksList.filter((b) => b.authorId === a.id);
-                const totalReads = authorBooks.reduce((sum, b) => sum + Number(b.readsCount || 0), 0);
-                return `
-                  <tr>
-                    <td>
-                      <div class="item-cell">
-                        ${a.avatarUrl
-                          ? `<img class="item-thumb circle" src="${escapeHtml(a.avatarUrl)}" alt="" />`
-                          : `<div class="item-thumb circle">${escapeHtml((a.name || "م").charAt(0))}</div>`
-                        }
-                        <div>
-                          <strong>${escapeHtml(a.name)}</strong>
-                          <div class="text-muted" style="font-size:0.8rem;">${escapeHtml((a.bio || "لا توجد نبذة بعد").slice(0, 65))}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      ${a.linkedEmail
-                        ? `<span class="badge badge-success ltr-text">${escapeHtml(a.linkedEmail)}</span>`
-                        : `<span class="badge badge-neutral">غير مرتبط بحساب</span>`
-                      }
-                    </td>
-                    <td><strong>${authorBooks.length}</strong> كتاب</td>
-                    <td>
-                      <span class="badge badge-gold">${a.followersCount || 0} متابع</span>
-                      <span class="badge badge-info">${totalReads} قراءة</span>
-                    </td>
-                    <td>
-                      <div class="actions-inline">
-                        <button class="btn btn-ghost btn-sm" data-edit-author="${a.id}">
-                          <i data-lucide="pencil"></i>
-                          <span>تعديل وربط الحساب</span>
-                        </button>
-                        <button class="btn btn-danger btn-sm" data-delete-author="${a.id}">
-                          <i data-lucide="trash-2"></i>
-                          <span>حذف</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join("")}
-            </tbody>
-          </table>
-        </div>
-      `}
-    </section>
+    ${filtered.length === 0 ? `
+      <div class="glass-card empty-state">
+        <i data-lucide="feather"></i>
+        <p>لا يوجد مؤلفون مطابقون للبحث.</p>
+      </div>
+    ` : `
+      <div class="entity-cards-list">
+        ${filtered.map((a) => {
+          const count = booksList.filter((b) => b.authorId === a.id).length;
+          const verified = a.isVerified || Boolean(a.linkedEmail);
+          return `
+            <article class="glass-card slim-card" data-open-author="${escapeHtml(a.id)}">
+              ${a.avatarUrl
+                ? `<img class="slim-thumb circle" src="${escapeHtml(a.avatarUrl)}" alt="" />`
+                : `<div class="slim-thumb circle">${escapeHtml((a.name || "م").charAt(0))}</div>`
+              }
+              <div class="slim-body">
+                <div class="slim-title" style="display:flex;align-items:center;gap:6px;">
+                  <span>${escapeHtml(a.name)}</span>
+                  ${verified ? `<i data-lucide="badge-check" style="width:16px;height:16px;color:var(--brand-500);flex-shrink:0;" title="مؤلف موثّق بالشارة القرمزية"></i>` : ""}
+                </div>
+                <div class="slim-sub ltr-text" style="text-align:right;">
+                  ${a.linkedEmail ? escapeHtml(a.linkedEmail) : "غير مرتبط بحساب قارئ"}
+                </div>
+                <div class="slim-meta">
+                  <span class="badge badge-brand">${count} كتاب</span>
+                  <span class="badge badge-neutral">${a.followersCount || 0} متابع</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-left" class="slim-chevron"></i>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `}
   `;
 
-  const searchInput = container.querySelector("#authors-search-input");
-  searchInput.addEventListener("input", (e) => {
+  document.getElementById("btn-new-author-top")?.addEventListener("click", () => openAuthorModal(null, container, ctx));
+
+  const searchEl = container.querySelector("#authors-smart-filter");
+  searchEl?.addEventListener("input", (e) => {
     searchText = e.target.value;
-    renderView(container);
-    const next = container.querySelector("#authors-search-input");
+    renderAuthorsList(container, ctx);
+    const next = container.querySelector("#authors-smart-filter");
     if (next) {
       next.focus();
       next.setSelectionRange(next.value.length, next.value.length);
     }
   });
 
-  container.querySelector("#btn-new-author").onclick = () => openAuthorModal(null, container);
-
-  container.querySelectorAll("[data-edit-author]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const a = authorsList.find((x) => x.id === btn.getAttribute("data-edit-author"));
-      if (a) openAuthorModal(a, container);
-    });
-  });
-
-  container.querySelectorAll("[data-delete-author]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const a = authorsList.find((x) => x.id === btn.getAttribute("data-delete-author"));
-      if (!a) return;
-      const ok = await confirmAction({
-        title: "حذف ملف المؤلف",
-        message: `هل أنت متأكد من حذف المؤلف «${a.name}»؟ لن تُحذف كتبه لكنها ستفقد الربط بصفحته.`,
-        danger: true
-      });
-      if (!ok) return;
-
-      if (a.avatarKey) await deleteFromBridge(a.avatarKey).catch(() => {});
-      await deleteDoc(doc(db, "authors", a.id));
-      await logAudit("delete_author", "author", a.id, `حذف المؤلف ${a.name}`);
-      showToast("تم حذف ملف المؤلف.", "success");
-      await loadAuthorsData();
-      await refreshQuickSearchIndex();
-      renderView(container);
+  container.querySelectorAll("[data-open-author]").forEach((card) => {
+    card.addEventListener("click", () => {
+      selectedAuthorId = card.getAttribute("data-open-author");
+      const found = authorsList.find((x) => x.id === selectedAuthorId);
+      if (found) renderAuthorDetailPage(container, found, ctx);
     });
   });
 
   refreshIcons(container);
 }
 
-function openAuthorModal(author, container) {
+async function renderAuthorDetailPage(container, au, ctx) {
+  ctx.setHeadingActions?.("");
+  ctx.setContextualDock?.([
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { selectedAuthorId = null; renderAuthorsList(container, ctx); } },
+    { id: "edit", label: "تعديل وربط", icon: "pencil", variant: "primary", onClick: () => openAuthorModal(au, container, ctx) },
+    {
+      id: "del",
+      label: "حذف",
+      icon: "trash-2",
+      variant: "danger",
+      onClick: async () => {
+        const ok = await confirmAction({
+          title: "حذف ملف المؤلف",
+          message: `هل تريد حذف المؤلف «${au.name}» نهائياً؟`,
+          danger: true
+        });
+        if (!ok) return;
+        if (au.avatarKey) await deleteFromBridge(au.avatarKey).catch(() => {});
+        if (au.bannerKey) await deleteFromBridge(au.bannerKey).catch(() => {});
+        await deleteDoc(doc(db, "authors", au.id));
+        await logAudit("delete_author", "author", au.id, `حذف المؤلف ${au.name}`);
+        selectedAuthorId = null;
+        showToast("تم حذف المؤلف.", "success");
+        await loadAuthorsData();
+        renderAuthorsList(container, ctx);
+      }
+    }
+  ]);
+
+  const myBooks = booksList.filter((b) => b.authorId === au.id);
+  const totalReads = myBooks.reduce((s, b) => s + Number(b.readsCount || 0), 0);
+  const verified = au.isVerified || Boolean(au.linkedEmail);
+
+  // جلب مقتطفات الكاتب لإدارتها (إخفاء/إظهار/حذف)
+  const snipSnap = await getDocs(query(collection(db, "author_snippets"), where("authorId", "==", au.id))).catch(() => ({ docs: [] }));
+  const snippets = snipSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+
+  container.innerHTML = `
+    <section class="glass-card" style="overflow:hidden;">
+      <div style="height:128px;background:${au.bannerUrl ? `url('${escapeHtml(au.bannerUrl)}') center/cover` : "linear-gradient(135deg,var(--brand-500),var(--brand-600))"};"></div>
+      <div style="padding:0 20px 20px;margin-top:-36px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;">
+        ${au.avatarUrl
+          ? `<img src="${escapeHtml(au.avatarUrl)}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#fff;" alt="" />`
+          : `<div style="width:82px;height:82px;border-radius:50%;background:var(--brand-500);color:#fff;font-size:2rem;font-weight:800;display:flex;align-items:center;justify-content:center;border:4px solid #fff;">${escapeHtml((au.name || "م").charAt(0))}</div>`
+        }
+        <div style="flex:1;min-width:210px;padding-top:38px;">
+          <h3 style="font-size:1.35rem;display:flex;align-items:center;gap:7px;">
+            <span>${escapeHtml(au.name)}</span>
+            ${verified ? `<span class="badge badge-brand"><i data-lucide="badge-check" style="width:14px;height:14px;"></i> موثّق قرمزي</span>` : ""}
+          </h3>
+          <div class="text-muted ltr-text" style="text-align:right;font-size:0.86rem;">
+            ${au.linkedEmail ? `الحساب المرتبط: ${escapeHtml(au.linkedEmail)}` : "غير مرتبط بحساب بعد"}
+          </div>
+        </div>
+      </div>
+      <div style="padding:0 20px 20px;">
+        <p style="color:var(--text-secondary);font-size:0.92rem;">${escapeHtml(au.bio || "لا توجد نبذة مضافة.")}</p>
+      </div>
+    </section>
+
+    <div class="detail-info-grid">
+      <div class="info-tile"><small>الأعمال المنشورة</small><strong>${myBooks.length} كتاب</strong></div>
+      <div class="info-tile"><small>المتابعون</small><strong>${au.followersCount || 0}</strong></div>
+      <div class="info-tile"><small>إجمالي القراءات</small><strong>${totalReads}</strong></div>
+      <div class="info-tile"><small>المقتطفات المنشورة</small><strong>${snippets.length}</strong></div>
+    </div>
+
+    <section class="glass-card section-card">
+      <div class="section-header">
+        <h4 class="section-title"><i data-lucide="quote"></i><span>إدارة مقتطفات وتحديثات الكاتب (${snippets.length})</span></h4>
+      </div>
+      ${snippets.length === 0 ? `<p class="text-muted">لم ينشر الكاتب أي مقتطفات بعد.</p>` : `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          ${snippets.map((sn) => `
+            <div class="switch-row" style="flex-direction:column;align-items:stretch;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="badge ${sn.hiddenByAdmin ? "badge-danger" : "badge-success"}">
+                  ${sn.hiddenByAdmin ? "مخفي من الإدارة" : "ظاهر للجمهور"}
+                </span>
+                <small class="text-muted">${formatDateArabic(sn.createdAt)}</small>
+              </div>
+              <p style="font-size:0.9rem;">${escapeHtml(sn.text || "")}</p>
+              <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" class="btn btn-ghost btn-sm" data-toggle-snip="${sn.id}" data-hidden="${sn.hiddenByAdmin ? "1" : "0"}">
+                  ${sn.hiddenByAdmin ? "إظهار المقتطف" : "إخفاء المقتطف"}
+                </button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-snip="${sn.id}">حذف</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `}
+    </section>
+  `;
+
+  container.querySelectorAll("[data-toggle-snip]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-toggle-snip");
+      const currentlyHidden = btn.getAttribute("data-hidden") === "1";
+      await updateDoc(doc(db, "author_snippets", id), { hiddenByAdmin: !currentlyHidden });
+      showToast("تم تحديث حالة المقتطف.", "success");
+      renderAuthorDetailPage(container, au, ctx);
+    });
+  });
+
+  container.querySelectorAll("[data-del-snip]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const ok = await confirmAction({ title: "حذف المقتطف", message: "هل تريد حذف هذا المقتطف نهائياً؟", danger: true });
+      if (!ok) return;
+      await deleteDoc(doc(db, "author_snippets", btn.getAttribute("data-del-snip")));
+      showToast("تم حذف المقتطف.", "success");
+      renderAuthorDetailPage(container, au, ctx);
+    });
+  });
+
+  refreshIcons(container);
+}
+
+function openAuthorModal(author, container, ctx) {
   const isEdit = Boolean(author);
   let avatarUrl = author?.avatarUrl || "";
   let avatarKey = author?.avatarKey || "";
+  let bannerUrl = author?.bannerUrl || "";
+  let bannerKey = author?.bannerKey || "";
   const socials = author?.socialLinks || {};
 
   openModal({
@@ -197,96 +278,86 @@ function openAuthorModal(author, container) {
     bodyHtml: `
       <div class="form-grid">
         <div class="form-group full-span">
-          <label class="form-label">الاسم الرسمي للمؤلف * (مقفل عن التعديل من حساب المؤلف)</label>
+          <label class="form-label">الاسم الرسمي للمؤلف *</label>
           <input type="text" id="au-name" class="form-control" value="${escapeHtml(author?.name || "")}" />
         </div>
-
         <div class="form-group full-span">
-          <label class="form-label">ربط حساب المؤلف (البريد الإلكتروني المسجل في صفقات)</label>
+          <label class="form-label">البريد المرتبط بحساب المؤلف (يفتح كتبه مجاناً ويفعّل الشارة القرمزية)</label>
           <input type="email" id="au-email" class="form-control ltr-text" value="${escapeHtml(author?.linkedEmail || "")}" placeholder="author@gmail.com" />
-          <small class="form-hint">عند ربط البريد، تُفتح جميع كتب هذا المؤلف له مجاناً داخل التطبيق وتظهر كتبه وإحصائياته في حسابه، ويُسمح له بتعديل صورته ونبذته وحساباته فقط.</small>
         </div>
-
         <div class="form-group full-span">
-          <label class="form-label">صورة المؤلف</label>
-          <div class="upload-box">
-            <div class="upload-preview-row">
-              <img id="au-avatar-preview" class="item-thumb circle ${avatarUrl ? "" : "hidden"}" src="${escapeHtml(avatarUrl)}" alt="" />
-              <input type="file" id="au-avatar-file" accept="image/*" class="form-control" style="flex:1;" />
-            </div>
-            <small id="au-avatar-status" class="form-hint"></small>
-          </div>
+          <label class="check-pill">
+            <input type="checkbox" id="au-verified" ${(author?.isVerified || author?.linkedEmail) ? "checked" : ""} />
+            <span>منح شارة التوثيق القرمزية للمؤلف</span>
+          </label>
         </div>
-
+        <div class="form-group">
+          <label class="form-label">الصورة الشخصية</label>
+          <input type="file" id="au-avatar-file" accept="image/*" class="form-control" />
+          <small id="au-avatar-st" class="form-hint">${avatarUrl ? "مرفوعة حالياً." : ""}</small>
+        </div>
+        <div class="form-group">
+          <label class="form-label">خلفية البنر (أسلوب X)</label>
+          <input type="file" id="au-banner-file" accept="image/*" class="form-control" />
+          <small id="au-banner-st" class="form-hint">${bannerUrl ? "مرفوعة حالياً." : ""}</small>
+        </div>
         <div class="form-group full-span">
           <label class="form-label">النبذة التعريفية</label>
           <textarea id="au-bio" class="form-control">${escapeHtml(author?.bio || "")}</textarea>
         </div>
-
-        <div class="form-group">
-          <label class="form-label">حساب فيسبوك</label>
-          <input type="url" id="au-fb" class="form-control ltr-text" value="${escapeHtml(socials.facebook || "")}" placeholder="https://facebook.com/..." />
-        </div>
-        <div class="form-group">
-          <label class="form-label">حساب إنستغرام</label>
-          <input type="url" id="au-ig" class="form-control ltr-text" value="${escapeHtml(socials.instagram || "")}" placeholder="https://instagram.com/..." />
-        </div>
-        <div class="form-group">
-          <label class="form-label">حساب إكس (X)</label>
-          <input type="url" id="au-x" class="form-control ltr-text" value="${escapeHtml(socials.x || "")}" placeholder="https://x.com/..." />
-        </div>
-        <div class="form-group">
-          <label class="form-label">حساب تيك توك</label>
-          <input type="url" id="au-tt" class="form-control ltr-text" value="${escapeHtml(socials.tiktok || "")}" placeholder="https://tiktok.com/@..." />
-        </div>
+        <div class="form-group"><label class="form-label">فيسبوك</label><input type="url" id="au-fb" class="form-control ltr-text" value="${escapeHtml(socials.facebook || "")}" /></div>
+        <div class="form-group"><label class="form-label">إنستغرام</label><input type="url" id="au-ig" class="form-control ltr-text" value="${escapeHtml(socials.instagram || "")}" /></div>
+        <div class="form-group"><label class="form-label">إكس (X)</label><input type="url" id="au-x" class="form-control ltr-text" value="${escapeHtml(socials.x || "")}" /></div>
+        <div class="form-group"><label class="form-label">تيك توك</label><input type="url" id="au-tt" class="form-control ltr-text" value="${escapeHtml(socials.tiktok || "")}" /></div>
       </div>
     `,
     footerHtml: `
-      <button type="button" class="btn btn-ghost" id="btn-au-cancel">
-        <i data-lucide="x"></i>
-        <span>إلغاء</span>
-      </button>
-      <button type="button" class="btn btn-primary" id="btn-au-save">
-        <i data-lucide="save"></i>
-        <span>حفظ بيانات المؤلف</span>
-      </button>
+      <button type="button" class="btn btn-ghost" id="btn-au-cancel">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="btn-au-save">حفظ المؤلف</button>
     `
   });
 
   document.getElementById("au-avatar-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const status = document.getElementById("au-avatar-status");
-    status.textContent = "جاري رفع الصورة...";
+    const st = document.getElementById("au-avatar-st");
+    st.textContent = "جاري الرفع...";
     try {
       const res = await uploadToBridge(file, "public/avatars");
       avatarUrl = res.url;
       avatarKey = res.key;
-      const preview = document.getElementById("au-avatar-preview");
-      preview.src = avatarUrl;
-      preview.classList.remove("hidden");
-      status.textContent = "تم رفع الصورة بنجاح.";
-    } catch (err) {
-      status.textContent = err.message;
-      showToast(err.message, "danger");
-    }
+      st.textContent = "تم رفع الصورة.";
+    } catch (err) { st.textContent = err.message; }
+  });
+
+  document.getElementById("au-banner-file").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const st = document.getElementById("au-banner-st");
+    st.textContent = "جاري رفع البنر...";
+    try {
+      const res = await uploadToBridge(file, "public/avatars");
+      bannerUrl = res.url;
+      bannerKey = res.key;
+      st.textContent = "تم رفع خلفية البنر.";
+    } catch (err) { st.textContent = err.message; }
   });
 
   document.getElementById("btn-au-cancel").onclick = closeModal;
   document.getElementById("btn-au-save").onclick = async () => {
     const name = document.getElementById("au-name").value.trim();
     const linkedEmail = document.getElementById("au-email").value.trim().toLowerCase();
-    if (!name) {
-      showToast("يرجى إدخال اسم المؤلف.", "warning");
-      return;
-    }
+    if (!name) return showToast("أدخل اسم المؤلف.", "warning");
 
     const payload = {
       name,
       linkedEmail,
+      isVerified: document.getElementById("au-verified").checked || Boolean(linkedEmail),
       bio: document.getElementById("au-bio").value.trim(),
       avatarUrl,
       avatarKey,
+      bannerUrl,
+      bannerKey,
       socialLinks: {
         facebook: document.getElementById("au-fb").value.trim(),
         instagram: document.getElementById("au-ig").value.trim(),
@@ -296,41 +367,26 @@ function openAuthorModal(author, container) {
       updatedAt: serverTimestamp()
     };
 
-    try {
-      let authorId = author?.id;
-      if (isEdit) {
-        await updateDoc(doc(db, "authors", authorId), payload);
-        // مزامنة اسم وبريد المؤلف على جميع كتبه المرتبطة ليتمكن من قراءتها مجاناً عبر الجسر السحابي
-        const qBooks = query(collection(db, "books"), where("authorId", "==", authorId));
-        const snap = await getDocs(qBooks);
-        if (!snap.empty) {
-          const batch = writeBatch(db);
-          snap.docs.forEach((bDoc) => {
-            batch.update(bDoc.ref, {
-              authorName: name,
-              authorEmail: linkedEmail
-            });
-          });
-          await batch.commit();
-        }
-        await logAudit("update_author", "author", authorId, `تحديث المؤلف ${name} وربط البريد (${linkedEmail || "بدون"})`);
-      } else {
-        const ref = await addDoc(collection(db, "authors"), {
-          ...payload,
-          followersCount: 0,
-          createdAt: serverTimestamp()
-        });
-        authorId = ref.id;
-        await logAudit("create_author", "author", authorId, `إضافة مؤلف جديد ${name}`);
+    if (isEdit) {
+      await updateDoc(doc(db, "authors", author.id), payload);
+      const snap = await getDocs(query(collection(db, "books"), where("authorId", "==", author.id)));
+      if (!snap.empty) {
+        const batch = writeBatch(db);
+        snap.docs.forEach((bDoc) => batch.update(bDoc.ref, { authorName: name, authorEmail: linkedEmail }));
+        await batch.commit();
       }
-
-      closeModal();
-      showToast("تم حفظ بيانات المؤلف ومزامنة أعماله بنجاح.", "success");
-      await loadAuthorsData();
-      await refreshQuickSearchIndex();
-      renderView(container);
-    } catch (err) {
-      showToast(err.message || "فشل حفظ بيانات المؤلف.", "danger");
+      await logAudit("update_author", "author", author.id, `تحديث المؤلف ${name}`);
+    } else {
+      const ref = await addDoc(collection(db, "authors"), { ...payload, followersCount: 0, createdAt: serverTimestamp() });
+      selectedAuthorId = ref.id;
+      await logAudit("create_author", "author", ref.id, `إضافة مؤلف ${name}`);
     }
+
+    closeModal();
+    showToast("تم حفظ بيانات المؤلف ومزامنتها.", "success");
+    await loadAuthorsData();
+    const fresh = authorsList.find((a) => a.id === (author?.id || selectedAuthorId));
+    if (fresh && selectedAuthorId) renderAuthorDetailPage(container, fresh, ctx);
+    else renderAuthorsList(container, ctx);
   };
 }
