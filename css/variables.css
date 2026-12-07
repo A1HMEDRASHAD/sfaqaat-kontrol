@@ -1,51 +1,62 @@
 :root {
-  /* لوحة الألوان النهارية الزجاجية */
-  --bg-paper: #FAF8F5;
-  --bg-paper-alt: #F2EEE7;
-  --glass-bg: rgba(255, 255, 255, 0.80);
-  --glass-bg-strong: rgba(255, 255, 255, 0.95);
-  --glass-border: rgba(20, 33, 61, 0.09);
-  --glass-shadow: 0 12px 34px rgba(20, 33, 61, 0.06);
-  --glass-shadow-lg: 0 24px 64px rgba(15, 26, 48, 0.16);
+  /* هوية دار صفقات كتابية — الأحمر الملكي المتوازن */
+  --brand-600: #A51D24;
+  --brand-500: #C62828;
+  --brand-400: #D83B3B;
+  --brand-soft: rgba(198, 40, 40, 0.10);
+  --brand-glow: rgba(198, 40, 40, 0.24);
 
-  /* ألوان الهوية والنصوص */
-  --navy-900: #0F1A30;
-  --navy-800: #14213D;
-  --navy-700: #23355B;
-  --text-primary: #14213D;
-  --text-secondary: #52607A;
-  --text-muted: #7C889E;
+  /* الخلفية العاجية الدافئة وأسطح الزجاج المصنفر بأسلوب Apple */
+  --bg-paper: #FAF7F5;
+  --bg-paper-alt: #F3ECE9;
+  --glass-bg: rgba(255, 255, 255, 0.76);
+  --glass-bg-strong: rgba(255, 255, 255, 0.92);
+  --glass-dock: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(34, 24, 24, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 10px 32px rgba(45, 20, 20, 0.06);
+  --glass-shadow-lg: 0 22px 58px rgba(45, 16, 16, 0.14);
 
-  /* لمسات الذهب النحاسي والألوان الدلالية */
-  --gold-600: #9E7312;
-  --gold-500: #B8860B;
-  --gold-400: #D4A634;
-  --gold-soft: rgba(184, 134, 11, 0.12);
+  /* ألوان النصوص والعناوين */
+  --ink-900: #1C1616;
+  --ink-800: #2C2222;
+  --text-primary: #1F1919;
+  --text-secondary: #5D5151;
+  --text-muted: #8A7D7D;
 
+  /* متغيرات توافقية للوحدات القائمة */
+  --navy-900: var(--ink-900);
+  --navy-800: var(--brand-500);
+  --navy-700: var(--brand-600);
+  --gold-600: var(--brand-600);
+  --gold-500: var(--brand-500);
+  --gold-400: var(--brand-400);
+  --gold-soft: var(--brand-soft);
+
+  /* الألوان الدلالية */
   --success: #15803D;
-  --success-soft: rgba(21, 128, 61, 0.12);
+  --success-soft: rgba(21, 128, 61, 0.11);
   --warning: #B45309;
-  --warning-soft: rgba(180, 83, 9, 0.12);
+  --warning-soft: rgba(180, 83, 9, 0.11);
   --danger: #B91C1C;
   --danger-soft: rgba(185, 28, 28, 0.11);
   --info: #1D4ED8;
-  --info-soft: rgba(29, 78, 216, 0.11);
+  --info-soft: rgba(29, 78, 216, 0.10);
 
   /* الخطوط العربية العصرية الواضحة */
   --font-sans: 'IBM Plex Sans Arabic', 'Tajawal', sans-serif;
   --font-display: 'Tajawal', 'IBM Plex Sans Arabic', sans-serif;
 
-  /* الزوايا الانسيابية والحركة */
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
-  --radius-xl: 28px;
+  /* الزوايا الانسيابية */
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --radius-xl: 30px;
   --radius-pill: 999px;
 
-  --transition-fast: 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-  --transition-smooth: 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-
-  --sidebar-width: 280px;
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 0.18s var(--spring);
+  --transition-smooth: 0.32s var(--spring);
 }
 
 *,
@@ -54,6 +65,7 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -70,7 +82,7 @@ body {
 h1, h2, h3, h4 {
   font-family: var(--font-display);
   font-weight: 700;
-  color: var(--navy-900);
+  color: var(--ink-900);
 }
 
 button,
@@ -85,17 +97,9 @@ textarea {
   display: none !important;
 }
 
-.text-muted {
-  color: var(--text-muted);
-}
-
-.text-danger {
-  color: var(--danger);
-}
-
-.text-success {
-  color: var(--success);
-}
+.text-muted { color: var(--text-muted); }
+.text-danger { color: var(--danger); }
+.text-success { color: var(--success); }
 
 .ltr-text {
   direction: ltr;
