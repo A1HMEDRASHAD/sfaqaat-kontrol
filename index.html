@@ -2,8 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>صفقات كنترول | لوحة الإدارة والتحكم</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>صفقات كنترول | لوحة الإدارة</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -13,8 +13,9 @@
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body>
-  <!-- خلفية هندسية نهارية متحركة بهدوء -->
+  <!-- خلفية زجاجية فاخرة مع نقوش هندسية متحركة بهدوء -->
   <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-pattern"></div>
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
     <div class="ambient-orb orb-3"></div>
@@ -24,7 +25,7 @@
   <div id="boot-loader" class="boot-screen">
     <div class="glass-card boot-card">
       <div class="boot-spinner"></div>
-      <p class="boot-title">جاري تهيئة منظومة صفقات كنترول...</p>
+      <p class="boot-title">جاري تهيئة صفقات كنترول...</p>
     </div>
   </div>
 
@@ -38,100 +39,119 @@
       <img id="auth-logo-img" class="auth-logo-img hidden" alt="شعار الدار" />
       <div id="auth-brand-mark" class="auth-logo-mark">ص</div>
       <h1 id="auth-brand-title">صفقات كنترول</h1>
-      <p class="auth-subtitle">الإدارة المركزية للمتجر الورقي، التطبيق الرقمي، المؤلفين، الفواتير، والاشتراكات</p>
+      <p class="auth-subtitle">الإدارة المركزية لدار صفقات كتابية — المتجر، التطبيق، المؤلفون، والاشتراكات</p>
 
       <div id="auth-error-box" class="alert-box alert-danger hidden"></div>
 
       <button id="btn-google-login" class="btn btn-primary btn-lg btn-block" type="button">
         <i data-lucide="log-in"></i>
-        <span>تسجيل الدخول عبر حساب Google المعتمد</span>
+        <span>الدخول عبر حساب Google المعتمد</span>
       </button>
 
       <div class="auth-footer-note">
         <i data-lucide="lock"></i>
-        <span>الوصول مقتصر على حسابات المطور، إدارة الدار، والموظفين المصرح لهم</span>
+        <span>الدخول مقصور على حسابات المطور، إدارة الدار، والموظفين المصرح لهم</span>
       </div>
     </div>
   </section>
 
-  <!-- طبقة تغطية القائمة الجانبية على الجوال -->
-  <div id="sidebar-overlay" class="sidebar-overlay hidden"></div>
-
-  <!-- هيكل لوحة التحكم -->
+  <!-- هيكل لوحة التحكم الجديد (أسلوب أبل وسامسونج بدون قائمة جانبية) -->
   <div id="dashboard-shell" class="dashboard-shell hidden">
-    <aside id="sidebar" class="sidebar">
-      <div class="sidebar-header">
+    <!-- الشريط العلوي الزجاجي المختصر -->
+    <header class="app-header">
+      <div class="header-inner">
         <div class="brand-identity">
-          <img id="sidebar-logo-img" class="brand-logo-img hidden" alt="شعار المنصة" />
+          <img id="sidebar-logo-img" class="brand-logo-img hidden" alt="شعار الدار" />
           <div id="sidebar-logo-fallback" class="brand-logo-mark">ص</div>
           <div class="brand-text">
             <strong id="sidebar-brand-name">صفقات كنترول</strong>
             <span id="sidebar-role-badge" class="role-pill">إدارة الدار</span>
           </div>
         </div>
-        <button id="btn-close-sidebar" class="btn btn-ghost btn-sm mobile-only" type="button">
-          <i data-lucide="x"></i>
-          <span>إغلاق</span>
-        </button>
-      </div>
 
-      <nav id="sidebar-nav" class="sidebar-nav" aria-label="التنقل الرئيسي">
-        <!-- تُبنى روابط الأقسام تلقائياً وفق صلاحية الحساب -->
-      </nav>
-
-      <div class="sidebar-footer">
-        <div class="current-user-box">
-          <img id="user-avatar-img" class="user-avatar hidden" alt="صورة الحساب" />
-          <div id="user-avatar-fallback" class="user-avatar-fallback">م</div>
-          <div class="user-meta">
-            <strong id="user-display-name">المستخدم</strong>
-            <small id="user-email-text">user@domain.com</small>
-          </div>
-        </div>
-        <button id="btn-logout" class="btn btn-ghost btn-block" type="button">
-          <i data-lucide="log-out"></i>
-          <span>تسجيل الخروج</span>
-        </button>
-      </div>
-    </aside>
-
-    <div class="main-wrapper">
-      <header class="topbar">
-        <div class="topbar-right">
-          <button id="btn-open-sidebar" class="btn btn-ghost btn-sm mobile-only" type="button">
-            <i data-lucide="menu"></i>
-            <span>القائمة</span>
-          </button>
-          <div>
-            <h2 id="page-title" class="page-title">نظرة عامة</h2>
-            <p id="page-subtitle" class="page-subtitle">ملخص الأداء والعمليات المباشرة</p>
-          </div>
-        </div>
-
-        <div class="topbar-left">
-          <div class="global-search-wrap">
-            <i data-lucide="search"></i>
-            <input
-              type="text"
-              id="global-quick-search"
-              class="global-search-input"
-              placeholder="بحث ذكي في الكتب، المؤلفين، الفواتير..."
-              autocomplete="off"
-            />
-            <div id="global-search-results" class="smart-dropdown hidden"></div>
-          </div>
-
+        <div class="header-actions">
           <div id="maintenance-indicator" class="status-chip status-warning hidden">
             <i data-lucide="alert-triangle"></i>
-            <span>وضع الصيانة نشط</span>
+            <span>وضع الصيانة</span>
+          </div>
+
+          <button id="btn-toggle-search" class="btn btn-ghost btn-sm" type="button">
+            <i data-lucide="search"></i>
+            <span>بحث ذكي</span>
+          </button>
+
+          <div class="account-menu-wrap">
+            <button id="btn-account-menu" class="account-pill" type="button">
+              <img id="user-avatar-img" class="user-avatar hidden" alt="صورة الحساب" />
+              <div id="user-avatar-fallback" class="user-avatar-fallback">م</div>
+              <span id="user-display-name" class="account-pill-name">المستخدم</span>
+              <i data-lucide="chevron-down"></i>
+            </button>
+
+            <!-- بطاقة الحساب المنبثقة الأنيقة -->
+            <div id="account-popover" class="glass-card account-popover hidden">
+              <div class="account-popover-head">
+                <strong id="popover-user-name">المستخدم</strong>
+                <small id="user-email-text" class="ltr-text">user@domain.com</small>
+              </div>
+              <button id="btn-logout" class="btn btn-danger btn-sm btn-block" type="button">
+                <i data-lucide="log-out"></i>
+                <span>تسجيل الخروج</span>
+              </button>
+            </div>
           </div>
         </div>
-      </header>
+      </div>
 
-      <main id="view-container" class="view-container">
+      <!-- شريط البحث الذكي المنسدل (يظهر عند الضغط على «بحث ذكي» فقط لتقليل الازدحام) -->
+      <div id="search-drawer" class="search-drawer hidden">
+        <div class="global-search-wrap">
+          <i data-lucide="search"></i>
+          <input
+            type="text"
+            id="global-quick-search"
+            class="global-search-input"
+            placeholder="اكتب حرفين للبحث الفوري في الكتب، المؤلفين، الفواتير..."
+            autocomplete="off"
+          />
+          <button id="btn-close-search" class="btn btn-ghost btn-sm" type="button">
+            <i data-lucide="x"></i>
+            <span>إغلاق</span>
+          </button>
+          <div id="global-search-results" class="smart-dropdown hidden"></div>
+        </div>
+      </div>
+
+      <!-- شريط التبويبات الفرعية المتداخلة (تبويبة داخل تبويبة بأسلوب Apple Segmented Control) -->
+      <div id="subtabs-bar-wrap" class="subtabs-bar-wrap hidden">
+        <div id="subtabs-strip" class="subtabs-strip" role="tablist">
+          <!-- تُبنى التبويبات الفرعية تلقائياً حسب القسم المختار من الشريط السفلي -->
+        </div>
+      </div>
+    </header>
+
+    <!-- مساحة العرض المركزية -->
+    <main class="main-canvas">
+      <div class="view-heading">
+        <h2 id="page-title" class="page-title">نظرة عامة</h2>
+        <p id="page-subtitle" class="page-subtitle">ملخص الأداء والعمليات المباشرة</p>
+      </div>
+
+      <div id="view-container" class="view-container">
         <!-- تُعرض واجهة الوحدة النشطة هنا -->
-      </main>
-    </div>
+      </div>
+    </main>
+
+    <!-- الزر السفلي الذكي العائم (Samsung One UI FAB) يتغير تلقائياً حسب القسم -->
+    <button id="smart-fab" class="smart-fab hidden" type="button">
+      <i id="smart-fab-icon" data-lucide="plus"></i>
+      <span id="smart-fab-label">إضافة جديدة</span>
+    </button>
+
+    <!-- شريط التبويبات السفلي العائم (Apple Floating Glass Dock — 4 تبويبات فقط) -->
+    <nav id="bottom-dock" class="bottom-dock" aria-label="التنقل الرئيسي">
+      <!-- تُبنى التبويبات الأربع الرئيسية هنا -->
+    </nav>
   </div>
 
   <!-- النافذة الزجاجية الأساسية -->
@@ -152,7 +172,7 @@
     </div>
   </div>
 
-  <!-- النافذة الزجاجية المتداخلة (مثل إنشاء مؤلف سريع فوق نافذة إضافة كتاب) -->
+  <!-- النافذة الزجاجية المتداخلة (مثل إنشاء مؤلف سريع فوق نافذة الكتاب) -->
   <div id="submodal-backdrop" class="modal-backdrop submodal-layer hidden" role="dialog" aria-modal="true">
     <div id="submodal-dialog" class="glass-card modal-dialog modal-sm">
       <div class="modal-header">
@@ -194,7 +214,7 @@
   <!-- حاوية الإشعارات العائمة -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- حاوية طباعة وتصدير الفواتير PDF -->
+  <!-- منطقة طباعة وتصدير الفواتير PDF -->
   <div id="print-invoice-area" class="print-only"></div>
 
   <script type="module" src="./js/app.js"></script>
