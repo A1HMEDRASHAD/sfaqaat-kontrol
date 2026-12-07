@@ -8,6 +8,8 @@ import {
   serverTimestamp
 } from "./firebase-client.js";
 
+const BOOT_CACHE_KEY = "safaqat_control_boot_cache_v2";
+
 export const DEFAULT_LABELS = {
   appName: "ص",
   siteName: "دار صفقات كتابية للنشر والتوزيع",
@@ -18,19 +20,66 @@ export const DEFAULT_LABELS = {
   authorsSection: "المؤلفون والكتّاب",
   offersSection: "العروض والباكجات",
   eventsSection: "المعارض والفعاليات",
-  podcastSection: "البودكاست",
-  readInAppBtn: "اقرأ النسخة الإلكترونية في تطبيق ص",
-  buyPaperBtn: "اطلب النسخة الورقية",
-  confirmWhatsappBtn: "لتسريع طلبك، أكّده عبر الواتساب",
-  similarBooksTitle: "أعمال قد تهمك"
+  distributionSection: "نقاط التوزيع والمكتبات",
+  readInAppBtn: "اقرأها رقمياً في تطبيق ص",
+  buyPaperBtn: "أضف النسخة الورقية للسلة",
+  confirmWhatsappBtn: "أكّد طلبك على واتساب عشان نجهزه أسرع",
+  similarBooksTitle: "أعمال ممكن تعجبك",
+  appPromoTitle: "ليه لازم تثبّت تطبيق ص؟",
+  appPromoSubtitle: "مكتبتك الكاملة في جيبك — اقرأ كتبك المفضلة والملفات المحلية واستمع لأي بودكاست في العالم بسهولة ومن غير تعقيد."
+};
+
+export const DEFAULT_BRANDING = {
+  // الهوية والألوان والزجاجية — خاصة باستوديو المطور فقط
+  primaryColor: "#C62828",
+  primaryDark: "#A51D24",
+  glassBlurPx: 22,
+  glassOpacity: 0.78,
+  motifOpacity: 0.055,
+  logoUrl: "",
+  logoKey: "",
+  ogImageUrl: "",
+  ogImageKey: "",
+  faviconUrl: "",
+  faviconKey: "",
+  appIconUrl: "",
+  appIconKey: "",
+  hero: {
+    showText: true,
+    badge: "دار صفقات كتابية للنشر والتوزيع",
+    title: "كتابك الورقي لحد باب بيتك، والرقمي في تطبيق ص",
+    subtitle: "تصفّح أحدث الروايات والإصدارات واطلبها بكل سهولة، أو اقرأها رقمياً في أي وقت ومن أي مكان."
+  },
+  appPromo: {
+    enabled: true,
+    title: "ليه لازم تثبّت تطبيق ص؟",
+    subtitle: "تجربة قراءة عربية محترفة، بودكاست عالمي بلا تقطيع، ودفتر ملاحظاتك السحابي في مكان واحد.",
+    features: [
+      "قارئ محترف لملفات PDF والكتب المحمية بدون تقطيع حروف",
+      "استمع لأي بودكاست عالمي مع تحميل استباقي للإنترنت الضعيف",
+      "ملفات شخصية عائلية وملف آمن للأطفال مع مزامنة سحابية"
+    ]
+  },
+  developerCredit: {
+    enabled: false,
+    prefix: "تطوير وبرمجة",
+    name: "راوي الشمال",
+    url: ""
+  },
+  externalSubCenter: {
+    enabled: false,
+    name: "",
+    url: "",
+    iconUrl: "",
+    iconKey: ""
+  }
 };
 
 export const DEFAULT_PUBLIC_SETTINGS = {
-  logoUrl: "",
-  logoKey: "",
   currency: "ر.س",
   salesWhatsapp: "",
   supportWhatsapp: "",
+  siteSubscriptionSalesEnabled: true,
   announcementBar: {
     enabled: false,
     text: "",
@@ -41,8 +90,10 @@ export const DEFAULT_PUBLIC_SETTINGS = {
     ebooks: true,
     accessories: true,
     authors: true,
+    authorSnippets: true,
     offers: true,
     events: true,
+    distribution: true,
     reviews: true,
     podcast: true
   },
@@ -68,23 +119,24 @@ export const DEFAULT_PUBLIC_SETTINGS = {
 
 export const DEFAULT_RUNTIME_SETTINGS = {
   maintenanceMode: false,
-  maintenanceMessage: "نقوم حالياً بأعمال تحديث لتحسين تجربتكم، نعود قريباً.",
-  paymentModeWeb: "whatsapp_cod", // whatsapp_cod | gateway_live
-  paymentModeApp: "manual_admin", // manual_admin | google_play_billing
-  defaultMaxDevices: 5,
-  allowedOrigins: []
+  maintenanceMessage: "بنحدّث الموقع حالياً عشان نرجع لك بتجربة أحلى وأسرع، شوي ونكون جاهزين!",
+  paymentModeWeb: "whatsapp_cod",
+  paymentModeApp: "site_managed",
+  defaultMaxDevices: 5
 };
 
 export const AppStore = {
   labels: { ...DEFAULT_LABELS },
+  branding: structuredClone(DEFAULT_BRANDING),
   publicSettings: structuredClone(DEFAULT_PUBLIC_SETTINGS),
   runtimeSettings: structuredClone(DEFAULT_RUNTIME_SETTINGS),
+  tagsIndex: [],
+  categories: [],
   cache: {
     books: [],
     authors: [],
     orders: [],
-    packages: [],
-    loadedAt: 0
+    subOrders: []
   }
 };
 
@@ -101,104 +153,183 @@ function deepMerge(target, source) {
   return out;
 }
 
+/**
+ * الإقلاع الفوري من التخزين المحلي بصفر انتظار
+ */
+export function hydrateFromLocalCache() {
+  try {
+    const raw = localStorage.getItem(BOOT_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed.labels) AppStore.labels = deepMerge({ ...DEFAULT_LABELS }, parsed.labels);
+    if (parsed.branding) AppStore.branding = deepMerge(structuredClone(DEFAULT_BRANDING), parsed.branding);
+    if (parsed.publicSettings) AppStore.publicSettings = deepMerge(structuredClone(DEFAULT_PUBLIC_SETTINGS), parsed.publicSettings);
+    if (parsed.runtimeSettings) AppStore.runtimeSettings = deepMerge(structuredClone(DEFAULT_RUNTIME_SETTINGS), parsed.runtimeSettings);
+    applyDynamicThemeAndChrome();
+  } catch (_) {}
+}
+
+function persistBootCache() {
+  try {
+    localStorage.setItem(BOOT_CACHE_KEY, JSON.stringify({
+      labels: AppStore.labels,
+      branding: AppStore.branding,
+      publicSettings: AppStore.publicSettings,
+      runtimeSettings: AppStore.runtimeSettings
+    }));
+  } catch (_) {}
+}
+
 export async function loadGlobalSettings() {
-  const [pubSnap, lblSnap, runSnap] = await Promise.all([
+  const [pubSnap, lblSnap, runSnap, brdSnap] = await Promise.all([
     getDoc(doc(db, "settings", "public")).catch(() => null),
     getDoc(doc(db, "settings", "labels")).catch(() => null),
-    getDoc(doc(db, "settings", "runtime")).catch(() => null)
+    getDoc(doc(db, "settings", "runtime")).catch(() => null),
+    getDoc(doc(db, "settings", "branding")).catch(() => null)
   ]);
 
-  AppStore.publicSettings = pubSnap?.exists()
-    ? deepMerge(structuredClone(DEFAULT_PUBLIC_SETTINGS), pubSnap.data())
-    : structuredClone(DEFAULT_PUBLIC_SETTINGS);
+  if (pubSnap?.exists()) {
+    AppStore.publicSettings = deepMerge(structuredClone(DEFAULT_PUBLIC_SETTINGS), pubSnap.data());
+  }
+  if (lblSnap?.exists()) {
+    AppStore.labels = deepMerge({ ...DEFAULT_LABELS }, lblSnap.data());
+  }
+  if (runSnap?.exists()) {
+    AppStore.runtimeSettings = deepMerge(structuredClone(DEFAULT_RUNTIME_SETTINGS), runSnap.data());
+  }
+  if (brdSnap?.exists()) {
+    AppStore.branding = deepMerge(structuredClone(DEFAULT_BRANDING), brdSnap.data());
+  } else if (pubSnap?.exists() && pubSnap.data().logoUrl && !AppStore.branding.logoUrl) {
+    // توافق مع الشعار المرفوع مسبقاً
+    AppStore.branding.logoUrl = pubSnap.data().logoUrl;
+    AppStore.branding.logoKey = pubSnap.data().logoKey || "";
+  }
 
-  AppStore.labels = lblSnap?.exists()
-    ? deepMerge({ ...DEFAULT_LABELS }, lblSnap.data())
-    : { ...DEFAULT_LABELS };
-
-  AppStore.runtimeSettings = runSnap?.exists()
-    ? deepMerge(structuredClone(DEFAULT_RUNTIME_SETTINGS), runSnap.data())
-    : structuredClone(DEFAULT_RUNTIME_SETTINGS);
-
-  applyBrandChrome();
+  persistBootCache();
+  applyDynamicThemeAndChrome();
   return AppStore;
 }
 
-export async function savePublicSettings(partialOrFull) {
-  AppStore.publicSettings = deepMerge(AppStore.publicSettings, partialOrFull);
+export async function savePublicSettings(partial) {
+  AppStore.publicSettings = deepMerge(AppStore.publicSettings, partial);
   await setDoc(doc(db, "settings", "public"), {
     ...AppStore.publicSettings,
     updatedAt: serverTimestamp()
   }, { merge: true });
-  applyBrandChrome();
+  persistBootCache();
+  applyDynamicThemeAndChrome();
 }
 
-export async function saveLabels(newLabels) {
-  AppStore.labels = deepMerge(AppStore.labels, newLabels);
+export async function saveBranding(partial) {
+  AppStore.branding = deepMerge(AppStore.branding, partial);
+  await setDoc(doc(db, "settings", "branding"), {
+    ...AppStore.branding,
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+  persistBootCache();
+  applyDynamicThemeAndChrome();
+}
+
+export async function saveLabels(partial) {
+  AppStore.labels = deepMerge(AppStore.labels, partial);
   await setDoc(doc(db, "settings", "labels"), {
     ...AppStore.labels,
     updatedAt: serverTimestamp()
   }, { merge: true });
-  applyBrandChrome();
+  persistBootCache();
+  applyDynamicThemeAndChrome();
 }
 
-export async function saveRuntimeSettings(partialOrFull) {
-  AppStore.runtimeSettings = deepMerge(AppStore.runtimeSettings, partialOrFull);
+export async function saveRuntimeSettings(partial) {
+  AppStore.runtimeSettings = deepMerge(AppStore.runtimeSettings, partial);
   await setDoc(doc(db, "settings", "runtime"), {
     ...AppStore.runtimeSettings,
     updatedAt: serverTimestamp()
   }, { merge: true });
-  applyBrandChrome();
+  persistBootCache();
+  applyDynamicThemeAndChrome();
 }
 
-export async function refreshQuickSearchIndex() {
-  const [booksSnap, authorsSnap, ordersSnap] = await Promise.all([
-    getDocs(collection(db, "books")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "authors")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "orders")).catch(() => ({ docs: [] }))
+export async function loadCategoriesAndTags() {
+  const [catSnap, tagSnap] = await Promise.all([
+    getDocs(collection(db, "categories")).catch(() => ({ docs: [] })),
+    getDoc(doc(db, "settings", "tags_index")).catch(() => null)
   ]);
 
-  AppStore.cache.books = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  AppStore.cache.authors = authorsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  AppStore.cache.orders = ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  AppStore.cache.loadedAt = Date.now();
+  AppStore.categories = catSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => Number(a.order ?? 999) - Number(b.order ?? 999));
+
+  AppStore.tagsIndex = tagSnap?.exists() && Array.isArray(tagSnap.data().tags)
+    ? tagSnap.data().tags
+    : [];
 }
 
-export function applyBrandChrome() {
-  const { controlTitle, appName } = AppStore.labels;
-  const { logoUrl } = AppStore.publicSettings;
-  const { maintenanceMode } = AppStore.runtimeSettings;
+export async function registerTagsToIndex(tags = []) {
+  const clean = tags.map((t) => String(t).trim()).filter(Boolean);
+  if (clean.length === 0) return;
+  const merged = Array.from(new Set([...AppStore.tagsIndex, ...clean])).sort((a, b) => a.localeCompare(b, "ar"));
+  AppStore.tagsIndex = merged;
+  await setDoc(doc(db, "settings", "tags_index"), {
+    tags: merged,
+    updatedAt: serverTimestamp()
+  }, { merge: true }).catch(() => {});
+}
 
-  document.title = `${controlTitle || "صفقات كنترول"} | لوحة الإدارة`;
+function hexToRgba(hex, alpha) {
+  const clean = String(hex || "#C62828").replace("#", "");
+  if (clean.length !== 6) return `rgba(198, 40, 40, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
-  const sideName = document.getElementById("sidebar-brand-name");
-  const authTitle = document.getElementById("auth-brand-title");
-  const sideFallback = document.getElementById("sidebar-logo-fallback");
-  const authMark = document.getElementById("auth-brand-mark");
-  const sideImg = document.getElementById("sidebar-logo-img");
+export function applyDynamicThemeAndChrome() {
+  const root = document.documentElement;
+  const b = AppStore.branding;
+
+  const primary = b.primaryColor || "#C62828";
+  const dark = b.primaryDark || "#A51D24";
+  root.style.setProperty("--brand-500", primary);
+  root.style.setProperty("--brand-600", dark);
+  root.style.setProperty("--brand-soft", hexToRgba(primary, 0.1));
+  root.style.setProperty("--brand-glow", hexToRgba(primary, 0.26));
+  root.style.setProperty("--glass-blur", `${Number(b.glassBlurPx ?? 22)}px`);
+  root.style.setProperty("--glass-opacity", String(Number(b.glassOpacity ?? 0.78)));
+  root.style.setProperty("--motif-opacity", String(Number(b.motifOpacity ?? 0.055)));
+
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", primary);
+  document.title = AppStore.labels.controlTitle || "صفقات كنترول";
+
+  // تحديث الأيقونة المفضلة
+  if (b.faviconUrl) {
+    document.getElementById("dynamic-favicon")?.setAttribute("href", b.faviconUrl);
+  }
+
+  // الشعار فقط في البانر العلوي بدون نص
+  const logoImg = document.getElementById("banner-logo-img");
+  const logoFallback = document.getElementById("banner-logo-fallback");
   const authImg = document.getElementById("auth-logo-img");
-  const maintChip = document.getElementById("maintenance-indicator");
+  const authMark = document.getElementById("auth-brand-mark");
+  const authTitle = document.getElementById("auth-brand-title");
 
-  if (sideName) sideName.textContent = controlTitle || "صفقات كنترول";
-  if (authTitle) authTitle.textContent = controlTitle || "صفقات كنترول";
-
-  const shortMark = (appName || "ص").trim().slice(0, 2);
-  if (sideFallback) sideFallback.textContent = shortMark;
+  if (authTitle) authTitle.textContent = AppStore.labels.controlTitle || "صفقات كنترول";
+  const shortMark = (AppStore.labels.appName || "ص").trim().slice(0, 2);
+  if (logoFallback) logoFallback.textContent = shortMark;
   if (authMark) authMark.textContent = shortMark;
 
-  if (logoUrl) {
-    if (sideImg) { sideImg.src = logoUrl; sideImg.classList.remove("hidden"); }
-    if (sideFallback) sideFallback.classList.add("hidden");
-    if (authImg) { authImg.src = logoUrl; authImg.classList.remove("hidden"); }
+  if (b.logoUrl) {
+    if (logoImg) { logoImg.src = b.logoUrl; logoImg.classList.remove("hidden"); }
+    if (logoFallback) logoFallback.classList.add("hidden");
+    if (authImg) { authImg.src = b.logoUrl; authImg.classList.remove("hidden"); }
     if (authMark) authMark.classList.add("hidden");
   } else {
-    if (sideImg) sideImg.classList.add("hidden");
-    if (sideFallback) sideFallback.classList.remove("hidden");
+    if (logoImg) logoImg.classList.add("hidden");
+    if (logoFallback) logoFallback.classList.remove("hidden");
     if (authImg) authImg.classList.add("hidden");
     if (authMark) authMark.classList.remove("hidden");
   }
 
-  if (maintChip) {
-    maintChip.classList.toggle("hidden", !maintenanceMode);
-  }
+  document.getElementById("maintenance-indicator")?.classList.toggle("hidden", !AppStore.runtimeSettings.maintenanceMode);
 }
