@@ -5,6 +5,10 @@ import {
   getDocs,
   updateDoc,
   deleteDoc,
+  query,
+  orderBy,
+  limit,
+  startAfter,
   serverTimestamp
 } from "../core/firebase-client.js";
 import { isAdminOrDev, logAudit } from "../core/permissions.js";
@@ -13,8 +17,6 @@ import {
   refreshIcons,
   escapeHtml,
   showToast,
-  openModal,
-  closeModal,
   confirmAction,
   normalizeWhatsAppNumber,
   formatDateArabic,
@@ -25,173 +27,194 @@ import {
 const STATUS_OPTIONS = [
   { key: "pending_whatsapp", label: "بانتظار تأكيد واتساب", cls: "badge-warning" },
   { key: "confirmed", label: "تم التأكيد", cls: "badge-info" },
-  { key: "preparing", label: "قيد التجهيز والتغليف", cls: "badge-gold" },
+  { key: "preparing", label: "قيد التجهيز والتغليف", cls: "badge-brand" },
   { key: "shipped", label: "خرج للتوصيل", cls: "badge-info" },
   { key: "delivered", label: "تم التسليم (مكتمل)", cls: "badge-success" },
   { key: "cancelled", label: "ملغي", cls: "badge-danger" }
 ];
 
-let orders = [];
-let statusFilter = "all";
-let searchFilter = "";
+const PAGE_SIZE = 25;
 
-export async function render(container, ctx = {}) {
-  await loadOrders();
-  renderView(container);
+let state = {
+  orders: [],
+  lastDoc: null,
+  hasMore: false,
+  selectedId: null,
+  statusFilter: "all",
+  search: ""
+};
 
-  if (ctx.focusId) {
-    const found = orders.find((o) => o.id === ctx.focusId);
-    if (found) openOrderInvoiceModal(found, container);
-  }
-}
-
-async function loadOrders() {
-  const snap = await getDocs(collection(db, "orders"));
-  orders = snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+function cleanInvoiceCode(order) {
+  return String(order.orderNumber || `SFQ-${order.id.slice(0, 10)}`).replace(/^#/, "");
 }
 
 function getStatusMeta(key) {
   return STATUS_OPTIONS.find((s) => s.key === key) || { key, label: key || "جديد", cls: "badge-neutral" };
 }
 
-function renderView(container) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
-  const q = searchFilter.trim().toLowerCase();
+export async function render(container, ctx = {}) {
+  await loadOrders(Boolean(ctx.forceReload));
+  if (ctx.focusId) state.selectedId = ctx.focusId;
 
-  const filtered = orders.filter((o) => {
-    if (statusFilter !== "all" && o.status !== statusFilter) return false;
+  if (state.selectedId) {
+    const ord = state.orders.find((o) => o.id === state.selectedId);
+    if (ord) {
+      renderOrderDetailPage(container, ord, ctx);
+      return;
+    }
+    state.selectedId = null;
+  }
+
+  renderOrdersList(container, ctx);
+}
+
+async function loadOrders(force = false) {
+  if (!force && state.orders.length > 0) return;
+  const snap = await getDocs(
+    query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(PAGE_SIZE))
+  ).catch(() => getDocs(query(collection(db, "orders"), limit(PAGE_SIZE))));
+
+  state.orders = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  state.lastDoc = snap.docs[snap.docs.length - 1] || null;
+  state.hasMore = snap.docs.length === PAGE_SIZE;
+  AppStore.cache.orders = state.orders;
+}
+
+async function loadMoreOrders(container, ctx) {
+  if (!state.lastDoc) return;
+  const snap = await getDocs(
+    query(collection(db, "orders"), orderBy("createdAt", "desc"), startAfter(state.lastDoc), limit(PAGE_SIZE))
+  ).catch(() => ({ docs: [] }));
+
+  state.orders = [...state.orders, ...snap.docs.map((d) => ({ id: d.id, ...d.data() }))];
+  state.lastDoc = snap.docs[snap.docs.length - 1] || null;
+  state.hasMore = snap.docs.length === PAGE_SIZE;
+  AppStore.cache.orders = state.orders;
+  renderOrdersList(container, ctx);
+}
+
+function renderOrdersList(container, ctx) {
+  ctx.restoreMainDock?.();
+  ctx.setHeadingActions?.(`
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-orders-top">
+      <i data-lucide="refresh-cw"></i>
+      <span>تحديث</span>
+    </button>
+  `);
+
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  const q = state.search.trim().toLowerCase();
+
+  const filtered = state.orders.filter((o) => {
+    if (state.statusFilter !== "all" && o.status !== state.statusFilter) return false;
     if (!q) return true;
-    return `${o.orderNumber || o.id} ${o.customer?.name || ""} ${o.customer?.phone || ""} ${o.userEmail || ""}`
+    return `${cleanInvoiceCode(o)} ${o.customer?.name || ""} ${o.customer?.phone || ""} ${o.userEmail || ""}`
       .toLowerCase()
       .includes(q);
   });
 
   container.innerHTML = `
-    <section class="glass-card section-card">
-      <div class="toolbar-row">
-        <div class="form-grid" style="flex:1;">
-          <input
-            type="text"
-            id="orders-search-input"
-            class="form-control"
-            placeholder="بحث برقم الفاتورة، اسم العميل، أو رقم الهاتف..."
-            value="${escapeHtml(searchFilter)}"
-          />
-          <select id="orders-status-filter" class="form-control">
-            <option value="all">جميع حالات الطلب (${orders.length})</option>
-            ${STATUS_OPTIONS.map((s) => `
-              <option value="${s.key}" ${statusFilter === s.key ? "selected" : ""}>${s.label}</option>
-            `).join("")}
-          </select>
-        </div>
-        <button id="btn-refresh-orders" class="btn btn-ghost">
-          <i data-lucide="refresh-cw"></i>
-          <span>تحديث القائمة</span>
+    <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+      <input
+        type="search"
+        id="orders-smart-search"
+        class="form-control"
+        placeholder="بحث ذكي برقم الفاتورة SFQ، اسم العميل، أو الجوال..."
+        value="${escapeHtml(state.search)}"
+      />
+      <div class="filter-pills-row">
+        <button type="button" class="filter-pill ${state.statusFilter === "all" ? "active" : ""}" data-st-pill="all">
+          الكل (${state.orders.length})
         </button>
+        ${STATUS_OPTIONS.map((s) => `
+          <button type="button" class="filter-pill ${state.statusFilter === s.key ? "active" : ""}" data-st-pill="${s.key}">
+            ${s.label}
+          </button>
+        `).join("")}
       </div>
+    </div>
 
-      ${filtered.length === 0 ? `
-        <div class="empty-state">
-          <i data-lucide="receipt"></i>
-          <p>لا توجد طلبات أو فواتير مطابقة للبحث.</p>
-        </div>
-      ` : `
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>رقم الفاتورة</th>
-                <th>العميل والهاتف</th>
-                <th>المنتجات</th>
-                <th>الإجمالي</th>
-                <th>الحالة</th>
-                <th>التاريخ</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filtered.map((o) => {
-                const st = getStatusMeta(o.status);
-                const count = (o.items || []).reduce((s, i) => s + Number(i.qty || 1), 0);
-                return `
-                  <tr>
-                    <td><strong>#${escapeHtml(o.orderNumber || o.id.slice(0, 8))}</strong></td>
-                    <td>
-                      <strong>${escapeHtml(o.customer?.name || "عميل")}</strong>
-                      <div class="text-muted ltr-text" style="font-size:0.8rem;">${escapeHtml(o.customer?.phone || o.userEmail || "")}</div>
-                    </td>
-                    <td>${count} منتج</td>
-                    <td>
-                      <strong>${formatCurrency(o.total || 0, currency)}</strong>
-                      ${o.couponCode ? `<div class="badge badge-gold" style="margin-top:3px;">كوبون: ${escapeHtml(o.couponCode)}</div>` : ""}
-                    </td>
-                    <td><span class="badge ${st.cls}">${st.label}</span></td>
-                    <td>${formatDateArabic(o.createdAt)}</td>
-                    <td>
-                      <div class="actions-inline">
-                        <button class="btn btn-primary btn-sm" data-open-order="${o.id}">
-                          <i data-lucide="file-text"></i>
-                          <span>الفاتورة والمعالجة</span>
-                        </button>
-                        <button class="btn btn-ghost btn-sm" data-pdf-order="${o.id}">
-                          <i data-lucide="printer"></i>
-                          <span>PDF</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join("")}
-            </tbody>
-          </table>
-        </div>
-      `}
-    </section>
+    ${filtered.length === 0 ? `
+      <div class="glass-card empty-state">
+        <i data-lucide="receipt"></i>
+        <p>لا توجد طلبات مطابقة للتصفية الحالية.</p>
+      </div>
+    ` : `
+      <div class="entity-cards-list">
+        ${filtered.map((o) => {
+          const st = getStatusMeta(o.status);
+          const firstImg = o.items?.[0]?.image || "";
+          const itemsCount = (o.items || []).reduce((s, i) => s + Number(i.qty || 1), 0);
+          return `
+            <article class="glass-card slim-card" data-open-order="${escapeHtml(o.id)}">
+              ${firstImg
+                ? `<img class="slim-thumb" src="${escapeHtml(firstImg)}" alt="" />`
+                : `<div class="slim-thumb square"><i data-lucide="receipt"></i></div>`
+              }
+              <div class="slim-body">
+                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(cleanInvoiceCode(o))}</div>
+                <div class="slim-sub">${escapeHtml(o.customer?.name || "عميل")} • ${itemsCount} منتج • ${formatDateArabic(o.createdAt)}</div>
+                <div class="slim-meta">
+                  <span class="badge ${st.cls}">${st.label}</span>
+                  <span class="badge badge-neutral">${formatCurrency(o.total || 0, currency)}</span>
+                  ${o.couponCode ? `<span class="badge badge-brand">${escapeHtml(o.couponCode)}</span>` : ""}
+                </div>
+              </div>
+              <i data-lucide="chevron-left" class="slim-chevron"></i>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `}
+
+    ${state.hasMore ? `
+      <div style="text-align:center;">
+        <button type="button" id="btn-load-more-orders" class="btn btn-ghost">تحميل المزيد من الفواتير</button>
+      </div>
+    ` : ""}
   `;
 
-  const searchEl = container.querySelector("#orders-search-input");
-  searchEl.addEventListener("input", (e) => {
-    searchFilter = e.target.value;
-    renderView(container);
-    const next = container.querySelector("#orders-search-input");
+  document.getElementById("btn-refresh-orders-top")?.addEventListener("click", async () => {
+    await loadOrders(true);
+    renderOrdersList(container, ctx);
+    showToast("تم تحديث قائمة الطلبات.", "info");
+  });
+
+  const searchEl = container.querySelector("#orders-smart-search");
+  searchEl?.addEventListener("input", (e) => {
+    state.search = e.target.value;
+    renderOrdersList(container, ctx);
+    const next = container.querySelector("#orders-smart-search");
     if (next) {
       next.focus();
       next.setSelectionRange(next.value.length, next.value.length);
     }
   });
 
-  container.querySelector("#orders-status-filter").addEventListener("change", (e) => {
-    statusFilter = e.target.value;
-    renderView(container);
-  });
-
-  container.querySelector("#btn-refresh-orders").onclick = async () => {
-    await loadOrders();
-    renderView(container);
-    showToast("تم تحديث قائمة الطلبات.", "info");
-  };
-
-  container.querySelectorAll("[data-open-order]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const order = orders.find((o) => o.id === btn.getAttribute("data-open-order"));
-      if (order) openOrderInvoiceModal(order, container);
+  container.querySelectorAll("[data-st-pill]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      state.statusFilter = pill.getAttribute("data-st-pill");
+      renderOrdersList(container, ctx);
     });
   });
 
-  container.querySelectorAll("[data-pdf-order]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const order = orders.find((o) => o.id === btn.getAttribute("data-pdf-order"));
-      if (order) printInvoiceDocument(buildPrintableInvoiceHtml(order));
+  container.querySelectorAll("[data-open-order]").forEach((card) => {
+    card.addEventListener("click", () => {
+      state.selectedId = card.getAttribute("data-open-order");
+      const found = state.orders.find((o) => o.id === state.selectedId);
+      if (found) renderOrderDetailPage(container, found, ctx);
     });
   });
 
+  container.querySelector("#btn-load-more-orders")?.addEventListener("click", () => loadMoreOrders(container, ctx));
   refreshIcons(container);
 }
 
-function openOrderInvoiceModal(order, container) {
+function renderOrderDetailPage(container, order, ctx) {
   const currency = AppStore.publicSettings.currency || "ر.س";
+  const invCode = cleanInvoiceCode(order);
   const st = getStatusMeta(order.status);
   const waDigits = normalizeWhatsAppNumber(order.customer?.phone || "");
   const mapsUrl = order.location?.mapsUrl ||
@@ -199,128 +222,107 @@ function openOrderInvoiceModal(order, container) {
       ? `https://maps.google.com/?q=${order.location.lat},${order.location.lng}`
       : "");
 
-  const waReplyText = encodeURIComponent(
+  const waMsg = encodeURIComponent(
     `مرحباً ${order.customer?.name || ""}، معك فريق ${AppStore.labels.siteName}.\n` +
-    `بخصوص طلبك رقم #${order.orderNumber || order.id.slice(0, 8)} بقيمة ${formatCurrency(order.total || 0, currency)}، ` +
-    `حالة الطلب حالياً: ${st.label}.`
+    `بخصوص الفاتورة رقم ${invCode} بقيمة ${formatCurrency(order.total || 0, currency)}، الحالة الحالية: ${st.label}.`
   );
 
-  openModal({
-    title: `فاتورة الطلب #${order.orderNumber || order.id.slice(0, 8)}`,
-    icon: "receipt",
-    size: "lg",
-    bodyHtml: `
+  ctx.setHeadingActions?.("");
+  const dockActions = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderOrdersList(container, ctx); } },
+    { id: "save", label: "حفظ الحالة", icon: "check-circle", variant: "primary", onClick: () => document.getElementById("btn-save-order-status")?.click() },
+    { id: "pdf", label: "تصدير PDF", icon: "printer", onClick: () => printInvoiceDocument(buildInstitutionalInvoicePdf(order)) }
+  ];
+  if (waDigits) {
+    dockActions.push({
+      id: "wa",
+      label: "واتساب",
+      icon: "message-circle",
+      onClick: () => window.open(`https://wa.me/${waDigits}?text=${waMsg}`, "_blank", "noopener")
+    });
+  }
+  ctx.setContextualDock?.(dockActions);
+
+  container.innerHTML = `
+    <section class="glass-card section-card">
+      <div class="section-header">
+        <div>
+          <h3 class="ltr-text" style="text-align:right;font-size:1.3rem;">${escapeHtml(invCode)}</h3>
+          <small class="text-muted">تاريخ الإصدار: ${formatDateArabic(order.createdAt)}</small>
+        </div>
+        <span class="badge ${st.cls}">${st.label}</span>
+      </div>
+
       <div class="two-col-grid">
-        <div class="upload-box">
-          <strong>بيانات العميل والتوصيل</strong>
+        <div class="info-tile" style="display:flex;flex-direction:column;gap:6px;">
+          <small>بيانات العميل والتوصيل</small>
           <div>الاسم: <strong>${escapeHtml(order.customer?.name || "—")}</strong></div>
-          <div>الهاتف: <span class="ltr-text">${escapeHtml(order.customer?.phone || "—")}</span></div>
+          <div>الجوال: <strong class="ltr-text">${escapeHtml(order.customer?.phone || "—")}</strong></div>
           <div>البريد: <span class="ltr-text">${escapeHtml(order.userEmail || "—")}</span></div>
           <div>العنوان: ${escapeHtml(order.location?.address || order.customer?.address || "—")}</div>
-          <div class="actions-inline" style="margin-top:6px;">
-            ${mapsUrl ? `
-              <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" class="btn btn-gold btn-sm">
-                <i data-lucide="map-pin"></i>
-                <span>فتح موقع العميل GPS</span>
-              </a>
-            ` : `<span class="badge badge-neutral">لم يتم إرفاق إحداثيات GPS</span>`}
-            ${waDigits ? `
-              <a href="https://wa.me/${waDigits}?text=${waReplyText}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
-                <i data-lucide="message-circle"></i>
-                <span>مراسلة العميل واتساب</span>
-              </a>
+          ${mapsUrl ? `
+            <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="margin-top:6px;width:fit-content;">
+              <i data-lucide="map-pin"></i>
+              <span>فتح الموقع على خرائط جوجل</span>
+            </a>
+          ` : ""}
+        </div>
+
+        <div class="info-tile" style="display:flex;flex-direction:column;gap:10px;">
+          <small>تحديث حالة الطلب (ينعكس لحظياً للعميل)</small>
+          <select id="ord-status-sel" class="form-control">
+            ${STATUS_OPTIONS.map((opt) => `
+              <option value="${opt.key}" ${order.status === opt.key ? "selected" : ""}>${opt.label}</option>
+            `).join("")}
+          </select>
+          <input type="text" id="ord-note-inp" class="form-control" value="${escapeHtml(order.adminNote || "")}" placeholder="ملاحظة للعميل أو رقم التتبع..." />
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btn-save-order-status" class="btn btn-primary btn-sm">
+              <i data-lucide="save"></i>
+              <span>اعتماد الحالة</span>
+            </button>
+            ${isAdminOrDev() ? `
+              <button type="button" id="btn-del-order" class="btn btn-danger btn-sm">
+                <i data-lucide="trash-2"></i>
+                <span>حذف</span>
+              </button>
             ` : ""}
           </div>
         </div>
+      </div>
+    </section>
 
-        <div class="upload-box">
-          <strong>إدارة حالة الطلب</strong>
-          <div class="form-group">
-            <label class="form-label">الحالة الحالية</label>
-            <select id="ord-status-select" class="form-control">
-              ${STATUS_OPTIONS.map((opt) => `
-                <option value="${opt.key}" ${order.status === opt.key ? "selected" : ""}>${opt.label}</option>
-              `).join("")}
-            </select>
+    <section class="glass-card section-card">
+      <h4 class="section-title" style="margin-bottom:12px;"><i data-lucide="shopping-bag"></i><span>محتويات الفاتورة</span></h4>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        ${(order.items || []).map((it) => `
+          <div class="slim-card glass-card" style="cursor:default;">
+            ${it.image ? `<img class="slim-thumb" src="${escapeHtml(it.image)}" alt="" />` : `<div class="slim-thumb"><i data-lucide="book"></i></div>`}
+            <div class="slim-body">
+              <div class="slim-title">${escapeHtml(it.title)}</div>
+              <div class="slim-sub">الكمية: ${it.qty || 1} × ${formatCurrency(it.unitPrice || 0, currency)}</div>
+            </div>
+            <strong class="text-brand">${formatCurrency((it.unitPrice || 0) * (it.qty || 1), currency)}</strong>
           </div>
-          <div class="form-group">
-            <label class="form-label">ملاحظة إدارية / رقم تتبع الشحن</label>
-            <input type="text" id="ord-admin-note" class="form-control" value="${escapeHtml(order.adminNote || "")}" placeholder="مثال: تم التسليم لشركة الشحن برقم..." />
-          </div>
-        </div>
+        `).join("")}
       </div>
 
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>المنتج</th>
-              <th>الكمية</th>
-              <th>سعر الوحدة</th>
-              <th>الإجمالي</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${(order.items || []).map((item) => `
-              <tr>
-                <td>
-                  <div class="item-cell">
-                    ${item.image ? `<img class="item-thumb" src="${escapeHtml(item.image)}" alt="" />` : ""}
-                    <div>
-                      <strong>${escapeHtml(item.title)}</strong>
-                      <div class="text-muted" style="font-size:0.78rem;">${escapeHtml(item.type === "bundle" ? "باكج عرض خاص" : item.type === "accessory" ? "إكسسوار" : "كتاب ورقي")}</div>
-                    </div>
-                  </div>
-                </td>
-                <td>${item.qty || 1}</td>
-                <td>${formatCurrency(item.unitPrice || 0, currency)}</td>
-                <td><strong>${formatCurrency((item.unitPrice || 0) * (item.qty || 1), currency)}</strong></td>
-              </tr>
-            `).join("")}
-          </tbody>
-        </table>
-      </div>
-
-      <div class="switch-row">
+      <div class="switch-row" style="margin-top:14px;">
         <div>
           <span>المجموع الفرعي: <strong>${formatCurrency(order.subtotal || order.total || 0, currency)}</strong></span>
-          ${order.discount ? ` | <span class="text-success">الخصم (${escapeHtml(order.couponCode || "")}): -${formatCurrency(order.discount, currency)}</span>` : ""}
-          ${order.shippingFee ? ` | <span>الشحن: ${formatCurrency(order.shippingFee, currency)}</span>` : ""}
+          ${order.discount > 0 ? ` | <span class="text-success">الخصم (${escapeHtml(order.couponCode || "تلقائي")}): -${formatCurrency(order.discount, currency)}</span>` : ""}
         </div>
-        <div style="font-size:1.15rem;">
-          الإجمالي النهائي: <strong>${formatCurrency(order.total || 0, currency)}</strong>
-        </div>
+        <strong class="text-brand" style="font-size:1.15rem;">الإجمالي: ${formatCurrency(order.total || 0, currency)}</strong>
       </div>
-    `,
-    footerHtml: `
-      ${isAdminOrDev() ? `
-        <button type="button" class="btn btn-danger" id="btn-ord-delete" style="margin-left:auto;">
-          <i data-lucide="trash-2"></i>
-          <span>حذف الفاتورة</span>
-        </button>
-      ` : ""}
-      <button type="button" class="btn btn-ghost" id="btn-ord-pdf">
-        <i data-lucide="printer"></i>
-        <span>تصدير الفاتورة PDF</span>
-      </button>
-      <button type="button" class="btn btn-primary" id="btn-ord-save">
-        <i data-lucide="check-circle"></i>
-        <span>حفظ وتحديث الحالة</span>
-      </button>
-    `
-  });
+    </section>
+  `;
 
-  document.getElementById("btn-ord-pdf").onclick = () => {
-    printInvoiceDocument(buildPrintableInvoiceHtml(order));
-  };
-
-  document.getElementById("btn-ord-save").onclick = async () => {
-    const newStatus = document.getElementById("ord-status-select").value;
-    const adminNote = document.getElementById("ord-admin-note").value.trim();
-
+  container.querySelector("#btn-save-order-status")?.addEventListener("click", async () => {
+    const newStatus = container.querySelector("#ord-status-sel").value;
+    const adminNote = container.querySelector("#ord-note-inp").value.trim();
     const ok = await confirmAction({
       title: "تحديث حالة الطلب",
-      message: `هل تريد اعتماد الحالة الجديدة (${getStatusMeta(newStatus).label}) للطلب #${order.orderNumber || order.id.slice(0, 8)}؟`
+      message: `تغيير حالة الفاتورة ${invCode} إلى «${getStatusMeta(newStatus).label}»؟`
     });
     if (!ok) return;
 
@@ -329,96 +331,108 @@ function openOrderInvoiceModal(order, container) {
       adminNote,
       updatedAt: serverTimestamp()
     });
-    await logAudit("update_order", "order", order.id, `تحديث الطلب #${order.orderNumber || order.id} إلى ${newStatus}`);
-    closeModal();
+    await logAudit("update_order", "order", order.id, `تحديث ${invCode} إلى ${newStatus}`);
     showToast("تم تحديث حالة الطلب بنجاح.", "success");
-    await loadOrders();
-    renderView(container);
-  };
+    await loadOrders(true);
+    const fresh = state.orders.find((o) => o.id === order.id);
+    if (fresh) renderOrderDetailPage(container, fresh, ctx);
+  });
 
-  const btnDelete = document.getElementById("btn-ord-delete");
-  if (btnDelete) {
-    btnDelete.onclick = async () => {
-      const ok = await confirmAction({
-        title: "حذف الفاتورة نهائياً",
-        message: "سيتم حذف هذا الطلب من السجل السحابي نهائياً. هل أنت متأكد؟",
-        danger: true
-      });
-      if (!ok) return;
-      await deleteDoc(doc(db, "orders", order.id));
-      await logAudit("delete_order", "order", order.id, `حذف الفاتورة #${order.orderNumber || order.id}`);
-      closeModal();
-      showToast("تم حذف الفاتورة.", "success");
-      await loadOrders();
-      renderView(container);
-    };
-  }
+  container.querySelector("#btn-del-order")?.addEventListener("click", async () => {
+    const ok = await confirmAction({
+      title: "حذف الفاتورة نهائياً",
+      message: `هل تريد حذف الفاتورة ${invCode} من السجل؟`,
+      danger: true
+    });
+    if (!ok) return;
+    await deleteDoc(doc(db, "orders", order.id));
+    await logAudit("delete_order", "order", order.id, `حذف الفاتورة ${invCode}`);
+    state.selectedId = null;
+    showToast("تم حذف الفاتورة.", "success");
+    await loadOrders(true);
+    renderOrdersList(container, ctx);
+  });
+
+  refreshIcons(container);
 }
 
-function buildPrintableInvoiceHtml(order) {
+/**
+ * قالب الفاتورة الرسمية PDF بتصميم مؤسسي أنيق مع رابط موقع قابل للضغط
+ */
+export function buildInstitutionalInvoicePdf(order) {
   const currency = AppStore.publicSettings.currency || "ر.س";
-  const logoUrl = AppStore.publicSettings.logoUrl || "";
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
+  const logoUrl = AppStore.branding.logoUrl || "";
+  const brandColor = AppStore.branding.primaryColor || "#C62828";
+  const invCode = cleanInvoiceCode(order);
   const st = getStatusMeta(order.status);
+  const mapsUrl = order.location?.mapsUrl ||
+    (order.location?.lat && order.location?.lng
+      ? `https://maps.google.com/?q=${order.location.lat},${order.location.lng}`
+      : "");
 
   return `
-    <div dir="rtl" style="max-width:780px;margin:0 auto;border:1px solid #E2E8F0;border-radius:16px;padding:28px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #14213D;padding-bottom:16px;margin-bottom:20px;">
+    <div dir="rtl" style="max-width:790px;margin:0 auto;border:1px solid #E5DFDD;border-radius:18px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;">
+      <div style="background:${brandColor};color:#fff;padding:24px 28px;display:flex;justify-content:space-between;align-items:center;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" style="width:56px;height:56px;border-radius:12px;object-fit:cover;" />` : ""}
+          ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" style="height:44px;width:auto;object-fit:contain;" />` : ""}
           <div>
-            <h1 style="font-size:20px;color:#14213D;margin:0;">${escapeHtml(siteName)}</h1>
-            <p style="margin:4px 0 0;color:#64748B;font-size:13px;">فاتورة طلب رسمية</p>
+            <h1 style="font-size:19px;margin:0;color:#fff;">${escapeHtml(siteName)}</h1>
+            <div style="font-size:12px;opacity:0.88;">فاتورة مبيعات رسمية معتمدة</div>
           </div>
         </div>
         <div style="text-align:left;">
-          <div style="font-size:18px;font-weight:800;color:#14213D;">#${escapeHtml(order.orderNumber || order.id.slice(0, 8))}</div>
-          <div style="font-size:13px;color:#64748B;">التاريخ: ${formatDateArabic(order.createdAt)}</div>
-          <div style="font-size:13px;font-weight:700;color:#9E7312;">الحالة: ${st.label}</div>
+          <div style="font-size:16px;font-weight:800;letter-spacing:0.4px;" dir="ltr">${escapeHtml(invCode)}</div>
+          <div style="font-size:12px;opacity:0.9;">التاريخ: ${formatDateArabic(order.createdAt)}</div>
+          <div style="font-size:12px;font-weight:700;margin-top:3px;">الحالة: ${st.label}</div>
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;background:#FAF8F5;padding:14px;border-radius:12px;margin-bottom:20px;font-size:13px;">
-        <div>
-          <strong>بيانات العميل:</strong><br/>
-          الاسم: ${escapeHtml(order.customer?.name || "—")}<br/>
-          الهاتف: ${escapeHtml(order.customer?.phone || "—")}<br/>
-          البريد: ${escapeHtml(order.userEmail || "—")}
+      <div style="padding:24px 28px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;background:#FAF7F5;border:1px solid #EFE7E4;border-radius:12px;padding:14px;font-size:13px;margin-bottom:20px;">
+          <div>
+            <strong style="color:${brandColor};">بيانات العميل</strong><br/>
+            الاسم: ${escapeHtml(order.customer?.name || "—")}<br/>
+            الجوال: <span dir="ltr">${escapeHtml(order.customer?.phone || "—")}</span><br/>
+            البريد: <span dir="ltr">${escapeHtml(order.userEmail || "—")}</span>
+          </div>
+          <div>
+            <strong style="color:${brandColor};">عنوان التوصيل</strong><br/>
+            ${escapeHtml(order.location?.address || order.customer?.address || "—")}<br/>
+            ${mapsUrl ? `<a href="${escapeHtml(mapsUrl)}" style="color:${brandColor};font-weight:700;text-decoration:underline;">فتح الموقع الجغرافي على الخريطة</a>` : ""}
+          </div>
         </div>
-        <div>
-          <strong>عنوان التوصيل:</strong><br/>
-          ${escapeHtml(order.location?.address || order.customer?.address || "—")}<br/>
-          ${order.location?.mapsUrl ? `الخريطة: ${escapeHtml(order.location.mapsUrl)}` : ""}
-        </div>
-      </div>
 
-      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
-        <thead>
-          <tr style="background:#14213D;color:#fff;">
-            <th style="padding:10px;text-align:right;">المنتج</th>
-            <th style="padding:10px;text-align:center;">الكمية</th>
-            <th style="padding:10px;text-align:center;">سعر الوحدة</th>
-            <th style="padding:10px;text-align:left;">الإجمالي</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${(order.items || []).map((item) => `
-            <tr style="border-bottom:1px solid #E2E8F0;">
-              <td style="padding:10px;">${escapeHtml(item.title)}</td>
-              <td style="padding:10px;text-align:center;">${item.qty || 1}</td>
-              <td style="padding:10px;text-align:center;">${formatCurrency(item.unitPrice || 0, currency)}</td>
-              <td style="padding:10px;text-align:left;font-weight:700;">${formatCurrency((item.unitPrice || 0) * (item.qty || 1), currency)}</td>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
+          <thead>
+            <tr style="background:#FAF7F5;border-bottom:2px solid ${brandColor};color:#1C1616;">
+              <th style="padding:10px;text-align:right;">البند / الكتاب</th>
+              <th style="padding:10px;text-align:center;">الكمية</th>
+              <th style="padding:10px;text-align:center;">سعر الوحدة</th>
+              <th style="padding:10px;text-align:left;">الإجمالي</th>
             </tr>
-          `).join("")}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            ${(order.items || []).map((it) => `
+              <tr style="border-bottom:1px solid #EFE7E4;">
+                <td style="padding:10px;">${escapeHtml(it.title)}</td>
+                <td style="padding:10px;text-align:center;">${it.qty || 1}</td>
+                <td style="padding:10px;text-align:center;">${formatCurrency(it.unitPrice || 0, currency)}</td>
+                <td style="padding:10px;text-align:left;font-weight:700;">${formatCurrency((it.unitPrice || 0) * (it.qty || 1), currency)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
 
-      <div style="text-align:left;font-size:14px;line-height:1.9;">
-        <div>المجموع الفرعي: <strong>${formatCurrency(order.subtotal || order.total || 0, currency)}</strong></div>
-        ${order.discount ? `<div>الخصم (${escapeHtml(order.couponCode || "")}): <strong>-${formatCurrency(order.discount, currency)}</strong></div>` : ""}
-        ${order.shippingFee ? `<div>رسوم الشحن: <strong>${formatCurrency(order.shippingFee, currency)}</strong></div>` : ""}
-        <div style="font-size:18px;color:#14213D;margin-top:6px;border-top:2px solid #E2E8F0;padding-top:8px;">
-          الإجمالي المستحق: <strong>${formatCurrency(order.total || 0, currency)}</strong>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;border-top:2px solid #EFE7E4;padding-top:14px;">
+          <div style="font-size:12px;color:#7C7070;">
+            هذه الفاتورة صادرة إلكترونياً من منظومة ${escapeHtml(siteName)}.
+          </div>
+          <div style="text-align:left;font-size:14px;line-height:1.9;">
+            <div>المجموع الفرعي: <strong>${formatCurrency(order.subtotal || order.total || 0, currency)}</strong></div>
+            ${order.discount > 0 ? `<div style="color:#15803D;">الخصم (${escapeHtml(order.couponCode || "تلقائي")}): <strong>-${formatCurrency(order.discount, currency)}</strong></div>` : ""}
+            <div style="font-size:18px;color:${brandColor};margin-top:4px;">الإجمالي النهائي: <strong>${formatCurrency(order.total || 0, currency)}</strong></div>
+          </div>
         </div>
       </div>
     </div>
