@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>صفقات كنترول | لوحة الإدارة</title>
+  <title>صفقات كنترول</title>
+  <meta name="theme-color" content="#C62828" />
+  <link rel="manifest" href="./manifest.json" />
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="./assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -13,19 +16,19 @@
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body>
-  <!-- خلفية زجاجية فاخرة مع نقوش هندسية متحركة بهدوء -->
+  <!-- خلفية زجاجية بنقوش هادئة تطفو كأنها في الفضاء -->
   <div class="ambient-bg" aria-hidden="true">
-    <div class="ambient-pattern"></div>
+    <div class="space-motif motif-1"></div>
+    <div class="space-motif motif-2"></div>
+    <div class="space-motif motif-3"></div>
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
-    <div class="ambient-orb orb-3"></div>
   </div>
 
-  <!-- شاشة التهيئة -->
+  <!-- شاشة التهيئة السريعة -->
   <div id="boot-loader" class="boot-screen">
     <div class="glass-card boot-card">
       <div class="boot-spinner"></div>
-      <p class="boot-title">جاري تهيئة صفقات كنترول...</p>
     </div>
   </div>
 
@@ -39,7 +42,7 @@
       <img id="auth-logo-img" class="auth-logo-img hidden" alt="شعار الدار" />
       <div id="auth-brand-mark" class="auth-logo-mark">ص</div>
       <h1 id="auth-brand-title">صفقات كنترول</h1>
-      <p class="auth-subtitle">الإدارة المركزية لدار صفقات كتابية — المتجر، التطبيق، المؤلفون، والاشتراكات</p>
+      <p class="auth-subtitle">الإدارة الشاملة للمتجر والكتب والطلبات والاشتراكات</p>
 
       <div id="auth-error-box" class="alert-box alert-danger hidden"></div>
 
@@ -50,50 +53,46 @@
 
       <div class="auth-footer-note">
         <i data-lucide="lock"></i>
-        <span>الدخول مقصور على حسابات المطور، إدارة الدار، والموظفين المصرح لهم</span>
+        <span>الدخول مقصور على حسابات الإدارة والموظفين المصرح لهم</span>
       </div>
     </div>
   </section>
 
-  <!-- هيكل لوحة التحكم الجديد (أسلوب أبل وسامسونج بدون قائمة جانبية) -->
+  <!-- هيكل لوحة التحكم النظيف -->
   <div id="dashboard-shell" class="dashboard-shell hidden">
-    <!-- الشريط العلوي الزجاجي المختصر -->
-    <header class="app-header">
-      <div class="header-inner">
-        <div class="brand-identity">
-          <img id="sidebar-logo-img" class="brand-logo-img hidden" alt="شعار الدار" />
-          <div id="sidebar-logo-fallback" class="brand-logo-mark">ص</div>
-          <div class="brand-text">
-            <strong id="sidebar-brand-name">صفقات كنترول</strong>
-            <span id="sidebar-role-badge" class="role-pill">إدارة الدار</span>
-          </div>
-        </div>
+    <!-- البانر العلوي النظيف: الشعار فقط (متكيف) + البحث الذكي + أيقونة الحساب -->
+    <header class="app-banner">
+      <div class="banner-inner">
+        <button id="btn-banner-home" class="banner-logo-btn" type="button" aria-label="الرئيسية">
+          <img id="banner-logo-img" class="banner-logo-img hidden" alt="الشعار" />
+          <span id="banner-logo-fallback" class="banner-logo-mark">ص</span>
+        </button>
 
-        <div class="header-actions">
-          <div id="maintenance-indicator" class="status-chip status-warning hidden">
+        <div class="banner-actions">
+          <div id="maintenance-indicator" class="status-chip status-warning hidden" title="وضع الصيانة نشط">
             <i data-lucide="alert-triangle"></i>
-            <span>وضع الصيانة</span>
           </div>
 
-          <button id="btn-toggle-search" class="btn btn-ghost btn-sm" type="button">
+          <button id="btn-open-search-overlay" class="banner-circle-btn" type="button" aria-label="بحث ذكي">
             <i data-lucide="search"></i>
-            <span>بحث ذكي</span>
           </button>
 
           <div class="account-menu-wrap">
-            <button id="btn-account-menu" class="account-pill" type="button">
-              <img id="user-avatar-img" class="user-avatar hidden" alt="صورة الحساب" />
-              <div id="user-avatar-fallback" class="user-avatar-fallback">م</div>
-              <span id="user-display-name" class="account-pill-name">المستخدم</span>
-              <i data-lucide="chevron-down"></i>
+            <button id="btn-account-menu" class="banner-circle-btn" type="button" aria-label="الحساب">
+              <img id="user-avatar-img" class="banner-user-avatar hidden" alt="الحساب" />
+              <i id="user-avatar-icon" data-lucide="user-round"></i>
             </button>
 
-            <!-- بطاقة الحساب المنبثقة الأنيقة -->
             <div id="account-popover" class="glass-card account-popover hidden">
               <div class="account-popover-head">
-                <strong id="popover-user-name">المستخدم</strong>
+                <strong id="user-display-name">المستخدم</strong>
+                <span id="sidebar-role-badge" class="role-pill">إدارة الدار</span>
                 <small id="user-email-text" class="ltr-text">user@domain.com</small>
               </div>
+              <button id="btn-install-pwa-menu" class="btn btn-ghost btn-sm btn-block hidden" type="button">
+                <i data-lucide="download"></i>
+                <span>تثبيت كـ تطبيق ويب</span>
+              </button>
               <button id="btn-logout" class="btn btn-danger btn-sm btn-block" type="button">
                 <i data-lucide="log-out"></i>
                 <span>تسجيل الخروج</span>
@@ -103,55 +102,71 @@
         </div>
       </div>
 
-      <!-- شريط البحث الذكي المنسدل (يظهر عند الضغط على «بحث ذكي» فقط لتقليل الازدحام) -->
-      <div id="search-drawer" class="search-drawer hidden">
-        <div class="global-search-wrap">
-          <i data-lucide="search"></i>
-          <input
-            type="text"
-            id="global-quick-search"
-            class="global-search-input"
-            placeholder="اكتب حرفين للبحث الفوري في الكتب، المؤلفين، الفواتير..."
-            autocomplete="off"
-          />
-          <button id="btn-close-search" class="btn btn-ghost btn-sm" type="button">
-            <i data-lucide="x"></i>
-            <span>إغلاق</span>
-          </button>
-          <div id="global-search-results" class="smart-dropdown hidden"></div>
-        </div>
-      </div>
-
-      <!-- شريط التبويبات الفرعية المتداخلة (تبويبة داخل تبويبة بأسلوب Apple Segmented Control) -->
+      <!-- شريط التبويبات المتداخلة الأفقية القابلة للسحب يميناً ويساراً -->
       <div id="subtabs-bar-wrap" class="subtabs-bar-wrap hidden">
-        <div id="subtabs-strip" class="subtabs-strip" role="tablist">
-          <!-- تُبنى التبويبات الفرعية تلقائياً حسب القسم المختار من الشريط السفلي -->
-        </div>
+        <div id="subtabs-strip" class="subtabs-strip" role="tablist"></div>
       </div>
     </header>
 
+    <!-- بطاقة اقتراح تثبيت تطبيق الويب PWA للإدارة والموظفين -->
+    <div id="pwa-install-banner" class="pwa-banner-wrap hidden">
+      <div class="glass-card pwa-banner-card">
+        <div class="pwa-banner-info">
+          <i data-lucide="smartphone"></i>
+          <span>ثبّت <strong>صفقات كنترول</strong> كتطبيق على جهازك للفتح السريع بلمسة واحدة</span>
+        </div>
+        <div class="pwa-banner-actions">
+          <button id="btn-pwa-install-now" class="btn btn-primary btn-sm" type="button">تثبيت الآن</button>
+          <button id="btn-pwa-dismiss" class="icon-only-btn" type="button" aria-label="إغلاق">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- مساحة العرض المركزية -->
     <main class="main-canvas">
-      <div class="view-heading">
-        <h2 id="page-title" class="page-title">نظرة عامة</h2>
-        <p id="page-subtitle" class="page-subtitle">ملخص الأداء والعمليات المباشرة</p>
+      <div id="view-heading" class="view-heading">
+        <div>
+          <h2 id="page-title" class="page-title">نظرة عامة</h2>
+          <p id="page-subtitle" class="page-subtitle">ملخص الأداء والعمليات المباشرة</p>
+        </div>
+        <div id="view-heading-actions" class="view-heading-actions"></div>
       </div>
 
-      <div id="view-container" class="view-container">
-        <!-- تُعرض واجهة الوحدة النشطة هنا -->
-      </div>
+      <div id="view-container" class="view-container"></div>
     </main>
 
-    <!-- الزر السفلي الذكي العائم (Samsung One UI FAB) يتغير تلقائياً حسب القسم -->
-    <button id="smart-fab" class="smart-fab hidden" type="button">
-      <i id="smart-fab-icon" data-lucide="plus"></i>
-      <span id="smart-fab-label">إضافة جديدة</span>
-    </button>
-
-    <!-- شريط التبويبات السفلي العائم (Apple Floating Glass Dock — 4 تبويبات فقط) -->
-    <nav id="bottom-dock" class="bottom-dock" aria-label="التنقل الرئيسي">
-      <!-- تُبنى التبويبات الأربع الرئيسية هنا -->
+    <!-- شريط التبويبات السفلي العائم الذكي (يتكيّف حسب الصفحة مع انزلاق سلس للتظليل) -->
+    <nav id="bottom-dock" class="bottom-dock" aria-label="التنقل والأدوات">
+      <div id="dock-pill-indicator" class="dock-pill-indicator" aria-hidden="true"></div>
+      <div id="dock-items-wrap" class="dock-items-wrap"></div>
     </nav>
+  </div>
+
+  <!-- نافذة البحث الذكي المنبثقة الاحترافية -->
+  <div id="search-overlay" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="glass-card search-overlay-card">
+      <div class="search-overlay-bar">
+        <i data-lucide="search"></i>
+        <input
+          type="search"
+          id="global-quick-search"
+          class="search-overlay-input"
+          placeholder="اكتب حرفين للبحث الذكي في الكتب، المؤلفين، الفواتير، الاشتراكات..."
+          autocomplete="off"
+        />
+        <button id="btn-close-search-overlay" class="icon-only-btn" type="button" aria-label="إغلاق">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="global-search-results" class="search-overlay-results">
+        <div class="empty-state" style="padding:26px 12px;">
+          <i data-lucide="sparkles"></i>
+          <p>ابدأ بكتابة حرفين ليقترح عليك البحث الذكي النتائج فوراً</p>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- النافذة الزجاجية الأساسية -->
@@ -160,11 +175,10 @@
       <div class="modal-header">
         <div class="modal-title-group">
           <i id="modal-icon" data-lucide="layers"></i>
-          <h3 id="modal-title">عنوان النافذة</h3>
+          <h3 id="modal-title"></h3>
         </div>
-        <button id="btn-modal-close" class="btn btn-ghost btn-sm" type="button">
+        <button id="btn-modal-close" class="icon-only-btn" type="button" aria-label="إغلاق">
           <i data-lucide="x"></i>
-          <span>إغلاق</span>
         </button>
       </div>
       <div id="modal-body" class="modal-body"></div>
@@ -172,17 +186,16 @@
     </div>
   </div>
 
-  <!-- النافذة الزجاجية المتداخلة (مثل إنشاء مؤلف سريع فوق نافذة الكتاب) -->
+  <!-- النافذة المتداخلة (مثل إنشاء مؤلف أو قسم سريع دون فقدان النموذج الحالي) -->
   <div id="submodal-backdrop" class="modal-backdrop submodal-layer hidden" role="dialog" aria-modal="true">
     <div id="submodal-dialog" class="glass-card modal-dialog modal-sm">
       <div class="modal-header">
         <div class="modal-title-group">
           <i id="submodal-icon" data-lucide="plus-circle"></i>
-          <h3 id="submodal-title">إضافة سريعة</h3>
+          <h3 id="submodal-title"></h3>
         </div>
-        <button id="btn-submodal-close" class="btn btn-ghost btn-sm" type="button">
+        <button id="btn-submodal-close" class="icon-only-btn" type="button" aria-label="إغلاق">
           <i data-lucide="x"></i>
-          <span>إغلاق</span>
         </button>
       </div>
       <div id="submodal-body" class="modal-body"></div>
@@ -199,22 +212,16 @@
       <h3 id="confirm-title">تأكيد الإجراء</h3>
       <p id="confirm-message">هل أنت متأكد من تنفيذ هذا الإجراء؟</p>
       <div class="confirm-actions">
-        <button id="btn-confirm-cancel" class="btn btn-ghost" type="button">
-          <i data-lucide="x-circle"></i>
-          <span>تراجع</span>
-        </button>
-        <button id="btn-confirm-accept" class="btn btn-primary" type="button">
-          <i data-lucide="check-circle"></i>
-          <span>نعم، تأكيد</span>
-        </button>
+        <button id="btn-confirm-cancel" class="btn btn-ghost" type="button">تراجع</button>
+        <button id="btn-confirm-accept" class="btn btn-primary" type="button">نعم، تأكيد</button>
       </div>
     </div>
   </div>
 
-  <!-- حاوية الإشعارات العائمة -->
+  <!-- الإشعارات العائمة -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- منطقة طباعة وتصدير الفواتير PDF -->
+  <!-- منطقة تصدير وطباعة الفواتير الرسمية PDF -->
   <div id="print-invoice-area" class="print-only"></div>
 
   <script type="module" src="./js/app.js"></script>
