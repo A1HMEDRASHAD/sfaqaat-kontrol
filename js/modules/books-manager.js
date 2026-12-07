@@ -6,11 +6,15 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  query,
+  orderBy,
+  limit,
+  startAfter,
   serverTimestamp
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
-import { AppStore, refreshQuickSearchIndex } from "../core/store.js";
+import { AppStore, loadCategoriesAndTags, registerTagsToIndex } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
@@ -21,59 +25,63 @@ import {
   closeSubModal,
   confirmAction,
   attachSmartSearch,
+  bindFormDraft,
+  clearFormDraft,
   formatCurrency
 } from "../core/ui.js";
 
 const AVAILABILITY_MODES = {
   both: { label: "ورقي وإلكتروني", cls: "badge-success" },
   paper_only: { label: "ورقي فقط", cls: "badge-info" },
-  ebook_only: { label: "إلكتروني فقط (تطبيق)", cls: "badge-gold" },
+  ebook_only: { label: "إلكتروني فقط (تطبيق)", cls: "badge-brand" },
   paper_out_of_stock: { label: "نفد الورقي (متاح بالتطبيق)", cls: "badge-warning" }
 };
 
-const BOOK_CATEGORIES = [
-  "روايات فانتازيا",
-  "روايات ديستوبيا وخيال علمي",
-  "روايات غموض وتشويق",
-  "روايات اجتماعية وأدبية",
-  "قصص قصيرة",
-  "تاريخ وفكر",
-  "تطوير ذات",
-  "كتب أطفال وناشئة",
-  "شعر وخواطر",
-  "عام"
-];
+const PAGE_SIZE = 24;
 
 let state = {
-  activeTab: "books", // books | accessories
+  mode: "books", // books | accessories
+  selectedId: null,
   books: [],
+  lastBookDoc: null,
+  hasMoreBooks: false,
   authors: [],
   accessories: [],
   searchQuery: "",
-  categoryFilter: "all",
-  availabilityFilter: "all"
+  categoryFilter: "all"
 };
 
 export async function render(container, ctx = {}) {
-  await loadData();
-  renderView(container);
+  if (ctx.initialTab === "accessories") state.mode = "accessories";
+  else if (ctx.initialTab === "books") state.mode = "books";
 
-  if (ctx.focusId) {
-    const foundBook = state.books.find((b) => b.id === ctx.focusId);
-    if (foundBook) openBookModal(foundBook, container);
-  }
-}
-
-async function loadData() {
-  const [booksSnap, authorsSnap, accSnap] = await Promise.all([
-    getDocs(collection(db, "books")),
-    getDocs(collection(db, "authors")),
-    getDocs(collection(db, "accessories"))
+  await Promise.all([
+    loadCategoriesAndTags(),
+    loadInitialData(Boolean(ctx.forceReload))
   ]);
 
-  state.books = booksSnap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  if (ctx.focusId) {
+    state.selectedId = ctx.focusId;
+    state.mode = "books";
+  }
+
+  renderCurrent(container, ctx);
+}
+
+async function loadInitialData(force = false) {
+  if (!force && state.books.length > 0 && state.authors.length > 0) return;
+
+  const [booksSnap, authorsSnap, accSnap] = await Promise.all([
+    getDocs(query(collection(db, "books"), orderBy("createdAt", "desc"), limit(PAGE_SIZE))).catch(() =>
+      getDocs(query(collection(db, "books"), limit(PAGE_SIZE)))
+    ),
+    getDocs(collection(db, "authors")).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "accessories")).catch(() => ({ docs: [] }))
+  ]);
+
+  state.books = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.lastBookDoc = booksSnap.docs[booksSnap.docs.length - 1] || null;
+  state.hasMoreBooks = booksSnap.docs.length === PAGE_SIZE;
 
   state.authors = authorsSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
@@ -82,458 +90,577 @@ async function loadData() {
   state.accessories = accSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+
+  AppStore.cache.books = state.books;
+  AppStore.cache.authors = state.authors;
 }
 
-function renderView(container) {
+async function loadMoreBooks(container, ctx) {
+  if (!state.lastBookDoc) return;
+  const snap = await getDocs(
+    query(collection(db, "books"), orderBy("createdAt", "desc"), startAfter(state.lastBookDoc), limit(PAGE_SIZE))
+  ).catch(() => ({ docs: [] }));
+
+  const more = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.books = [...state.books, ...more];
+  state.lastBookDoc = snap.docs[snap.docs.length - 1] || null;
+  state.hasMoreBooks = snap.docs.length === PAGE_SIZE;
+  AppStore.cache.books = state.books;
+  renderCurrent(container, ctx);
+}
+
+function renderCurrent(container, ctx) {
+  if (state.mode === "books" && state.selectedId) {
+    const book = state.books.find((b) => b.id === state.selectedId);
+    if (book) {
+      renderBookDetailPage(container, book, ctx);
+      return;
+    }
+    state.selectedId = null;
+  }
+
+  if (state.mode === "accessories" && state.selectedId) {
+    const acc = state.accessories.find((a) => a.id === state.selectedId);
+    if (acc) {
+      renderAccessoryDetailPage(container, acc, ctx);
+      return;
+    }
+    state.selectedId = null;
+  }
+
+  ctx.restoreMainDock?.();
+  if (state.mode === "books") renderBooksList(container, ctx);
+  else renderAccessoriesList(container, ctx);
+}
+
+/* ============================================================================
+ * 1. قائمة الكتب بنظام البطاقات النحيفة + التصفية الأفقية المتحركة
+ * ========================================================================== */
+
+function renderBooksList(container, ctx) {
   const currency = AppStore.publicSettings.currency || "ر.س";
+  ctx.setHeadingActions?.(`
+    <button type="button" class="btn btn-primary btn-sm" id="btn-add-book-top">
+      <i data-lucide="book-plus"></i>
+      <span>إضافة كتاب</span>
+    </button>
+  `);
+
+  const q = state.searchQuery.trim().toLowerCase();
+  const filtered = state.books.filter((b) => {
+    if (state.categoryFilter !== "all" && b.categoryId !== state.categoryFilter && b.category !== state.categoryFilter) {
+      return false;
+    }
+    if (!q) return true;
+    return `${b.title || ""} ${b.authorName || ""} ${b.category || ""} ${(b.tags || []).join(" ")}`.toLowerCase().includes(q);
+  });
 
   container.innerHTML = `
-    <div class="toolbar-row">
-      <div class="tabs-bar">
-        <button class="tab-btn ${state.activeTab === "books" ? "active" : ""}" data-tab="books">
-          <i data-lucide="book-open"></i>
-          <span>الكتب والإصدارات (${state.books.length})</span>
+    <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+      <input
+        type="search"
+        id="books-smart-filter"
+        class="form-control"
+        placeholder="بحث ذكي بعنوان الكتاب، المؤلف، أو الهاشتاج..."
+        value="${escapeHtml(state.searchQuery)}"
+      />
+      <div class="filter-pills-row">
+        <button type="button" class="filter-pill ${state.categoryFilter === "all" ? "active" : ""}" data-cat-pill="all">
+          الكل (${state.books.length})
         </button>
-        <button class="tab-btn ${state.activeTab === "accessories" ? "active" : ""}" data-tab="accessories">
-          <i data-lucide="sparkles"></i>
-          <span>الإكسسوارات الأدبية (${state.accessories.length})</span>
-        </button>
-      </div>
-
-      <div class="actions-inline">
-        ${state.activeTab === "books" ? `
-          <button id="btn-add-book" class="btn btn-primary">
-            <i data-lucide="book-plus"></i>
-            <span>إضافة كتاب جديد</span>
+        ${AppStore.categories.map((c) => `
+          <button type="button" class="filter-pill ${state.categoryFilter === c.id ? "active" : ""}" data-cat-pill="${escapeHtml(c.id)}">
+            ${escapeHtml(c.name)}
           </button>
-        ` : `
-          <button id="btn-add-accessory" class="btn btn-primary">
-            <i data-lucide="plus-circle"></i>
-            <span>إضافة إكسسوار جديد</span>
-          </button>
-        `}
+        `).join("")}
       </div>
     </div>
 
-    ${state.activeTab === "books" ? renderBooksSection(currency) : renderAccessoriesSection(currency)}
+    ${filtered.length === 0 ? `
+      <div class="glass-card empty-state">
+        <i data-lucide="book-open"></i>
+        <p>لا توجد كتب مطابقة للبحث. اضغط «إضافة كتاب» لإضافة أول إصدار.</p>
+      </div>
+    ` : `
+      <div class="entity-cards-list">
+        ${filtered.map((b) => {
+          const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
+          return `
+            <article class="glass-card slim-card" data-open-book="${escapeHtml(b.id)}">
+              ${b.coverUrl
+                ? `<img class="slim-thumb" src="${escapeHtml(b.coverUrl)}" alt="" loading="lazy" />`
+                : `<div class="slim-thumb"><i data-lucide="book"></i></div>`
+              }
+              <div class="slim-body">
+                <div class="slim-title">${escapeHtml(b.title)}</div>
+                <div class="slim-sub">${escapeHtml(b.authorName || "بدون مؤلف")} • ${escapeHtml(b.category || "غير مصنف")}</div>
+                <div class="slim-meta">
+                  <span class="badge ${b.published !== false ? "badge-success" : "badge-danger"}">
+                    ${b.published !== false ? "منشور" : "مخفي"}
+                  </span>
+                  <span class="badge ${av.cls}">${av.label}</span>
+                  <span class="badge badge-neutral">${formatCurrency(b.paperPrice || 0, currency)}</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-left" class="slim-chevron"></i>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `}
+
+    ${state.hasMoreBooks ? `
+      <div style="text-align:center;">
+        <button type="button" id="btn-load-more-books" class="btn btn-ghost">
+          <i data-lucide="chevrons-down"></i>
+          <span>تحميل المزيد من الكتب</span>
+        </button>
+      </div>
+    ` : ""}
   `;
 
-  container.querySelectorAll("[data-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.activeTab = btn.getAttribute("data-tab");
-      renderView(container);
+  document.getElementById("btn-add-book-top")?.addEventListener("click", () => openBookWizardModal(null, container, ctx));
+
+  const searchInput = container.querySelector("#books-smart-filter");
+  searchInput?.addEventListener("input", (e) => {
+    state.searchQuery = e.target.value;
+    renderBooksList(container, ctx);
+    const next = container.querySelector("#books-smart-filter");
+    if (next) {
+      next.focus();
+      next.setSelectionRange(next.value.length, next.value.length);
+    }
+  });
+
+  container.querySelectorAll("[data-cat-pill]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      state.categoryFilter = pill.getAttribute("data-cat-pill");
+      renderBooksList(container, ctx);
     });
   });
 
-  if (state.activeTab === "books") {
-    bindBooksEvents(container);
-  } else {
-    bindAccessoriesEvents(container);
-  }
+  container.querySelectorAll("[data-open-book]").forEach((card) => {
+    card.addEventListener("click", () => {
+      state.selectedId = card.getAttribute("data-open-book");
+      renderCurrent(container, ctx);
+    });
+  });
+
+  container.querySelector("#btn-load-more-books")?.addEventListener("click", () => loadMoreBooks(container, ctx));
+  refreshIcons(container);
+}
+
+/* ============================================================================
+ * 2. الصفحة المستقلة الكاملة للكتاب داخل لوحة التحكم
+ * ========================================================================== */
+
+function renderBookDetailPage(container, book, ctx) {
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  const av = AVAILABILITY_MODES[book.availability] || AVAILABILITY_MODES.both;
+
+  ctx.setHeadingActions?.("");
+  ctx.setContextualDock?.([
+    {
+      id: "back",
+      label: "رجوع",
+      icon: "arrow-right",
+      onClick: () => {
+        state.selectedId = null;
+        renderCurrent(container, ctx);
+      }
+    },
+    {
+      id: "edit",
+      label: "تعديل",
+      icon: "pencil",
+      variant: "primary",
+      onClick: () => openBookWizardModal(book, container, ctx)
+    },
+    {
+      id: "toggle",
+      label: book.published !== false ? "إخفاء" : "إظهار",
+      icon: book.published !== false ? "eye-off" : "eye",
+      onClick: () => handleToggleBook(book, container, ctx)
+    },
+    {
+      id: "delete",
+      label: "حذف",
+      icon: "trash-2",
+      variant: "danger",
+      onClick: () => handleDeleteBook(book, container, ctx)
+    }
+  ]);
+
+  container.innerHTML = `
+    <section class="glass-card detail-hero-card">
+      <div style="display:flex;gap:10px;flex-shrink:0;">
+        ${book.coverUrl
+          ? `<img class="detail-cover-lg" src="${escapeHtml(book.coverUrl)}" alt="الغلاف الأمامي" />`
+          : `<div class="detail-cover-lg" style="display:flex;align-items:center;justify-content:center;color:var(--brand-500);"><i data-lucide="book-open"></i></div>`
+        }
+        ${book.backCoverUrl
+          ? `<img class="detail-cover-lg" style="width:92px;opacity:0.9;" src="${escapeHtml(book.backCoverUrl)}" alt="الغلاف الخلفي" title="الغلاف الخلفي (لتدوير 360°)" />`
+          : ""
+        }
+      </div>
+
+      <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="badge ${book.published !== false ? "badge-success" : "badge-danger"}">
+            ${book.published !== false ? "منشور بالموقع والتطبيق" : "مخفي حالياً"}
+          </span>
+          <span class="badge ${av.cls}">${av.label}</span>
+          ${book.isFeatured ? `<span class="badge badge-brand">اختيار الإدارة</span>` : ""}
+          ${book.isKids ? `<span class="badge badge-info">ملف الأطفال</span>` : ""}
+          ${book.isFree ? `<span class="badge badge-success">مجاني بالتطبيق</span>` : ""}
+        </div>
+
+        <h3 style="font-size:1.4rem;">${escapeHtml(book.title)}</h3>
+        <div class="text-muted">المؤلف: <strong>${escapeHtml(book.authorName || "غير محدد")}</strong></div>
+        <div class="text-muted">
+          القسم: <strong>${escapeHtml(book.category || "غير مصنف")}</strong>
+          ${book.branchName ? ` ← <strong>${escapeHtml(book.branchName)}</strong>` : ""}
+        </div>
+      </div>
+    </section>
+
+    <div class="detail-info-grid">
+      <div class="info-tile">
+        <small>السعر الورقي</small>
+        <strong class="text-brand">${formatCurrency(book.paperPrice || 0, currency)}</strong>
+      </div>
+      <div class="info-tile">
+        <small>السعر قبل الخصم</small>
+        <strong>${book.oldPaperPrice ? formatCurrency(book.oldPaperPrice, currency) : "—"}</strong>
+      </div>
+      <div class="info-tile">
+        <small>المخزون الورقي</small>
+        <strong>${book.paperStock ?? 0} نسخة</strong>
+      </div>
+      <div class="info-tile">
+        <small>نسبة المعاينة في تطبيق ص</small>
+        <strong>${book.isFree ? "100% (مجاني)" : `${book.previewPercent ?? 10}%`}</strong>
+      </div>
+      <div class="info-tile">
+        <small>ملف النسخة الرقمية</small>
+        <strong>${book.ebookKey ? "مرفوع بالخزنة المحمية" : "غير مرفوع"}</strong>
+      </div>
+      <div class="info-tile">
+        <small>المشاهدات / القراءات / التقييم</small>
+        <strong>${book.viewsCount || 0} / ${book.readsCount || 0} / ${Number(book.ratingAvg || 0).toFixed(1)}</strong>
+      </div>
+    </div>
+
+    <section class="glass-card section-card">
+      <h4 class="section-title" style="margin-bottom:8px;"><i data-lucide="align-right"></i><span>نبذة الكتاب والهاشتاجات</span></h4>
+      <p style="white-space:pre-line;color:var(--text-secondary);">${escapeHtml(book.description || "لا توجد نبذة مضافة.")}</p>
+      ${(book.tags || []).length > 0 ? `
+        <div class="tags-chips-box" style="margin-top:12px;">
+          ${book.tags.map((t) => `<span class="tag-chip"># ${escapeHtml(t)}</span>`).join("")}
+        </div>
+      ` : ""}
+    </section>
+  `;
 
   refreshIcons(container);
 }
 
-function renderBooksSection(currency) {
-  const q = state.searchQuery.trim().toLowerCase();
-  const filtered = state.books.filter((b) => {
-    if (state.categoryFilter !== "all" && b.category !== state.categoryFilter) return false;
-    if (state.availabilityFilter !== "all" && b.availability !== state.availabilityFilter) return false;
-    if (!q) return true;
-    return `${b.title || ""} ${b.authorName || ""} ${b.category || ""} ${b.isbn || ""}`.toLowerCase().includes(q);
-  });
+/* ============================================================================
+ * 3. نموذج إضافة/تعديل الكتاب بخطوات (الكشف التدريجي + الحفظ التلقائي للمسودة)
+ * ========================================================================== */
 
-  return `
-    <section class="glass-card section-card">
-      <div class="toolbar-row">
-        <div class="form-grid" style="flex:1;">
-          <input
-            type="text"
-            id="books-search-input"
-            class="form-control"
-            placeholder="بحث ذكي بعنوان الكتاب، المؤلف، أو ISBN..."
-            value="${escapeHtml(state.searchQuery)}"
-          />
-          <select id="books-category-filter" class="form-control">
-            <option value="all">جميع التصنيفات</option>
-            ${BOOK_CATEGORIES.map((c) => `
-              <option value="${escapeHtml(c)}" ${state.categoryFilter === c ? "selected" : ""}>${escapeHtml(c)}</option>
-            `).join("")}
-          </select>
-          <select id="books-avail-filter" class="form-control">
-            <option value="all">جميع حالات التوفر</option>
-            ${Object.entries(AVAILABILITY_MODES).map(([k, v]) => `
-              <option value="${k}" ${state.availabilityFilter === k ? "selected" : ""}>${v.label}</option>
-            `).join("")}
-          </select>
-        </div>
-      </div>
-
-      ${filtered.length === 0 ? `
-        <div class="empty-state">
-          <i data-lucide="book-x"></i>
-          <p>لا توجد كتب مطابقة لمعايير البحث الحالية.</p>
-        </div>
-      ` : `
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>الكتاب</th>
-                <th>المؤلف</th>
-                <th>التصنيف</th>
-                <th>السعر الورقي</th>
-                <th>التوفر</th>
-                <th>الحالة والملف</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filtered.map((b) => {
-                const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
-                return `
-                  <tr>
-                    <td>
-                      <div class="item-cell">
-                        ${b.coverUrl
-                          ? `<img class="item-thumb" src="${escapeHtml(b.coverUrl)}" alt="" />`
-                          : `<div class="item-thumb"><i data-lucide="book"></i></div>`
-                        }
-                        <div>
-                          <strong>${escapeHtml(b.title)}</strong>
-                          <div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap;">
-                            ${b.isFeatured ? `<span class="badge badge-gold">مقترح الإدارة</span>` : ""}
-                            ${b.isKids ? `<span class="badge badge-info">أطفال</span>` : ""}
-                            ${b.isFree ? `<span class="badge badge-success">مجاني بالتطبيق</span>` : ""}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>${escapeHtml(b.authorName || "غير محدد")}</td>
-                    <td><span class="badge badge-neutral">${escapeHtml(b.category || "عام")}</span></td>
-                    <td>
-                      <strong>${formatCurrency(b.paperPrice || 0, currency)}</strong>
-                      ${b.oldPaperPrice && Number(b.oldPaperPrice) > Number(b.paperPrice)
-                        ? `<div class="text-muted" style="font-size:0.78rem;text-decoration:line-through;">${formatCurrency(b.oldPaperPrice, currency)}</div>`
-                        : ""
-                      }
-                    </td>
-                    <td><span class="badge ${av.cls}">${av.label}</span></td>
-                    <td>
-                      <div style="display:flex;flex-direction:column;gap:4px;">
-                        <span class="badge ${b.published !== false ? "badge-success" : "badge-danger"}">
-                          ${b.published !== false ? "منشور" : "مخفي"}
-                        </span>
-                        <span class="badge ${b.ebookKey ? "badge-info" : "badge-neutral"}">
-                          ${b.ebookKey ? "ملف رقمي مرفوع" : "بدون ملف رقمي"}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="actions-inline">
-                        <button class="btn btn-ghost btn-sm" data-edit-book="${b.id}">
-                          <i data-lucide="pencil"></i>
-                          <span>تعديل</span>
-                        </button>
-                        <button class="btn btn-ghost btn-sm" data-toggle-book="${b.id}">
-                          <i data-lucide="${b.published !== false ? "eye-off" : "eye"}"></i>
-                          <span>${b.published !== false ? "إخفاء" : "إظهار"}</span>
-                        </button>
-                        <button class="btn btn-danger btn-sm" data-delete-book="${b.id}">
-                          <i data-lucide="trash-2"></i>
-                          <span>حذف</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join("")}
-            </tbody>
-          </table>
-        </div>
-      `}
-    </section>
-  `;
-}
-
-function bindBooksEvents(container) {
-  const btnAdd = container.querySelector("#btn-add-book");
-  if (btnAdd) btnAdd.onclick = () => openBookModal(null, container);
-
-  const searchInput = container.querySelector("#books-search-input");
-  if (searchInput) {
-    searchInput.addEventListener("input", (e) => {
-      state.searchQuery = e.target.value;
-      renderView(container);
-      const nextInput = container.querySelector("#books-search-input");
-      if (nextInput) {
-        nextInput.focus();
-        nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
-      }
-    });
-  }
-
-  const catFilter = container.querySelector("#books-category-filter");
-  if (catFilter) {
-    catFilter.addEventListener("change", (e) => {
-      state.categoryFilter = e.target.value;
-      renderView(container);
-    });
-  }
-
-  const availFilter = container.querySelector("#books-avail-filter");
-  if (availFilter) {
-    availFilter.addEventListener("change", (e) => {
-      state.availabilityFilter = e.target.value;
-      renderView(container);
-    });
-  }
-
-  container.querySelectorAll("[data-edit-book]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const book = state.books.find((b) => b.id === btn.getAttribute("data-edit-book"));
-      if (book) openBookModal(book, container);
-    });
-  });
-
-  container.querySelectorAll("[data-toggle-book]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const book = state.books.find((b) => b.id === btn.getAttribute("data-toggle-book"));
-      if (!book) return;
-      const nextPublished = book.published === false;
-      const ok = await confirmAction({
-        title: nextPublished ? "إظهار الكتاب" : "إخفاء الكتاب",
-        message: `هل تريد ${nextPublished ? "نشر وإظهار" : "إخفاء"} كتاب «${book.title}» من الموقع والتطبيق؟`
-      });
-      if (!ok) return;
-
-      await updateDoc(doc(db, "books", book.id), {
-        published: nextPublished,
-        updatedAt: serverTimestamp()
-      });
-      await logAudit("toggle_book", "book", book.id, `${nextPublished ? "إظهار" : "إخفاء"} كتاب ${book.title}`);
-      showToast("تم تحديث حالة ظهور الكتاب.", "success");
-      await loadData();
-      await refreshQuickSearchIndex();
-      renderView(container);
-    });
-  });
-
-  container.querySelectorAll("[data-delete-book]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const book = state.books.find((b) => b.id === btn.getAttribute("data-delete-book"));
-      if (!book) return;
-      const ok = await confirmAction({
-        title: "حذف الكتاب نهائياً",
-        message: `سيتم حذف كتاب «${book.title}» مع ملفاته السحابية المرفوعة. هل أنت متأكد؟`,
-        confirmText: "نعم، احذف الكتاب",
-        danger: true
-      });
-      if (!ok) return;
-
-      try {
-        if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
-        if (book.ebookKey) await deleteFromBridge(book.ebookKey).catch(() => {});
-        await deleteDoc(doc(db, "books", book.id));
-        await logAudit("delete_book", "book", book.id, `حذف كتاب ${book.title}`);
-        showToast("تم حذف الكتاب وملفاته بنجاح.", "success");
-        await loadData();
-        await refreshQuickSearchIndex();
-        renderView(container);
-      } catch (err) {
-        showToast(err.message || "فشل حذف الكتاب.", "danger");
-      }
-    });
-  });
-}
-
-function openBookModal(book, container) {
+function openBookWizardModal(book, container, ctx) {
   const isEdit = Boolean(book);
-  let draftCoverUrl = book?.coverUrl || "";
-  let draftCoverKey = book?.coverKey || "";
-  let draftEbookKey = book?.ebookKey || "";
-  let draftEbookUrl = book?.ebookUrl || "";
+  const draftKey = isEdit ? `book_edit_${book.id}` : "book_new";
+
+  let activeStep = 1;
+  let coverUrl = book?.coverUrl || "";
+  let coverKey = book?.coverKey || "";
+  let backCoverUrl = book?.backCoverUrl || "";
+  let backCoverKey = book?.backCoverKey || "";
+  let ebookKey = book?.ebookKey || "";
+  let ebookUrl = book?.ebookUrl || "";
+
   let selectedAuthorId = book?.authorId || "";
   let selectedAuthorName = book?.authorName || "";
   let selectedAuthorEmail = book?.authorEmail || "";
+  let selectedTags = Array.isArray(book?.tags) ? [...book.tags] : [];
 
   const bodyHtml = `
-    <div class="form-grid">
-      <div class="form-group full-span">
-        <label class="form-label">عنوان الكتاب *</label>
-        <input type="text" id="bk-title" class="form-control" value="${escapeHtml(book?.title || "")}" placeholder="مثال: رواية يمنستان" />
-      </div>
+    <div class="wizard-steps">
+      <button type="button" class="wizard-step-btn active" data-step="1">1. الهوية والتصنيف</button>
+      <button type="button" class="wizard-step-btn" data-step="2">2. التسعير والمعاينة</button>
+      <button type="button" class="wizard-step-btn" data-step="3">3. الأغلفة والملف الرقمي</button>
+    </div>
 
-      <!-- البحث الذكي عن المؤلف مع زر الإنشاء السريع + -->
-      <div class="form-group full-span">
-        <label class="form-label">المؤلف * (ابحث بالاسم أو اضغط + لإنشاء مؤلف جديد فوراً)</label>
-        <div class="input-with-action">
-          <div style="position:relative;flex:1;">
-            <input
-              type="text"
-              id="bk-author-search"
-              class="form-control"
-              value="${escapeHtml(selectedAuthorName)}"
-              placeholder="اكتب حرفين على الأقل للبحث في المؤلفين..."
-              autocomplete="off"
-            />
-            <div id="bk-author-dropdown" class="smart-dropdown hidden"></div>
-          </div>
-          <button type="button" id="btn-quick-create-author" class="btn btn-gold" title="إنشاء مؤلف جديد وربطه فوراً">
-            <i data-lucide="plus"></i>
-            <span>مؤلف جديد</span>
-          </button>
+    <div id="book-wizard-form">
+      <!-- الخطوة 1: الهوية والمؤلف والقسم والفرع والهاشتاجات الذكية -->
+      <div data-step-panel="1" class="form-grid">
+        <div class="form-group full-span">
+          <label class="form-label">عنوان الكتاب *</label>
+          <input type="text" id="bk-title" class="form-control" value="${escapeHtml(book?.title || "")}" placeholder="مثال: رواية يمنستان" />
         </div>
-        <small id="bk-author-linked-hint" class="form-hint">
-          ${selectedAuthorId ? `مرتبط بالمؤلف: ${escapeHtml(selectedAuthorName)}` : "لم يتم اختيار مؤلف من القائمة بعد."}
-        </small>
+
+        <div class="form-group full-span">
+          <label class="form-label">المؤلف * (بحث ذكي أو إنشاء فوري)</label>
+          <div class="input-with-action">
+            <div style="position:relative;flex:1;">
+              <input type="text" id="bk-author-search" class="form-control" value="${escapeHtml(selectedAuthorName)}" placeholder="اكتب حرفين للبحث في المؤلفين..." autocomplete="off" />
+              <div id="bk-author-dropdown" class="smart-dropdown hidden"></div>
+            </div>
+            <button type="button" id="btn-quick-author" class="btn btn-primary btn-sm" title="إنشاء مؤلف جديد">
+              <i data-lucide="plus"></i>
+            </button>
+          </div>
+          <small id="bk-author-hint" class="form-hint">${selectedAuthorId ? `مرتبط بالمؤلف: ${escapeHtml(selectedAuthorName)}` : "اختر المؤلف أو اضغط + لإنشائه"}</small>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">القسم الرئيسي (من أقسامك المنشأة)</label>
+          <div class="input-with-action">
+            <select id="bk-category-select" class="form-control">
+              <option value="">— اختر قسماً —</option>
+              ${AppStore.categories.map((c) => `
+                <option value="${escapeHtml(c.id)}" ${(book?.categoryId === c.id || book?.category === c.name) ? "selected" : ""}>${escapeHtml(c.name)}</option>
+              `).join("")}
+            </select>
+            <button type="button" id="btn-quick-category" class="btn btn-ghost btn-sm" title="إنشاء قسم جديد">
+              <i data-lucide="plus"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">الفرع التابع للقسم (اختياري)</label>
+          <select id="bk-branch-select" class="form-control">
+            <option value="">— بدون فرع —</option>
+          </select>
+        </div>
+
+        <!-- الهاشتاجات الذكية (تقترح من قاعدة البيانات وتضيف جديداً) -->
+        <div class="form-group full-span">
+          <label class="form-label">الهاشتاجات (بحث واقتراح ذكي من الهاشتاجات المسجلة)</label>
+          <div class="input-with-action">
+            <div style="position:relative;flex:1;">
+              <input type="text" id="bk-tag-input" class="form-control" placeholder="اكتب هاشتاجاً لاختياره أو اضغط + لإضافته..." autocomplete="off" />
+              <div id="bk-tag-dropdown" class="smart-dropdown hidden"></div>
+            </div>
+            <button type="button" id="btn-add-tag-chip" class="btn btn-ghost btn-sm">
+              <i data-lucide="plus"></i>
+              <span>إضافة</span>
+            </button>
+          </div>
+          <div id="bk-tags-chips" class="tags-chips-box"></div>
+        </div>
+
+        <div class="form-group full-span">
+          <label class="form-label">نبذة الكتاب</label>
+          <textarea id="bk-desc" class="form-control" placeholder="اكتب وصفاً شيقاً يظهر في صفحة الكتاب...">${escapeHtml(book?.description || "")}</textarea>
+        </div>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">التصنيف *</label>
-        <select id="bk-category" class="form-control">
-          ${BOOK_CATEGORIES.map((c) => `
-            <option value="${escapeHtml(c)}" ${(book?.category || "روايات فانتازيا") === c ? "selected" : ""}>${escapeHtml(c)}</option>
-          `).join("")}
-        </select>
+      <!-- الخطوة 2: التسعير والتوفر ونسبة المعاينة في تطبيق ص -->
+      <div data-step-panel="2" class="form-grid hidden">
+        <div class="form-group">
+          <label class="form-label">حالة توفر الكتاب</label>
+          <select id="bk-availability" class="form-control">
+            ${Object.entries(AVAILABILITY_MODES).map(([k, v]) => `
+              <option value="${k}" ${(book?.availability || "both") === k ? "selected" : ""}>${v.label}</option>
+            `).join("")}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">سعر النسخة الورقية</label>
+          <input type="number" step="0.01" min="0" id="bk-price" class="form-control" value="${book?.paperPrice ?? 0}" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">السعر قبل الخصم (لإظهار بطاقة الخصم المتحركة)</label>
+          <input type="number" step="0.01" min="0" id="bk-old-price" class="form-control" value="${book?.oldPaperPrice ?? ""}" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">المخزون الورقي</label>
+          <input type="number" min="0" id="bk-stock" class="form-control" value="${book?.paperStock ?? 50}" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">نسبة المعاينة المجانية في تطبيق «ص» (%)</label>
+          <input type="number" min="0" max="100" id="bk-preview-pct" class="form-control" value="${book?.previewPercent ?? 10}" />
+          <small class="form-hint">الافتراضي 10% داخل تطبيق ص فقط (الموقع لا يستدعي الملف الرقمي).</small>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">عدد الصفحات</label>
+          <input type="number" min="0" id="bk-pages" class="form-control" value="${book?.pagesCount ?? ""}" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">سنة الإصدار</label>
+          <input type="number" id="bk-year" class="form-control" value="${book?.publishYear ?? new Date().getFullYear()}" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">ISBN (اختياري)</label>
+          <input type="text" id="bk-isbn" class="form-control ltr-text" value="${escapeHtml(book?.isbn || "")}" />
+        </div>
+
+        <div class="form-group full-span">
+          <div class="check-grid">
+            <label class="check-pill"><input type="checkbox" id="bk-published" ${book?.published !== false ? "checked" : ""} /><span>نشر الكتاب فوراً</span></label>
+            <label class="check-pill"><input type="checkbox" id="bk-featured" ${book?.isFeatured ? "checked" : ""} /><span>كتاب بارز ومختار</span></label>
+            <label class="check-pill"><input type="checkbox" id="bk-kids" ${book?.isKids ? "checked" : ""} /><span>مناسب لملف الأطفال</span></label>
+            <label class="check-pill"><input type="checkbox" id="bk-free" ${book?.isFree ? "checked" : ""} /><span>مجاني بالكامل في التطبيق</span></label>
+          </div>
+        </div>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">حالة توفر الكتاب</label>
-        <select id="bk-availability" class="form-control">
-          ${Object.entries(AVAILABILITY_MODES).map(([k, v]) => `
-            <option value="${k}" ${(book?.availability || "both") === k ? "selected" : ""}>${v.label}</option>
-          `).join("")}
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">سعر النسخة الورقية</label>
-        <input type="number" step="0.01" min="0" id="bk-price" class="form-control" value="${book?.paperPrice ?? 0}" />
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">السعر قبل الخصم (اختياري)</label>
-        <input type="number" step="0.01" min="0" id="bk-old-price" class="form-control" value="${book?.oldPaperPrice ?? ""}" placeholder="يظهر مشطوباً عند وجود عرض" />
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">الكمية الورقية بالمخزون</label>
-        <input type="number" min="0" id="bk-stock" class="form-control" value="${book?.paperStock ?? 50}" />
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">عدد الصفحات</label>
-        <input type="number" min="0" id="bk-pages" class="form-control" value="${book?.pagesCount ?? ""}" placeholder="مثال: 320" />
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">سنة الإصدار</label>
-        <input type="number" id="bk-year" class="form-control" value="${book?.publishYear ?? new Date().getFullYear()}" />
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">الرقم المعياري ISBN (اختياري)</label>
-        <input type="text" id="bk-isbn" class="form-control ltr-text" value="${escapeHtml(book?.isbn || "")}" />
-      </div>
-
-      <div class="form-group full-span">
-        <label class="form-label">الوسوم والكلمات المفتاحية (افصل بينها بفاصلة لخوارزمية الاقتراحات)</label>
-        <input type="text" id="bk-tags" class="form-control" value="${escapeHtml((book?.tags || []).join(", "))}" placeholder="خيال، تشويق، مغامرة، فصحى" />
-      </div>
-
-      <div class="form-group full-span">
-        <label class="form-label">نبذة الكتاب</label>
-        <textarea id="bk-desc" class="form-control" placeholder="اكتب وصفاً مشوقاً يظهر في صفحة الكتاب...">${escapeHtml(book?.description || "")}</textarea>
-      </div>
-
-      <!-- رفع غلاف الكتاب -->
-      <div class="form-group full-span">
-        <label class="form-label">غلاف الكتاب (يرفع مباشرة إلى خزنة safaqat-files)</label>
-        <div class="upload-box">
-          <div class="upload-preview-row">
-            <img id="bk-cover-preview" class="upload-thumb ${draftCoverUrl ? "" : "hidden"}" src="${escapeHtml(draftCoverUrl)}" alt="" />
-            <div style="flex:1;">
-              <input type="file" id="bk-cover-file" accept="image/*" class="form-control" />
+      <!-- الخطوة 3: الغلاف الأمامي + الغلاف الخلفي (360°) + الملف الرقمي المحمي -->
+      <div data-step-panel="3" class="form-grid hidden">
+        <div class="form-group full-span">
+          <label class="form-label">الغلاف الأمامي للكتاب</label>
+          <div class="upload-box">
+            <div class="upload-preview-row">
+              <img id="bk-cover-prev" class="upload-thumb ${coverUrl ? "" : "hidden"}" src="${escapeHtml(coverUrl)}" alt="" />
+              <input type="file" id="bk-cover-file" accept="image/*" class="form-control" style="flex:1;" />
+            </div>
+            <div id="bk-cover-prog-wrap" class="hidden">
+              <div class="progress-track"><div id="bk-cover-prog" class="progress-fill"></div></div>
+              <small id="bk-cover-prog-txt" class="form-hint"></small>
             </div>
           </div>
-          <div id="bk-cover-progress-wrap" class="hidden">
-            <div class="progress-track"><div id="bk-cover-progress" class="progress-fill"></div></div>
-            <small id="bk-cover-progress-text" class="form-hint">0%</small>
+        </div>
+
+        <div class="form-group full-span">
+          <label class="form-label">الغلاف الخلفي للكتاب (اختياري — يظهر عند تدوير الكتاب 360°)</label>
+          <div class="upload-box">
+            <div class="upload-preview-row">
+              <img id="bk-back-prev" class="upload-thumb ${backCoverUrl ? "" : "hidden"}" src="${escapeHtml(backCoverUrl)}" alt="" />
+              <input type="file" id="bk-back-file" accept="image/*" class="form-control" style="flex:1;" />
+            </div>
+            <div id="bk-back-prog-wrap" class="hidden">
+              <div class="progress-track"><div id="bk-back-prog" class="progress-fill"></div></div>
+              <small id="bk-back-prog-txt" class="form-hint"></small>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- رفع ملف الكتاب الرقمي PDF/EPUB -->
-      <div class="form-group full-span">
-        <label class="form-label">ملف النسخة الإلكترونية المحمية (PDF أو EPUB للتطبيق)</label>
-        <div class="upload-box">
-          <input type="file" id="bk-ebook-file" accept=".pdf,.epub,application/pdf,application/epub+zip" class="form-control" />
-          <small id="bk-ebook-status" class="form-hint">
-            ${draftEbookKey ? `الملف الحالي: ${escapeHtml(draftEbookKey)}` : "لم يتم رفع ملف رقمي لهذا الكتاب بعد."}
-          </small>
-          <div id="bk-ebook-progress-wrap" class="hidden">
-            <div class="progress-track"><div id="bk-ebook-progress" class="progress-fill"></div></div>
-            <small id="bk-ebook-progress-text" class="form-hint">0%</small>
+        <div class="form-group full-span">
+          <label class="form-label">ملف الكتاب الرقمي المحمي (PDF أو EPUB لتطبيق ص فقط)</label>
+          <div class="upload-box">
+            <input type="file" id="bk-ebook-file" accept=".pdf,.epub,application/pdf,application/epub+zip" class="form-control" />
+            <small id="bk-ebook-txt" class="form-hint">${ebookKey ? `الملف الحالي: ${escapeHtml(ebookKey)}` : "لم يتم رفع ملف رقمي بعد."}</small>
+            <div id="bk-ebook-prog-wrap" class="hidden">
+              <div class="progress-track"><div id="bk-ebook-prog" class="progress-fill"></div></div>
+              <small id="bk-ebook-prog-txt" class="form-hint"></small>
+            </div>
           </div>
-        </div>
-      </div>
-
-      <!-- خيارات التصنيف والنشر -->
-      <div class="form-group full-span">
-        <div class="check-grid">
-          <label class="check-pill">
-            <input type="checkbox" id="bk-published" ${book?.published !== false ? "checked" : ""} />
-            <span>نشر الكتاب فوراً</span>
-          </label>
-          <label class="check-pill">
-            <input type="checkbox" id="bk-featured" ${book?.isFeatured ? "checked" : ""} />
-            <span>رفع ضمن اختيارات الإدارة</span>
-          </label>
-          <label class="check-pill">
-            <input type="checkbox" id="bk-kids" ${book?.isKids ? "checked" : ""} />
-            <span>مناسب لملف الأطفال (Kids)</span>
-          </label>
-          <label class="check-pill">
-            <input type="checkbox" id="bk-free" ${book?.isFree ? "checked" : ""} />
-            <span>متاح للقراءة المجانية بالتطبيق</span>
-          </label>
         </div>
       </div>
     </div>
-  `;
-
-  const footerHtml = `
-    <button type="button" class="btn btn-ghost" id="btn-cancel-book">
-      <i data-lucide="x"></i>
-      <span>إلغاء</span>
-    </button>
-    <button type="button" class="btn btn-primary" id="btn-save-book">
-      <i data-lucide="save"></i>
-      <span>${isEdit ? "حفظ التعديلات" : "نشر الكتاب الآن"}</span>
-    </button>
   `;
 
   openModal({
     title: isEdit ? `تعديل كتاب: ${book.title}` : "إضافة كتاب جديد",
     icon: "book-open",
+    size: "lg",
     bodyHtml,
-    footerHtml,
-    size: "lg"
+    footerHtml: `
+      <button type="button" class="btn btn-ghost" id="btn-bk-prev" style="margin-left:auto;">السابق</button>
+      <button type="button" class="btn btn-ghost" id="btn-bk-next">التالي</button>
+      <button type="button" class="btn btn-primary" id="btn-bk-save">
+        <i data-lucide="save"></i>
+        <span>${isEdit ? "حفظ التعديلات" : "نشر الكتاب"}</span>
+      </button>
+    `
   });
 
-  // تفعيل البحث الذكي عن المؤلف
+  bindFormDraft(draftKey, document.getElementById("book-wizard-form"));
+
+  // تبديل الخطوات
+  const switchStep = (n) => {
+    activeStep = Math.min(3, Math.max(1, n));
+    document.querySelectorAll(".wizard-step-btn").forEach((b) => {
+      b.classList.toggle("active", Number(b.getAttribute("data-step")) === activeStep);
+    });
+    document.querySelectorAll("[data-step-panel]").forEach((p) => {
+      p.classList.toggle("hidden", Number(p.getAttribute("data-step-panel")) !== activeStep);
+    });
+    document.getElementById("btn-bk-prev").classList.toggle("hidden", activeStep === 1);
+    document.getElementById("btn-bk-next").classList.toggle("hidden", activeStep === 3);
+  };
+  switchStep(1);
+
+  document.querySelectorAll(".wizard-step-btn").forEach((b) => {
+    b.addEventListener("click", () => switchStep(Number(b.getAttribute("data-step"))));
+  });
+  document.getElementById("btn-bk-prev").onclick = () => switchStep(activeStep - 1);
+  document.getElementById("btn-bk-next").onclick = () => switchStep(activeStep + 1);
+
+  // تحديث قائمة الفروع حسب القسم المختار
+  const catSelect = document.getElementById("bk-category-select");
+  const branchSelect = document.getElementById("bk-branch-select");
+  const syncBranches = () => {
+    const cat = AppStore.categories.find((c) => c.id === catSelect.value);
+    const branches = cat?.branches || [];
+    branchSelect.innerHTML = `<option value="">— بدون فرع —</option>` + branches.map((br) => `
+      <option value="${escapeHtml(br.id)}" ${(book?.branchId === br.id) ? "selected" : ""}>${escapeHtml(br.name)}</option>
+    `).join("");
+  };
+  syncBranches();
+  catSelect.addEventListener("change", syncBranches);
+
+  // إنشاء قسم سريع عبر النافذة المتداخلة
+  document.getElementById("btn-quick-category").onclick = () => {
+    openSubModal({
+      title: "إنشاء قسم جديد سريعاً",
+      icon: "folder-plus",
+      bodyHtml: `
+        <div class="form-group">
+          <label class="form-label">اسم القسم *</label>
+          <input type="text" id="qc-name" class="form-control" placeholder="اكتب اسم القسم..." />
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-ghost" id="btn-qc-cancel">إلغاء</button>
+        <button type="button" class="btn btn-primary" id="btn-qc-save">إنشاء واختيار</button>
+      `
+    });
+    document.getElementById("btn-qc-cancel").onclick = closeSubModal;
+    document.getElementById("btn-qc-save").onclick = async () => {
+      const name = document.getElementById("qc-name").value.trim();
+      if (!name) return showToast("أدخل اسم القسم.", "warning");
+      const ref = await addDoc(collection(db, "categories"), {
+        name,
+        description: "",
+        order: AppStore.categories.length + 1,
+        visible: true,
+        branches: [],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      await loadCategoriesAndTags();
+      catSelect.innerHTML = `<option value="">— اختر قسماً —</option>` + AppStore.categories.map((c) => `
+        <option value="${escapeHtml(c.id)}" ${c.id === ref.id ? "selected" : ""}>${escapeHtml(c.name)}</option>
+      `).join("");
+      syncBranches();
+      closeSubModal();
+      showToast(`تم إنشاء القسم «${name}».`, "success");
+    };
+  };
+
+  // البحث الذكي عن المؤلف + إنشاء سريع
   const authorInput = document.getElementById("bk-author-search");
-  const authorDropdown = document.getElementById("bk-author-dropdown");
-  const authorHint = document.getElementById("bk-author-linked-hint");
+  const authorDrop = document.getElementById("bk-author-dropdown");
+  const authorHint = document.getElementById("bk-author-hint");
 
   attachSmartSearch({
     inputEl: authorInput,
-    dropdownEl: authorDropdown,
+    dropdownEl: authorDrop,
     getItems: () => state.authors.map((a) => ({
-      id: a.id,
       title: a.name,
-      subtitle: a.linkedEmail ? `حساب مرتبط: ${a.linkedEmail}` : "مؤلف مسجل",
+      subtitle: a.linkedEmail ? `موثّق: ${a.linkedEmail}` : "مؤلف مسجل",
       image: a.avatarUrl || "",
       raw: a
     })),
@@ -542,92 +669,150 @@ function openBookModal(book, container) {
       selectedAuthorName = chosen.raw.name;
       selectedAuthorEmail = chosen.raw.linkedEmail || "";
       authorInput.value = selectedAuthorName;
-      authorHint.textContent = `تم ربط المؤلف: ${selectedAuthorName}`;
+      authorHint.textContent = `تم الربط بالمؤلف: ${selectedAuthorName}`;
     },
-    emptyText: "المؤلف غير موجود — اضغط زر «مؤلف جديد» لإضافته فوراً"
+    emptyText: "المؤلف غير مسجل — اضغط + لإنشائه فوراً"
   });
 
-  // زر الإنشاء السريع للمؤلف عبر النافذة المتداخلة
-  document.getElementById("btn-quick-create-author").onclick = () => {
+  document.getElementById("btn-quick-author").onclick = () => {
     openQuickAuthorSubModal(authorInput.value.trim(), (newAuthor) => {
       state.authors.unshift(newAuthor);
       selectedAuthorId = newAuthor.id;
       selectedAuthorName = newAuthor.name;
       selectedAuthorEmail = newAuthor.linkedEmail || "";
       authorInput.value = newAuthor.name;
-      authorHint.textContent = `تم إنشاء وربط المؤلف الجديد: ${newAuthor.name}`;
+      authorHint.textContent = `تم إنشاء وربط المؤلف: ${newAuthor.name}`;
     });
   };
 
-  // رفع الغلاف عبر الجسر السحابي مع شريط التقدم
+  // محرك الهاشتاجات الذكية
+  const tagInput = document.getElementById("bk-tag-input");
+  const tagDrop = document.getElementById("bk-tag-dropdown");
+  const tagsBox = document.getElementById("bk-tags-chips");
+
+  const renderTags = () => {
+    tagsBox.innerHTML = selectedTags.map((t, i) => `
+      <span class="tag-chip">
+        <span># ${escapeHtml(t)}</span>
+        <button type="button" data-rm-tag="${i}" aria-label="حذف"><i data-lucide="x" style="width:13px;height:13px;"></i></button>
+      </span>
+    `).join("");
+    tagsBox.querySelectorAll("[data-rm-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedTags.splice(Number(btn.getAttribute("data-rm-tag")), 1);
+        renderTags();
+      });
+    });
+    refreshIcons(tagsBox);
+  };
+  renderTags();
+
+  const pushTag = (rawVal) => {
+    const clean = String(rawVal || "").replace(/^#+/, "").trim();
+    if (!clean) return;
+    if (!selectedTags.includes(clean)) selectedTags.push(clean);
+    tagInput.value = "";
+    tagDrop.classList.add("hidden");
+    renderTags();
+  };
+
+  attachSmartSearch({
+    inputEl: tagInput,
+    dropdownEl: tagDrop,
+    minChars: 1,
+    getItems: () => AppStore.tagsIndex
+      .filter((t) => !selectedTags.includes(t))
+      .map((t) => ({ title: `# ${t}`, subtitle: "هاشتاج مسجل في المنصة", rawTag: t })),
+    onSelect: (chosen) => pushTag(chosen.rawTag),
+    emptyText: "هاشتاج جديد — اضغط «إضافة» لاعتماده"
+  });
+
+  document.getElementById("btn-add-tag-chip").onclick = () => pushTag(tagInput.value);
+  tagInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "," || e.key === "،") {
+      e.preventDefault();
+      pushTag(tagInput.value);
+    }
+  });
+
+  // رفع الغلاف الأمامي والخلفي والملف الرقمي
   document.getElementById("bk-cover-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const pWrap = document.getElementById("bk-cover-progress-wrap");
-    const pFill = document.getElementById("bk-cover-progress");
-    const pText = document.getElementById("bk-cover-progress-text");
-    pWrap.classList.remove("hidden");
+    const wrap = document.getElementById("bk-cover-prog-wrap");
+    const fill = document.getElementById("bk-cover-prog");
+    const txt = document.getElementById("bk-cover-prog-txt");
+    wrap.classList.remove("hidden");
     try {
       const res = await uploadToBridge(file, "public/covers", {
-        onProgress: (pct) => {
-          pFill.style.width = `${pct}%`;
-          pText.textContent = `جاري رفع الغلاف... ${pct}%`;
-        }
+        onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
       });
-      if (draftCoverKey && draftCoverKey !== book?.coverKey) {
-        deleteFromBridge(draftCoverKey).catch(() => {});
-      }
-      draftCoverUrl = res.url;
-      draftCoverKey = res.key;
-      const preview = document.getElementById("bk-cover-preview");
-      preview.src = draftCoverUrl;
-      preview.classList.remove("hidden");
-      pText.textContent = "تم رفع الغلاف بنجاح.";
-      showToast("تم رفع غلاف الكتاب بنجاح.", "success");
+      if (coverKey && coverKey !== book?.coverKey) deleteFromBridge(coverKey).catch(() => {});
+      coverUrl = res.url;
+      coverKey = res.key;
+      const prev = document.getElementById("bk-cover-prev");
+      prev.src = coverUrl;
+      prev.classList.remove("hidden");
+      txt.textContent = "تم رفع الغلاف الأمامي.";
     } catch (err) {
-      pText.textContent = err.message;
+      txt.textContent = err.message;
       showToast(err.message, "danger");
     }
   });
 
-  // رفع ملف الكتاب PDF/EPUB مع شريط التقدم
+  document.getElementById("bk-back-file").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const wrap = document.getElementById("bk-back-prog-wrap");
+    const fill = document.getElementById("bk-back-prog");
+    const txt = document.getElementById("bk-back-prog-txt");
+    wrap.classList.remove("hidden");
+    try {
+      const res = await uploadToBridge(file, "public/covers", {
+        onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
+      });
+      if (backCoverKey && backCoverKey !== book?.backCoverKey) deleteFromBridge(backCoverKey).catch(() => {});
+      backCoverUrl = res.url;
+      backCoverKey = res.key;
+      const prev = document.getElementById("bk-back-prev");
+      prev.src = backCoverUrl;
+      prev.classList.remove("hidden");
+      txt.textContent = "تم رفع الغلاف الخلفي (لتدوير 360°).";
+    } catch (err) {
+      txt.textContent = err.message;
+      showToast(err.message, "danger");
+    }
+  });
+
   document.getElementById("bk-ebook-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const pWrap = document.getElementById("bk-ebook-progress-wrap");
-    const pFill = document.getElementById("bk-ebook-progress");
-    const pText = document.getElementById("bk-ebook-progress-text");
-    const statusEl = document.getElementById("bk-ebook-status");
-    pWrap.classList.remove("hidden");
+    const wrap = document.getElementById("bk-ebook-prog-wrap");
+    const fill = document.getElementById("bk-ebook-prog");
+    const txt = document.getElementById("bk-ebook-prog-txt");
+    wrap.classList.remove("hidden");
     try {
       const res = await uploadToBridge(file, "books", {
         bookId: book?.id || `bk_${Date.now()}`,
-        onProgress: (pct) => {
-          pFill.style.width = `${pct}%`;
-          pText.textContent = `جاري رفع ملف الكتاب المحمي... ${pct}%`;
-        }
+        onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `جاري رفع الكتاب... ${p}%`; }
       });
-      if (draftEbookKey && draftEbookKey !== book?.ebookKey) {
-        deleteFromBridge(draftEbookKey).catch(() => {});
-      }
-      draftEbookKey = res.key;
-      draftEbookUrl = res.url;
-      statusEl.textContent = `تم الرفع بنجاح: ${res.key}`;
-      pText.textContent = "اكتمل رفع الملف الرقمي.";
-      showToast("تم رفع ملف الكتاب الرقمي في الخزنة المحمية.", "success");
+      if (ebookKey && ebookKey !== book?.ebookKey) deleteFromBridge(ebookKey).catch(() => {});
+      ebookKey = res.key;
+      ebookUrl = res.url;
+      document.getElementById("bk-ebook-txt").textContent = `تم الرفع بنجاح: ${res.key}`;
+      txt.textContent = "اكتمل الرفع في الخزنة المحمية.";
     } catch (err) {
-      pText.textContent = err.message;
+      txt.textContent = err.message;
       showToast(err.message, "danger");
     }
   });
 
-  document.getElementById("btn-cancel-book").onclick = closeModal;
-
-  document.getElementById("btn-save-book").onclick = async () => {
+  // الحفظ النهائي
+  document.getElementById("btn-bk-save").onclick = async () => {
     const title = document.getElementById("bk-title").value.trim();
     if (!title) {
-      showToast("يرجى إدخال عنوان الكتاب.", "warning");
-      return;
+      switchStep(1);
+      return showToast("يرجى إدخال عنوان الكتاب.", "warning");
     }
 
     if (!selectedAuthorId) {
@@ -638,35 +823,39 @@ function openBookModal(book, container) {
         selectedAuthorName = exact.name;
         selectedAuthorEmail = exact.linkedEmail || "";
       } else {
-        showToast("يرجى اختيار مؤلف من القائمة أو إنشائه عبر زر «مؤلف جديد».", "warning");
-        return;
+        switchStep(1);
+        return showToast("اختر المؤلف من القائمة أو أنشئه عبر زر +.", "warning");
       }
     }
 
-    const tags = document.getElementById("bk-tags").value
-      .split(/[,،]/)
-      .map((t) => t.trim())
-      .filter(Boolean);
+    const catObj = AppStore.categories.find((c) => c.id === catSelect.value);
+    const branchObj = (catObj?.branches || []).find((br) => br.id === branchSelect.value);
 
     const payload = {
       title,
       authorId: selectedAuthorId,
       authorName: selectedAuthorName,
       authorEmail: selectedAuthorEmail.toLowerCase(),
-      category: document.getElementById("bk-category").value,
+      categoryId: catObj?.id || "",
+      category: catObj?.name || "",
+      branchId: branchObj?.id || "",
+      branchName: branchObj?.name || "",
+      tags: selectedTags,
+      description: document.getElementById("bk-desc").value.trim(),
       availability: document.getElementById("bk-availability").value,
       paperPrice: Number(document.getElementById("bk-price").value || 0),
       oldPaperPrice: Number(document.getElementById("bk-old-price").value || 0) || null,
       paperStock: Number(document.getElementById("bk-stock").value || 0),
+      previewPercent: Math.min(100, Math.max(0, Number(document.getElementById("bk-preview-pct").value ?? 10))),
       pagesCount: Number(document.getElementById("bk-pages").value || 0) || null,
       publishYear: Number(document.getElementById("bk-year").value || new Date().getFullYear()),
       isbn: document.getElementById("bk-isbn").value.trim(),
-      tags,
-      description: document.getElementById("bk-desc").value.trim(),
-      coverUrl: draftCoverUrl,
-      coverKey: draftCoverKey,
-      ebookKey: draftEbookKey,
-      ebookUrl: draftEbookUrl,
+      coverUrl,
+      coverKey,
+      backCoverUrl,
+      backCoverKey,
+      ebookKey,
+      ebookUrl,
       published: document.getElementById("bk-published").checked,
       isFeatured: document.getElementById("bk-featured").checked,
       isKids: document.getElementById("bk-kids").checked,
@@ -674,14 +863,13 @@ function openBookModal(book, container) {
       updatedAt: serverTimestamp()
     };
 
-    const btnSave = document.getElementById("btn-save-book");
+    const btnSave = document.getElementById("btn-bk-save");
     btnSave.disabled = true;
 
     try {
       if (isEdit) {
         await updateDoc(doc(db, "books", book.id), payload);
-        await logAudit("update_book", "book", book.id, `تعديل بيانات كتاب ${title}`);
-        showToast("تم تحديث بيانات الكتاب بنجاح.", "success");
+        await logAudit("update_book", "book", book.id, `تعديل كتاب ${title}`);
       } else {
         const ref = await addDoc(collection(db, "books"), {
           ...payload,
@@ -693,14 +881,16 @@ function openBookModal(book, container) {
           ratingAvg: 0,
           createdAt: serverTimestamp()
         });
-        await logAudit("create_book", "book", ref.id, `إضافة كتاب جديد: ${title}`);
-        showToast("تم نشر الكتاب بنجاح.", "success");
+        state.selectedId = ref.id;
+        await logAudit("create_book", "book", ref.id, `نشر كتاب ${title}`);
       }
 
+      await registerTagsToIndex(selectedTags);
+      clearFormDraft(draftKey);
       closeModal();
-      await loadData();
-      await refreshQuickSearchIndex();
-      renderView(container);
+      showToast("تم حفظ الكتاب بنجاح.", "success");
+      await loadInitialData(true);
+      renderCurrent(container, ctx);
     } catch (err) {
       btnSave.disabled = false;
       showToast(err.message || "فشل حفظ الكتاب.", "danger");
@@ -708,9 +898,6 @@ function openBookModal(book, container) {
   };
 }
 
-/**
- * نافذة الإنشاء السريع للمؤلف فوق نافذة إضافة الكتاب
- */
 function openQuickAuthorSubModal(prefillName, onCreated) {
   let avatarUrl = "";
   let avatarKey = "";
@@ -719,204 +906,211 @@ function openQuickAuthorSubModal(prefillName, onCreated) {
     title: "إنشاء مؤلف جديد سريعاً",
     icon: "user-plus",
     bodyHtml: `
-      <div class="form-grid">
-        <div class="form-group full-span">
-          <label class="form-label">اسم المؤلف *</label>
-          <input type="text" id="qa-name" class="form-control" value="${escapeHtml(prefillName)}" placeholder="الاسم الأدبي أو الكامل للمؤلف" />
-        </div>
-        <div class="form-group full-span">
-          <label class="form-label">صورة المؤلف (اختياري — تظهر أيقونة افتراضية إذا تُركت فارغة)</label>
-          <input type="file" id="qa-avatar-file" accept="image/*" class="form-control" />
-          <small id="qa-avatar-status" class="form-hint"></small>
-        </div>
-        <div class="form-group full-span">
-          <label class="form-label">نبذة مختصرة عن المؤلف</label>
-          <textarea id="qa-bio" class="form-control" placeholder="تعريف موجز يظهر في صفحة المؤلف الافتراضية..."></textarea>
-        </div>
+      <div class="form-group">
+        <label class="form-label">اسم المؤلف *</label>
+        <input type="text" id="qa-name" class="form-control" value="${escapeHtml(prefillName)}" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">صورة المؤلف (اختياري)</label>
+        <input type="file" id="qa-avatar-file" accept="image/*" class="form-control" />
+        <small id="qa-avatar-st" class="form-hint"></small>
+      </div>
+      <div class="form-group">
+        <label class="form-label">نبذة مختصرة</label>
+        <textarea id="qa-bio" class="form-control"></textarea>
       </div>
     `,
     footerHtml: `
-      <button type="button" class="btn btn-ghost" id="btn-qa-cancel">
-        <i data-lucide="x"></i>
-        <span>إلغاء</span>
-      </button>
-      <button type="button" class="btn btn-gold" id="btn-qa-save">
-        <i data-lucide="check"></i>
-        <span>إنشاء وربط بالكتاب</span>
-      </button>
+      <button type="button" class="btn btn-ghost" id="btn-qa-cancel">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="btn-qa-save">إنشاء وربط</button>
     `
   });
 
   document.getElementById("qa-avatar-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const status = document.getElementById("qa-avatar-status");
-    status.textContent = "جاري رفع الصورة...";
+    const st = document.getElementById("qa-avatar-st");
+    st.textContent = "جاري رفع الصورة...";
     try {
       const res = await uploadToBridge(file, "public/avatars");
       avatarUrl = res.url;
       avatarKey = res.key;
-      status.textContent = "تم رفع صورة المؤلف.";
+      st.textContent = "تم رفع الصورة.";
     } catch (err) {
-      status.textContent = err.message;
-      showToast(err.message, "danger");
+      st.textContent = err.message;
     }
   });
 
   document.getElementById("btn-qa-cancel").onclick = closeSubModal;
   document.getElementById("btn-qa-save").onclick = async () => {
     const name = document.getElementById("qa-name").value.trim();
-    if (!name) {
-      showToast("يرجى إدخال اسم المؤلف.", "warning");
-      return;
-    }
-
-    const btn = document.getElementById("btn-qa-save");
-    btn.disabled = true;
-    try {
-      const docData = {
-        name,
-        bio: document.getElementById("qa-bio").value.trim(),
-        avatarUrl,
-        avatarKey,
-        linkedEmail: "",
-        socialLinks: {},
-        followersCount: 0,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      };
-      const ref = await addDoc(collection(db, "authors"), docData);
-      await logAudit("quick_create_author", "author", ref.id, `إنشاء سريع للمؤلف ${name}`);
-      closeSubModal();
-      showToast(`تم إنشاء المؤلف «${name}» وربطه بالكتاب.`, "success");
-      onCreated({ id: ref.id, ...docData });
-    } catch (err) {
-      btn.disabled = false;
-      showToast(err.message || "فشل إنشاء المؤلف.", "danger");
-    }
+    if (!name) return showToast("أدخل اسم المؤلف.", "warning");
+    const docData = {
+      name,
+      bio: document.getElementById("qa-bio").value.trim(),
+      avatarUrl,
+      avatarKey,
+      bannerUrl: "",
+      bannerKey: "",
+      linkedEmail: "",
+      isVerified: false,
+      socialLinks: {},
+      followersCount: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    };
+    const ref = await addDoc(collection(db, "authors"), docData);
+    await logAudit("quick_create_author", "author", ref.id, `إنشاء سريع للمؤلف ${name}`);
+    closeSubModal();
+    showToast(`تم إنشاء المؤلف «${name}».`, "success");
+    onCreated({ id: ref.id, ...docData });
   };
 }
 
+async function handleToggleBook(book, container, ctx) {
+  const next = book.published === false;
+  const ok = await confirmAction({
+    title: next ? "إظهار الكتاب" : "إخفاء الكتاب",
+    message: `هل تريد ${next ? "إظهار ونشر" : "إخفاء"} كتاب «${book.title}»؟`
+  });
+  if (!ok) return;
+  await updateDoc(doc(db, "books", book.id), { published: next, updatedAt: serverTimestamp() });
+  await logAudit("toggle_book", "book", book.id, `${next ? "إظهار" : "إخفاء"} ${book.title}`);
+  showToast("تم تحديث حالة الكتاب.", "success");
+  await loadInitialData(true);
+  renderCurrent(container, ctx);
+}
+
+async function handleDeleteBook(book, container, ctx) {
+  const ok = await confirmAction({
+    title: "حذف الكتاب نهائياً",
+    message: `سيتم حذف كتاب «${book.title}» وجميع ملفاته السحابية. هل أنت متأكد؟`,
+    danger: true
+  });
+  if (!ok) return;
+  if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
+  if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
+  if (book.ebookKey) await deleteFromBridge(book.ebookKey).catch(() => {});
+  await deleteDoc(doc(db, "books", book.id));
+  await logAudit("delete_book", "book", book.id, `حذف كتاب ${book.title}`);
+  state.selectedId = null;
+  showToast("تم حذف الكتاب.", "success");
+  await loadInitialData(true);
+  renderCurrent(container, ctx);
+}
+
 /* ============================================================================
- * قسم إدارة الإكسسوارات الأدبية
+ * 4. الإكسسوارات الأدبية (بطاقة نحيفة ← صفحة مستقلة)
  * ========================================================================== */
 
-function renderAccessoriesSection(currency) {
-  return `
-    <section class="glass-card section-card">
-      ${state.accessories.length === 0 ? `
-        <div class="empty-state">
-          <i data-lucide="package-open"></i>
-          <p>لا توجد إكسسوارات مضافة بعد. يمكنك إضافة فواصل كتب، أكواب، أو هدايا أدبية.</p>
-        </div>
-      ` : `
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>الإكسسوار</th>
-                <th>السعر</th>
-                <th>المخزون</th>
-                <th>الحالة</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${state.accessories.map((item) => `
-                <tr>
-                  <td>
-                    <div class="item-cell">
-                      ${item.imageUrl
-                        ? `<img class="item-thumb" src="${escapeHtml(item.imageUrl)}" alt="" />`
-                        : `<div class="item-thumb"><i data-lucide="sparkles"></i></div>`
-                      }
-                      <div>
-                        <strong>${escapeHtml(item.title)}</strong>
-                        <div class="text-muted" style="font-size:0.8rem;">${escapeHtml((item.description || "").slice(0, 60))}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td><strong>${formatCurrency(item.price || 0, currency)}</strong></td>
-                  <td>${item.stock ?? 0}</td>
-                  <td>
-                    <span class="badge ${item.active !== false ? "badge-success" : "badge-danger"}">
-                      ${item.active !== false ? "ظاهر" : "مخفي"}
-                    </span>
-                  </td>
-                  <td>
-                    <div class="actions-inline">
-                      <button class="btn btn-ghost btn-sm" data-edit-acc="${item.id}">
-                        <i data-lucide="pencil"></i>
-                        <span>تعديل</span>
-                      </button>
-                      <button class="btn btn-danger btn-sm" data-delete-acc="${item.id}">
-                        <i data-lucide="trash-2"></i>
-                        <span>حذف</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>
-      `}
+function renderAccessoriesList(container, ctx) {
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  ctx.setHeadingActions?.(`
+    <button type="button" class="btn btn-primary btn-sm" id="btn-add-acc-top">
+      <i data-lucide="plus-circle"></i>
+      <span>إكسسوار جديد</span>
+    </button>
+  `);
+
+  container.innerHTML = state.accessories.length === 0 ? `
+    <div class="glass-card empty-state">
+      <i data-lucide="sparkles"></i>
+      <p>لا توجد إكسسوارات أدبية مضافة حالياً.</p>
+    </div>
+  ` : `
+    <div class="entity-cards-list">
+      ${state.accessories.map((item) => `
+        <article class="glass-card slim-card" data-open-acc="${escapeHtml(item.id)}">
+          ${item.imageUrl
+            ? `<img class="slim-thumb square" src="${escapeHtml(item.imageUrl)}" alt="" />`
+            : `<div class="slim-thumb square"><i data-lucide="sparkles"></i></div>`
+          }
+          <div class="slim-body">
+            <div class="slim-title">${escapeHtml(item.title)}</div>
+            <div class="slim-sub">المخزون: ${item.stock ?? 0}</div>
+            <div class="slim-meta">
+              <span class="badge ${item.active !== false ? "badge-success" : "badge-danger"}">
+                ${item.active !== false ? "ظاهر" : "مخفي"}
+              </span>
+              <span class="badge badge-neutral">${formatCurrency(item.price || 0, currency)}</span>
+            </div>
+          </div>
+          <i data-lucide="chevron-left" class="slim-chevron"></i>
+        </article>
+      `).join("")}
+    </div>
+  `;
+
+  document.getElementById("btn-add-acc-top")?.addEventListener("click", () => openAccessoryModal(null, container, ctx));
+  container.querySelectorAll("[data-open-acc]").forEach((card) => {
+    card.addEventListener("click", () => {
+      state.selectedId = card.getAttribute("data-open-acc");
+      renderCurrent(container, ctx);
+    });
+  });
+  refreshIcons(container);
+}
+
+function renderAccessoryDetailPage(container, item, ctx) {
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  ctx.setHeadingActions?.("");
+  ctx.setContextualDock?.([
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
+    { id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openAccessoryModal(item, container, ctx) },
+    {
+      id: "del",
+      label: "حذف",
+      icon: "trash-2",
+      variant: "danger",
+      onClick: async () => {
+        const ok = await confirmAction({ title: "حذف الإكسسوار", message: `هل تريد حذف «${item.title}» نهائياً؟`, danger: true });
+        if (!ok) return;
+        if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
+        await deleteDoc(doc(db, "accessories", item.id));
+        state.selectedId = null;
+        showToast("تم حذف الإكسسوار.", "success");
+        await loadInitialData(true);
+        renderCurrent(container, ctx);
+      }
+    }
+  ]);
+
+  container.innerHTML = `
+    <section class="glass-card detail-hero-card">
+      ${item.imageUrl
+        ? `<img class="detail-cover-lg" style="height:120px;" src="${escapeHtml(item.imageUrl)}" alt="" />`
+        : `<div class="slim-thumb square" style="width:96px;height:96px;"><i data-lucide="sparkles"></i></div>`
+      }
+      <div style="flex:1;">
+        <h3>${escapeHtml(item.title)}</h3>
+        <div class="text-brand" style="font-size:1.25rem;font-weight:800;margin:6px 0;">${formatCurrency(item.price || 0, currency)}</div>
+        <p class="text-muted">${escapeHtml(item.description || "لا يوجد وصف.")}</p>
+      </div>
     </section>
   `;
+  refreshIcons(container);
 }
 
-function bindAccessoriesEvents(container) {
-  const btnAdd = container.querySelector("#btn-add-accessory");
-  if (btnAdd) btnAdd.onclick = () => openAccessoryModal(null, container);
-
-  container.querySelectorAll("[data-edit-acc]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const item = state.accessories.find((a) => a.id === btn.getAttribute("data-edit-acc"));
-      if (item) openAccessoryModal(item, container);
-    });
-  });
-
-  container.querySelectorAll("[data-delete-acc]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const item = state.accessories.find((a) => a.id === btn.getAttribute("data-delete-acc"));
-      if (!item) return;
-      const ok = await confirmAction({
-        title: "حذف الإكسسوار",
-        message: `هل تريد حذف «${item.title}» نهائياً؟`,
-        danger: true
-      });
-      if (!ok) return;
-
-      if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
-      await deleteDoc(doc(db, "accessories", item.id));
-      await logAudit("delete_accessory", "accessory", item.id, `حذف إكسسوار ${item.title}`);
-      showToast("تم حذف الإكسسوار.", "success");
-      await loadData();
-      renderView(container);
-    });
-  });
-}
-
-function openAccessoryModal(item, container) {
+function openAccessoryModal(item, container, ctx) {
   const isEdit = Boolean(item);
   let imageUrl = item?.imageUrl || "";
   let imageKey = item?.imageKey || "";
 
   openModal({
-    title: isEdit ? `تعديل: ${item.title}` : "إضافة إكسسوار أدبي جديد",
+    title: isEdit ? `تعديل: ${item.title}` : "إضافة إكسسوار أدبي",
     icon: "sparkles",
     bodyHtml: `
       <div class="form-grid">
         <div class="form-group full-span">
-          <label class="form-label">اسم الإكسسوار *</label>
-          <input type="text" id="acc-title" class="form-control" value="${escapeHtml(item?.title || "")}" placeholder="مثال: فاصل كتاب معدني مذهّب" />
+          <label class="form-label">الاسم *</label>
+          <input type="text" id="acc-title" class="form-control" value="${escapeHtml(item?.title || "")}" />
         </div>
         <div class="form-group">
           <label class="form-label">السعر *</label>
           <input type="number" step="0.01" min="0" id="acc-price" class="form-control" value="${item?.price ?? 0}" />
         </div>
         <div class="form-group">
-          <label class="form-label">الكمية المتوفرة</label>
+          <label class="form-label">المخزون</label>
           <input type="number" min="0" id="acc-stock" class="form-control" value="${item?.stock ?? 20}" />
         </div>
         <div class="form-group full-span">
@@ -925,52 +1119,39 @@ function openAccessoryModal(item, container) {
         </div>
         <div class="form-group full-span">
           <label class="form-label">صورة المنتج</label>
-          <input type="file" id="acc-image-file" accept="image/*" class="form-control" />
-          <small id="acc-img-status" class="form-hint">${imageUrl ? "الصورة الحالية مرفوعة." : ""}</small>
+          <input type="file" id="acc-img-file" accept="image/*" class="form-control" />
+          <small id="acc-img-st" class="form-hint">${imageUrl ? "الصورة الحالية مرفوعة." : ""}</small>
         </div>
         <div class="form-group full-span">
-          <label class="check-pill">
-            <input type="checkbox" id="acc-active" ${item?.active !== false ? "checked" : ""} />
-            <span>إظهار المنتج في المتجر</span>
-          </label>
+          <label class="check-pill"><input type="checkbox" id="acc-active" ${item?.active !== false ? "checked" : ""} /><span>إظهار بالمتجر</span></label>
         </div>
       </div>
     `,
     footerHtml: `
-      <button type="button" class="btn btn-ghost" id="btn-acc-cancel">
-        <i data-lucide="x"></i>
-        <span>إلغاء</span>
-      </button>
-      <button type="button" class="btn btn-primary" id="btn-acc-save">
-        <i data-lucide="save"></i>
-        <span>حفظ الإكسسوار</span>
-      </button>
+      <button type="button" class="btn btn-ghost" id="btn-acc-cancel">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="btn-acc-save">حفظ</button>
     `
   });
 
-  document.getElementById("acc-image-file").addEventListener("change", async (e) => {
+  document.getElementById("acc-img-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const status = document.getElementById("acc-img-status");
-    status.textContent = "جاري رفع الصورة...";
+    const st = document.getElementById("acc-img-st");
+    st.textContent = "جاري الرفع...";
     try {
       const res = await uploadToBridge(file, "public/accessories");
       imageUrl = res.url;
       imageKey = res.key;
-      status.textContent = "تم رفع صورة المنتج بنجاح.";
+      st.textContent = "تم رفع الصورة.";
     } catch (err) {
-      status.textContent = err.message;
-      showToast(err.message, "danger");
+      st.textContent = err.message;
     }
   });
 
   document.getElementById("btn-acc-cancel").onclick = closeModal;
   document.getElementById("btn-acc-save").onclick = async () => {
     const title = document.getElementById("acc-title").value.trim();
-    if (!title) {
-      showToast("يرجى إدخال اسم الإكسسوار.", "warning");
-      return;
-    }
+    if (!title) return showToast("أدخل اسم الإكسسوار.", "warning");
 
     const payload = {
       title,
@@ -983,17 +1164,15 @@ function openAccessoryModal(item, container) {
       updatedAt: serverTimestamp()
     };
 
-    if (isEdit) {
-      await updateDoc(doc(db, "accessories", item.id), payload);
-      await logAudit("update_accessory", "accessory", item.id, `تعديل إكسسوار ${title}`);
-    } else {
+    if (isEdit) await updateDoc(doc(db, "accessories", item.id), payload);
+    else {
       const ref = await addDoc(collection(db, "accessories"), { ...payload, createdAt: serverTimestamp() });
-      await logAudit("create_accessory", "accessory", ref.id, `إضافة إكسسوار ${title}`);
+      state.selectedId = ref.id;
     }
 
     closeModal();
-    showToast("تم حفظ الإكسسوار بنجاح.", "success");
-    await loadData();
-    renderView(container);
+    showToast("تم حفظ الإكسسوار.", "success");
+    await loadInitialData(true);
+    renderCurrent(container, ctx);
   };
 }
