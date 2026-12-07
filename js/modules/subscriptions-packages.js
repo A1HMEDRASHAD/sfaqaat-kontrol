@@ -9,6 +9,7 @@ import {
   deleteDoc,
   serverTimestamp
 } from "../core/firebase-client.js";
+import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
 import {
@@ -18,492 +19,910 @@ import {
   openModal,
   closeModal,
   confirmAction,
+  bindFormDraft,
+  clearFormDraft,
+  normalizeWhatsAppNumber,
   formatDateArabic,
-  formatCurrency
+  formatCurrency,
+  printInvoiceDocument
 } from "../core/ui.js";
 
+const SUB_ORDER_STATUS = {
+  pending_verification: { label: "بانتظار مراجعة الإيصال", cls: "badge-warning" },
+  pending_whatsapp: { label: "بانتظار تأكيد واتساب", cls: "badge-info" },
+  activated: { label: "تم التفعيل", cls: "badge-success" },
+  rejected: { label: "مرفوض", cls: "badge-danger" }
+};
+
 let state = {
-  tab: "subscriptions", // subscriptions | packages
+  tab: "orders", // orders | active | packages | banks
+  selectedId: null,
+  subOrders: [],
   subscriptions: [],
   packages: [],
+  paymentMethods: [],
   search: ""
 };
 
-export async function render(container) {
+export async function render(container, ctx = {}) {
+  if (ctx.initialTab) state.tab = ctx.initialTab;
   await loadData();
-  renderView(container);
+  if (ctx.focusId) {
+    state.selectedId = ctx.focusId;
+    if (state.subOrders.some((o) => o.id === ctx.focusId)) state.tab = "orders";
+  }
+  renderCurrent(container, ctx);
 }
 
 async function loadData() {
-  const [subsSnap, pkgsSnap] = await Promise.all([
-    getDocs(collection(db, "subscriptions")),
-    getDocs(collection(db, "packages"))
+  const [ordSnap, subSnap, pkgSnap, bankSnap] = await Promise.all([
+    getDocs(collection(db, "subscription_orders")).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "subscriptions")).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "packages")).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "payment_methods")).catch(() => ({ docs: [] }))
   ]);
-  state.subscriptions = subsSnap.docs
+
+  state.subOrders = ordSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+
+  state.subscriptions = subSnap.docs
     .map((d) => ({ email: d.id, ...d.data() }))
     .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
 
-  state.packages = pkgsSnap.docs
+  state.packages = pkgSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => Number(a.durationDays || 0) - Number(b.durationDays || 0));
+
+  state.paymentMethods = bankSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => Number(a.order ?? 99) - Number(b.order ?? 99));
+
+  AppStore.cache.subOrders = state.subOrders;
 }
 
-function renderView(container) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+function renderCurrent(container, ctx) {
+  if (state.selectedId) {
+    if (state.tab === "orders") {
+      const ord = state.subOrders.find((x) => x.id === state.selectedId);
+      if (ord) return renderSubOrderDetail(container, ord, ctx);
+    } else if (state.tab === "active") {
+      const sub = state.subscriptions.find((x) => x.email === state.selectedId);
+      if (sub) return renderSubscriptionDetail(container, sub, ctx);
+    } else if (state.tab === "packages") {
+      const pkg = state.packages.find((x) => x.id === state.selectedId);
+      if (pkg) return renderPackageDetail(container, pkg, ctx);
+    } else if (state.tab === "banks") {
+      const bank = state.paymentMethods.find((x) => x.id === state.selectedId);
+      if (bank) return renderBankDetail(container, bank, ctx);
+    }
+    state.selectedId = null;
+  }
+
+  ctx.restoreMainDock?.();
+  renderListShell(container, ctx);
+}
+
+function renderListShell(container, ctx) {
+  const pendingCount = state.subOrders.filter(
+    (o) => o.status === "pending_verification" || o.status === "pending_whatsapp"
+  ).length;
+
+  const actionBtns = {
+    orders: `<button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-sub-all"><i data-lucide="refresh-cw"></i><span>تحديث</span></button>`,
+    active: `<button type="button" class="btn btn-primary btn-sm" id="btn-grant-sub-top"><i data-lucide="user-check"></i><span>تفعيل يدوي</span></button>`,
+    packages: `<button type="button" class="btn btn-primary btn-sm" id="btn-new-pkg-top"><i data-lucide="plus-circle"></i><span>باقة جديدة</span></button>`,
+    banks: `<button type="button" class="btn btn-primary btn-sm" id="btn-new-bank-top"><i data-lucide="landmark"></i><span>طريقة تحويل</span></button>`
+  };
+  ctx.setHeadingActions?.(actionBtns[state.tab] || "");
 
   container.innerHTML = `
-    <div class="toolbar-row">
-      <div class="tabs-bar">
-        <button class="tab-btn ${state.tab === "subscriptions" ? "active" : ""}" data-sub-tab="subscriptions">
-          <i data-lucide="crown"></i>
-          <span>اشتراكات المستخدمين (${state.subscriptions.length})</span>
-        </button>
-        <button class="tab-btn ${state.tab === "packages" ? "active" : ""}" data-sub-tab="packages">
-          <i data-lucide="layers"></i>
-          <span>باقات الاشتراك (${state.packages.length})</span>
-        </button>
-      </div>
-
-      ${state.tab === "subscriptions" ? `
-        <button id="btn-grant-sub" class="btn btn-primary">
-          <i data-lucide="user-check"></i>
-          <span>تفعيل اشتراك ببريد المستخدم</span>
-        </button>
-      ` : `
-        <button id="btn-add-pkg" class="btn btn-primary">
-          <i data-lucide="plus-circle"></i>
-          <span>إنشاء باقة اشتراك جديدة</span>
-        </button>
-      `}
+    <div class="filter-pills-row">
+      <button type="button" class="filter-pill ${state.tab === "orders" ? "active" : ""}" data-sub-tab="orders">
+        طلبات الاشتراك (${pendingCount > 0 ? `${pendingCount} جديد` : state.subOrders.length})
+      </button>
+      <button type="button" class="filter-pill ${state.tab === "active" ? "active" : ""}" data-sub-tab="active">
+        المشتركون (${state.subscriptions.length})
+      </button>
+      <button type="button" class="filter-pill ${state.tab === "packages" ? "active" : ""}" data-sub-tab="packages">
+        الباقات والخصومات (${state.packages.length})
+      </button>
+      <button type="button" class="filter-pill ${state.tab === "banks" ? "active" : ""}" data-sub-tab="banks">
+        الحسابات البنكية (${state.paymentMethods.length})
+      </button>
     </div>
 
-    ${state.tab === "subscriptions" ? renderSubscriptionsTable() : renderPackagesSection(currency)}
+    ${state.tab === "orders" ? renderSubOrdersList() : ""}
+    ${state.tab === "active" ? renderActiveSubsList() : ""}
+    ${state.tab === "packages" ? renderPackagesList() : ""}
+    ${state.tab === "banks" ? renderBanksList() : ""}
   `;
 
   container.querySelectorAll("[data-sub-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.tab = btn.getAttribute("data-sub-tab");
-      renderView(container);
+      state.selectedId = null;
+      renderCurrent(container, ctx);
     });
   });
 
-  if (state.tab === "subscriptions") {
-    bindSubscriptionsEvents(container);
-  } else {
-    bindPackagesEvents(container);
-  }
+  document.getElementById("btn-refresh-sub-all")?.addEventListener("click", async () => {
+    await loadData();
+    renderCurrent(container, ctx);
+    showToast("تم تحديث بيانات الاشتراكات.", "info");
+  });
+  document.getElementById("btn-grant-sub-top")?.addEventListener("click", () => openSubGrantModal(null, container, ctx));
+  document.getElementById("btn-new-pkg-top")?.addEventListener("click", () => openPackageModal(null, container, ctx));
+  document.getElementById("btn-new-bank-top")?.addEventListener("click", () => openBankModal(null, container, ctx));
 
-  refreshIcons(container);
-}
-
-function renderSubscriptionsTable() {
-  const q = state.search.trim().toLowerCase();
-  const filtered = state.subscriptions.filter((s) =>
-    !q || `${s.email} ${s.packageName || ""} ${s.note || ""}`.toLowerCase().includes(q)
-  );
-
-  return `
-    <section class="glass-card section-card">
-      <div class="toolbar-row">
-        <input
-          type="text"
-          id="sub-search-input"
-          class="form-control"
-          style="max-width:420px;"
-          placeholder="بحث ببريد المشترك أو اسم الباقة..."
-          value="${escapeHtml(state.search)}"
-        />
-      </div>
-
-      ${filtered.length === 0 ? `
-        <div class="empty-state">
-          <i data-lucide="crown"></i>
-          <p>لا توجد اشتراكات مفعّلة بعد. يمكنك تفعيل اشتراك لأي مستخدم بإدخال بريده الإلكتروني.</p>
-        </div>
-      ` : `
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>بريد المشترك</th>
-                <th>الباقة</th>
-                <th>حد الأجهزة</th>
-                <th>تاريخ الانتهاء</th>
-                <th>الحالة</th>
-                <th>المصدر</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filtered.map((s) => {
-                const expired = s.expiresAt && Date.parse(s.expiresAt) <= Date.now();
-                const isActive = s.status === "active" && !expired;
-                return `
-                  <tr>
-                    <td><strong class="ltr-text">${escapeHtml(s.email)}</strong></td>
-                    <td>${escapeHtml(s.packageName || "اشتراك مخصص")}</td>
-                    <td><span class="badge badge-neutral">${s.maxDevices || AppStore.runtimeSettings.defaultMaxDevices || 5} أجهزة</span></td>
-                    <td>${s.expiresAt ? formatDateArabic(s.expiresAt) : `<span class="badge badge-gold">دائم</span>`}</td>
-                    <td>
-                      <span class="badge ${isActive ? "badge-success" : expired ? "badge-warning" : "badge-danger"}">
-                        ${isActive ? "نشط" : expired ? "منتهي" : "موقوف"}
-                      </span>
-                    </td>
-                    <td><span class="badge badge-info">${escapeHtml(s.source === "google_play" ? "Google Play" : "تفعيل إداري")}</span></td>
-                    <td>
-                      <div class="actions-inline">
-                        <button class="btn btn-ghost btn-sm" data-edit-sub="${escapeHtml(s.email)}">
-                          <i data-lucide="pencil"></i>
-                          <span>تعديل / تمديد</span>
-                        </button>
-                        <button class="btn btn-danger btn-sm" data-revoke-sub="${escapeHtml(s.email)}">
-                          <i data-lucide="ban"></i>
-                          <span>إيقاف</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join("")}
-            </tbody>
-          </table>
-        </div>
-      `}
-    </section>
-  `;
-}
-
-function bindSubscriptionsEvents(container) {
-  container.querySelector("#btn-grant-sub").onclick = () => openSubscriptionModal(null, container);
-
-  const searchInput = container.querySelector("#sub-search-input");
-  searchInput.addEventListener("input", (e) => {
+  const searchInput = container.querySelector("#sub-smart-search");
+  searchInput?.addEventListener("input", (e) => {
     state.search = e.target.value;
-    renderView(container);
-    const next = container.querySelector("#sub-search-input");
+    renderListShell(container, ctx);
+    const next = container.querySelector("#sub-smart-search");
     if (next) {
       next.focus();
       next.setSelectionRange(next.value.length, next.value.length);
     }
   });
 
-  container.querySelectorAll("[data-edit-sub]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const sub = state.subscriptions.find((s) => s.email === btn.getAttribute("data-edit-sub"));
-      if (sub) openSubscriptionModal(sub, container);
+  container.querySelectorAll("[data-open-item]").forEach((card) => {
+    card.addEventListener("click", () => {
+      state.selectedId = card.getAttribute("data-open-item");
+      renderCurrent(container, ctx);
     });
   });
 
-  container.querySelectorAll("[data-revoke-sub]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const email = btn.getAttribute("data-revoke-sub");
-      const ok = await confirmAction({
-        title: "إيقاف اشتراك المستخدم",
-        message: `سيتم إيقاف صلاحية قراءة الكتب المشتركة للحساب (${email}) فوراً. هل أنت متأكد؟`,
-        danger: true
-      });
-      if (!ok) return;
-
-      await updateDoc(doc(db, "subscriptions", email), {
-        status: "revoked",
-        updatedAt: serverTimestamp()
-      });
-      await logAudit("revoke_subscription", "subscription", email, `إيقاف اشتراك ${email}`);
-      showToast("تم إيقاف الاشتراك بنجاح.", "success");
-      await loadData();
-      renderView(container);
-    });
-  });
+  refreshIcons(container);
 }
 
-function openSubscriptionModal(sub, container) {
+/* ============================================================================
+ * 1. طلبات الاشتراك الواردة من الموقع (بالإيصال والتحويل البنكي والواتساب)
+ * ========================================================================== */
+
+function renderSubOrdersList() {
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  const q = state.search.trim().toLowerCase();
+  const list = state.subOrders.filter((o) =>
+    !q || `${o.ticketCode || ""} ${o.targetEmail || ""} ${o.customerName || ""} ${o.packageName || ""}`.toLowerCase().includes(q)
+  );
+
+  return `
+    <div class="glass-card section-card" style="padding:12px 14px;">
+      <input type="search" id="sub-smart-search" class="form-control" placeholder="بحث برقم التذكرة SFQ-SUB، البريد المستفيد، أو اسم العميل..." value="${escapeHtml(state.search)}" />
+    </div>
+
+    ${list.length === 0 ? `
+      <div class="glass-card empty-state">
+        <i data-lucide="inbox"></i>
+        <p>لا توجد طلبات اشتراك واردة من الموقع حالياً.</p>
+      </div>
+    ` : `
+      <div class="entity-cards-list">
+        ${list.map((o) => {
+          const st = SUB_ORDER_STATUS[o.status] || { label: o.status || "جديد", cls: "badge-neutral" };
+          return `
+            <article class="glass-card slim-card" data-open-item="${escapeHtml(o.id)}">
+              ${o.receiptUrl
+                ? `<img class="slim-thumb square" src="${escapeHtml(o.receiptUrl)}" alt="إيصال" />`
+                : `<div class="slim-thumb square"><i data-lucide="crown"></i></div>`
+              }
+              <div class="slim-body">
+                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(String(o.ticketCode || o.id.slice(0, 12)).replace(/^#/, ""))}</div>
+                <div class="slim-sub">${escapeHtml(o.customerName || "عميل")} ← <span class="ltr-text">${escapeHtml(o.targetEmail || "")}</span></div>
+                <div class="slim-meta">
+                  <span class="badge ${st.cls}">${st.label}</span>
+                  <span class="badge badge-neutral">${escapeHtml(o.packageName || "باقة")}</span>
+                  <span class="badge badge-brand">${formatCurrency(o.total || 0, currency)}</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-left" class="slim-chevron"></i>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `}
+  `;
+}
+
+function renderSubOrderDetail(container, ord, ctx) {
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  const st = SUB_ORDER_STATUS[ord.status] || { label: ord.status || "جديد", cls: "badge-neutral" };
+  const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
+  const waDigits = normalizeWhatsAppNumber(ord.customerPhone || "");
+
+  ctx.setHeadingActions?.("");
+  const dock = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
+    {
+      id: "activate",
+      label: "اعتماد وتفعيل",
+      icon: "check-circle",
+      variant: "primary",
+      onClick: () => handleApproveSubOrder(ord, container, ctx)
+    },
+    {
+      id: "pdf",
+      label: "فاتورة PDF",
+      icon: "printer",
+      onClick: () => printInvoiceDocument(buildSubOrderInvoicePdf(ord))
+    },
+    {
+      id: "reject",
+      label: "رفض",
+      icon: "x-circle",
+      variant: "danger",
+      onClick: () => handleRejectSubOrder(ord, container, ctx)
+    }
+  ];
+  ctx.setContextualDock?.(dock);
+
+  container.innerHTML = `
+    <section class="glass-card section-card">
+      <div class="section-header">
+        <div>
+          <h3 class="ltr-text" style="text-align:right;">${escapeHtml(ticket)}</h3>
+          <small class="text-muted">تاريخ الطلب: ${formatDateArabic(ord.createdAt)}</small>
+        </div>
+        <span class="badge ${st.cls}">${st.label}</span>
+      </div>
+
+      <div class="detail-info-grid">
+        <div class="info-tile"><small>البريد المستهدف للتفعيل</small><strong class="ltr-text">${escapeHtml(ord.targetEmail || "—")}</strong></div>
+        <div class="info-tile"><small>الباقة المطلوبة</small><strong>${escapeHtml(ord.packageName || "—")} (${ord.durationDays || 30} يوم)</strong></div>
+        <div class="info-tile"><small>وسيلة التحويل</small><strong>${escapeHtml(ord.paymentMethodName || "تحويل مباشر")}</strong></div>
+        <div class="info-tile"><small>المبلغ النهائي</small><strong class="text-brand">${formatCurrency(ord.total || 0, currency)}</strong></div>
+        <div class="info-tile"><small>اسم العميل</small><strong>${escapeHtml(ord.customerName || "—")}</strong></div>
+        <div class="info-tile"><small>جوال التواصل</small><strong class="ltr-text">${escapeHtml(ord.customerPhone || "—")}</strong></div>
+      </div>
+
+      ${waDigits ? `
+        <div style="margin-top:12px;">
+          <a href="https://wa.me/${waDigits}?text=${encodeURIComponent(`مرحباً ${ord.customerName || ""}، بخصوص طلب اشتراكك رقم ${ticket} على البريد ${ord.targetEmail || ""}`)}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
+            <i data-lucide="message-circle"></i>
+            <span>مراسلة العميل عبر واتساب</span>
+          </a>
+        </div>
+      ` : ""}
+    </section>
+
+    <section class="glass-card section-card">
+      <h4 class="section-title" style="margin-bottom:12px;"><i data-lucide="image"></i><span>إيصال التحويل المرفق</span></h4>
+      ${ord.receiptUrl ? `
+        <div style="text-align:center;">
+          <a href="${escapeHtml(ord.receiptUrl)}" target="_blank" rel="noopener">
+            <img src="${escapeHtml(ord.receiptUrl)}" style="max-width:100%;max-height:420px;border-radius:16px;border:1px solid var(--glass-border);" alt="إيصال التحويل" />
+          </a>
+          <div class="form-hint" style="margin-top:8px;">اضغط على صورة الإيصال لفتحها بالحجم الكامل والتحقق من المبلغ والرقم المرجعي.</div>
+        </div>
+      ` : `<p class="text-muted">لم يرفع العميل صورة إيصال (تواصل مباشر عبر الواتساب).</p>`}
+    </section>
+  `;
+
+  refreshIcons(container);
+}
+
+async function handleApproveSubOrder(ord, container, ctx) {
+  const email = (ord.targetEmail || "").toLowerCase().trim();
+  if (!email) return showToast("لا يوجد بريد مستهدف في الطلب.", "danger");
+
+  const days = Number(ord.durationDays || 30);
+  const maxDevices = Number(ord.maxDevices || AppStore.runtimeSettings.defaultMaxDevices || 5);
+  const ok = await confirmAction({
+    title: "اعتماد الحوالة وتفعيل الاشتراك",
+    message: `سيتم تفعيل باقة «${ord.packageName}» لمدة ${days} يوماً للحساب (${email}) فوراً وسيتعرف عليه تطبيق «ص» والموقع.`
+  });
+  if (!ok) return;
+
+  const expiresAt = days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null;
+
+  await setDoc(doc(db, "subscriptions", email), {
+    email,
+    status: "active",
+    packageId: ord.packageId || "custom",
+    packageName: ord.packageName || `باقة ${days} يوم`,
+    maxDevices,
+    expiresAt,
+    source: "site_transfer",
+    ticketCode: ord.ticketCode || "",
+    note: `تفعيل من طلب الموقع ${ord.ticketCode || ord.id}`,
+    updatedAt: serverTimestamp(),
+    createdAt: serverTimestamp()
+  }, { merge: true });
+
+  await updateDoc(doc(db, "subscription_orders", ord.id), {
+    status: "activated",
+    activatedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+
+  await logAudit("activate_sub_order", "subscription_order", ord.id, `تفعيل اشتراك ${email} من طلب ${ord.ticketCode || ord.id}`);
+  showToast("تم تأكيد الحوالة وتفعيل الاشتراك بنجاح!", "success");
+  await loadData();
+  renderCurrent(container, ctx);
+}
+
+async function handleRejectSubOrder(ord, container, ctx) {
+  openModal({
+    title: "رفض طلب الاشتراك",
+    icon: "x-circle",
+    size: "sm",
+    bodyHtml: `
+      <div class="form-group">
+        <label class="form-label">سبب الرفض (يظهر للعميل في حالة الطلب)</label>
+        <textarea id="rej-reason" class="form-control" placeholder="مثال: لم تصل الحوالة أو الإيصال غير واضح..."></textarea>
+      </div>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-ghost" id="btn-rej-cancel">تراجع</button>
+      <button type="button" class="btn btn-danger" id="btn-rej-confirm">تأكيد الرفض</button>
+    `
+  });
+
+  document.getElementById("btn-rej-cancel").onclick = closeModal;
+  document.getElementById("btn-rej-confirm").onclick = async () => {
+    const reason = document.getElementById("rej-reason").value.trim() || "تعذر التحقق من الحوالة.";
+    await updateDoc(doc(db, "subscription_orders", ord.id), {
+      status: "rejected",
+      adminNote: reason,
+      updatedAt: serverTimestamp()
+    });
+    await logAudit("reject_sub_order", "subscription_order", ord.id, `رفض طلب اشتراك ${ord.targetEmail}`);
+    closeModal();
+    showToast("تم رفض الطلب وإبلاغ العميل بالسبب.", "info");
+    await loadData();
+    renderCurrent(container, ctx);
+  };
+}
+
+/* ============================================================================
+ * 2. المشتركون النشطون (تفعيل يدوي / تمديد / إيقاف)
+ * ========================================================================== */
+
+function renderActiveSubsList() {
+  const q = state.search.trim().toLowerCase();
+  const list = state.subscriptions.filter((s) =>
+    !q || `${s.email} ${s.packageName || ""}`.toLowerCase().includes(q)
+  );
+
+  return `
+    <div class="glass-card section-card" style="padding:12px 14px;">
+      <input type="search" id="sub-smart-search" class="form-control" placeholder="بحث ذكي ببريد المشترك أو اسم الباقة..." value="${escapeHtml(state.search)}" />
+    </div>
+
+    ${list.length === 0 ? `
+      <div class="glass-card empty-state"><i data-lucide="crown"></i><p>لا توجد اشتراكات مسجلة بعد.</p></div>
+    ` : `
+      <div class="entity-cards-list">
+        ${list.map((s) => {
+          const expired = s.expiresAt && Date.parse(s.expiresAt) <= Date.now();
+          const active = s.status === "active" && !expired;
+          return `
+            <article class="glass-card slim-card" data-open-item="${escapeHtml(s.email)}">
+              <div class="slim-thumb circle"><i data-lucide="crown"></i></div>
+              <div class="slim-body">
+                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(s.email)}</div>
+                <div class="slim-sub">${escapeHtml(s.packageName || "اشتراك مخصص")} • ينتهي: ${s.expiresAt ? formatDateArabic(s.expiresAt) : "دائم"}</div>
+                <div class="slim-meta">
+                  <span class="badge ${active ? "badge-success" : expired ? "badge-warning" : "badge-danger"}">
+                    ${active ? "نشط" : expired ? "منتهي" : "موقوف"}
+                  </span>
+                  <span class="badge badge-neutral">${s.maxDevices || 5} أجهزة</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-left" class="slim-chevron"></i>
+            </article>
+          `;
+        }).join("")}
+      </div>
+    `}
+  `;
+}
+
+function renderSubscriptionDetail(container, sub, ctx) {
+  const expired = sub.expiresAt && Date.parse(sub.expiresAt) <= Date.now();
+  const active = sub.status === "active" && !expired;
+
+  ctx.setHeadingActions?.("");
+  ctx.setContextualDock?.([
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
+    { id: "edit", label: "تمديد / تعديل", icon: "pencil", variant: "primary", onClick: () => openSubGrantModal(sub, container, ctx) },
+    {
+      id: "revoke",
+      label: "إيقاف",
+      icon: "ban",
+      variant: "danger",
+      onClick: async () => {
+        const ok = await confirmAction({ title: "إيقاف الاشتراك", message: `هل تريد إيقاف اشتراك (${sub.email}) فوراً؟`, danger: true });
+        if (!ok) return;
+        await updateDoc(doc(db, "subscriptions", sub.email), { status: "revoked", updatedAt: serverTimestamp() });
+        await logAudit("revoke_subscription", "subscription", sub.email, `إيقاف اشتراك ${sub.email}`);
+        showToast("تم إيقاف الاشتراك.", "success");
+        await loadData();
+        renderCurrent(container, ctx);
+      }
+    }
+  ]);
+
+  container.innerHTML = `
+    <section class="glass-card section-card">
+      <div class="section-header">
+        <h3 class="ltr-text" style="text-align:right;">${escapeHtml(sub.email)}</h3>
+        <span class="badge ${active ? "badge-success" : expired ? "badge-warning" : "badge-danger"}">
+          ${active ? "نشط ومفعّل" : expired ? "منتهي الصلاحية" : "موقوف"}
+        </span>
+      </div>
+      <div class="detail-info-grid">
+        <div class="info-tile"><small>الباقة</small><strong>${escapeHtml(sub.packageName || "مخصص")}</strong></div>
+        <div class="info-tile"><small>تاريخ الانتهاء</small><strong>${sub.expiresAt ? formatDateArabic(sub.expiresAt) : "مفتوح (دائم)"}</strong></div>
+        <div class="info-tile"><small>الحد الأقصى للأجهزة</small><strong>${sub.maxDevices || 5} أجهزة</strong></div>
+        <div class="info-tile"><small>ملاحظة</small><strong>${escapeHtml(sub.note || "—")}</strong></div>
+      </div>
+    </section>
+  `;
+  refreshIcons(container);
+}
+
+function openSubGrantModal(sub, container, ctx) {
   const isEdit = Boolean(sub);
-  const defaultDevices = AppStore.runtimeSettings.defaultMaxDevices || 5;
+  const defDev = AppStore.runtimeSettings.defaultMaxDevices || 5;
 
   openModal({
-    title: isEdit ? `تعديل اشتراك: ${sub.email}` : "تفعيل اشتراك جديد عبر البريد الإلكتروني",
+    title: isEdit ? `تعديل اشتراك: ${sub.email}` : "تفعيل اشتراك يدوي بالبريد",
     icon: "crown",
     bodyHtml: `
       <div class="form-grid">
         <div class="form-group full-span">
-          <label class="form-label">البريد الإلكتروني للمستخدم *</label>
-          <input type="email" id="sub-email" class="form-control ltr-text" value="${escapeHtml(sub?.email || "")}" ${isEdit ? "readonly" : ""} placeholder="reader@gmail.com" />
+          <label class="form-label">البريد الإلكتروني للمشترك *</label>
+          <input type="email" id="sg-email" class="form-control ltr-text" value="${escapeHtml(sub?.email || "")}" ${isEdit ? "readonly" : ""} placeholder="reader@gmail.com" />
         </div>
-
         <div class="form-group">
-          <label class="form-label">اختر الباقة</label>
-          <select id="sub-package-select" class="form-control">
-            <option value="">— مدة مخصصة يدوياً —</option>
+          <label class="form-label">اختر باقة جاهزة</label>
+          <select id="sg-pkg" class="form-control">
+            <option value="">— مدة مخصصة —</option>
             ${state.packages.map((p) => `
-              <option value="${p.id}" data-days="${p.durationDays}" data-devices="${p.maxDevices || defaultDevices}" ${sub?.packageId === p.id ? "selected" : ""}>
+              <option value="${p.id}" data-days="${p.durationDays}" data-dev="${p.maxDevices || defDev}" ${sub?.packageId === p.id ? "selected" : ""}>
                 ${escapeHtml(p.name)} (${p.durationDays} يوم)
               </option>
             `).join("")}
           </select>
         </div>
-
         <div class="form-group">
-          <label class="form-label">مدة التفعيل بالأيام (اتركه 0 لاشتراك دائم)</label>
-          <input type="number" min="0" id="sub-days" class="form-control" value="30" />
+          <label class="form-label">المدة بالأيام (0 = دائم)</label>
+          <input type="number" min="0" id="sg-days" class="form-control" value="30" />
         </div>
-
         <div class="form-group">
-          <label class="form-label">الحد الأقصى للأجهزة لهذا المشترك</label>
-          <input type="number" min="1" max="20" id="sub-max-devices" class="form-control" value="${sub?.maxDevices || defaultDevices}" />
-          <small class="form-hint">الافتراضي في النظام هو ${defaultDevices} أجهزة (جهاز رئيسي + إضافية).</small>
+          <label class="form-label">حد الأجهزة</label>
+          <input type="number" min="1" max="20" id="sg-dev" class="form-control" value="${sub?.maxDevices || defDev}" />
         </div>
-
         <div class="form-group">
-          <label class="form-label">حالة الاشتراك</label>
-          <select id="sub-status" class="form-control">
-            <option value="active" ${(sub?.status || "active") === "active" ? "selected" : ""}>نشط ومفعّل</option>
+          <label class="form-label">الحالة</label>
+          <select id="sg-status" class="form-control">
+            <option value="active" ${(sub?.status || "active") === "active" ? "selected" : ""}>نشط</option>
             <option value="revoked" ${sub?.status === "revoked" ? "selected" : ""}>موقوف</option>
           </select>
         </div>
-
         <div class="form-group full-span">
-          <label class="form-label">ملاحظة إدارية (اختياري)</label>
-          <input type="text" id="sub-note" class="form-control" value="${escapeHtml(sub?.note || "")}" placeholder="مثال: اشتراك هدية، أو تحويل بنكي مباشر" />
+          <label class="form-label">ملاحظة</label>
+          <input type="text" id="sg-note" class="form-control" value="${escapeHtml(sub?.note || "")}" />
         </div>
       </div>
     `,
     footerHtml: `
-      <button type="button" class="btn btn-ghost" id="btn-sub-cancel">
-        <i data-lucide="x"></i>
-        <span>إلغاء</span>
-      </button>
-      <button type="button" class="btn btn-primary" id="btn-sub-save">
-        <i data-lucide="check-circle"></i>
-        <span>اعتماد وتفعيل الاشتراك</span>
-      </button>
+      <button type="button" class="btn btn-ghost" id="btn-sg-cancel">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="btn-sg-save">اعتماد الاشتراك</button>
     `
   });
 
-  const pkgSelect = document.getElementById("sub-package-select");
-  pkgSelect.addEventListener("change", () => {
-    const opt = pkgSelect.selectedOptions[0];
-    if (opt && opt.value) {
-      document.getElementById("sub-days").value = opt.getAttribute("data-days") || 30;
-      document.getElementById("sub-max-devices").value = opt.getAttribute("data-devices") || defaultDevices;
+  const pkgSel = document.getElementById("sg-pkg");
+  pkgSel.addEventListener("change", () => {
+    const opt = pkgSel.selectedOptions[0];
+    if (opt?.value) {
+      document.getElementById("sg-days").value = opt.getAttribute("data-days") || 30;
+      document.getElementById("sg-dev").value = opt.getAttribute("data-dev") || defDev;
     }
   });
 
-  document.getElementById("btn-sub-cancel").onclick = closeModal;
-  document.getElementById("btn-sub-save").onclick = async () => {
-    const email = document.getElementById("sub-email").value.trim().toLowerCase();
-    if (!email || !email.includes("@")) {
-      showToast("يرجى إدخال بريد إلكتروني صحيح.", "warning");
-      return;
-    }
-
-    const days = Number(document.getElementById("sub-days").value || 0);
-    const chosenPkg = state.packages.find((p) => p.id === pkgSelect.value);
-    const maxDevices = Math.max(1, Number(document.getElementById("sub-max-devices").value || defaultDevices));
-    const status = document.getElementById("sub-status").value;
-
-    const expiresAt = days > 0
-      ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
-      : null;
-
-    const ok = await confirmAction({
-      title: "تأكيد تفعيل الاشتراك",
-      message: `سيتم ضبط اشتراك الحساب (${email}) لمدة ${days > 0 ? `${days} يوماً` : "دائمة"} بحد أقصى ${maxDevices} أجهزة.`
-    });
-    if (!ok) return;
+  document.getElementById("btn-sg-cancel").onclick = closeModal;
+  document.getElementById("btn-sg-save").onclick = async () => {
+    const email = document.getElementById("sg-email").value.trim().toLowerCase();
+    if (!email || !email.includes("@")) return showToast("أدخل بريداً صحيحاً.", "warning");
+    const days = Number(document.getElementById("sg-days").value || 0);
+    const pkg = state.packages.find((p) => p.id === pkgSel.value);
+    const expiresAt = days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null;
 
     await setDoc(doc(db, "subscriptions", email), {
       email,
-      status,
-      packageId: chosenPkg?.id || "custom",
-      packageName: chosenPkg?.name || (days > 0 ? `باقة ${days} يوم` : "اشتراك مفتوح"),
-      maxDevices,
+      status: document.getElementById("sg-status").value,
+      packageId: pkg?.id || "custom",
+      packageName: pkg?.name || (days > 0 ? `باقة ${days} يوم` : "اشتراك مفتوح"),
+      maxDevices: Math.max(1, Number(document.getElementById("sg-dev").value || defDev)),
       expiresAt,
       source: sub?.source || "manual_admin",
-      note: document.getElementById("sub-note").value.trim(),
+      note: document.getElementById("sg-note").value.trim(),
       updatedAt: serverTimestamp(),
       ...(isEdit ? {} : { createdAt: serverTimestamp() })
     }, { merge: true });
 
-    await logAudit("grant_subscription", "subscription", email, `تفعيل اشتراك ${email} (${days || "دائم"} يوم)`);
+    await logAudit("grant_subscription", "subscription", email, `تفعيل يدوي لاشتراك ${email}`);
     closeModal();
-    showToast("تم تفعيل الاشتراك بنجاح وسيتعرف عليه التطبيق فوراً.", "success");
+    showToast("تم حفظ وتفعيل الاشتراك.", "success");
     await loadData();
-    renderView(container);
+    state.selectedId = email;
+    renderCurrent(container, ctx);
   };
 }
 
-function renderPackagesSection(currency) {
-  return `
-    <section class="glass-card section-card">
-      <div class="alert-box" style="background:var(--info-soft);color:var(--info);border:1px solid rgba(29,78,216,0.2);">
-        يمكنك إنشاء الباقات الآن وإدارتها بالكامل. وعند تفعيل حساب مطور Google Play مستقبلاً، يكفي لصق معرّف الباقة (Product ID) في خانة الربط لكل باقة دون تعديل الكود.
-      </div>
+/* ============================================================================
+ * 3. باقات الاشتراك بالأسعار والخصومات والمزايا
+ * ========================================================================== */
 
-      ${state.packages.length === 0 ? `
-        <div class="empty-state">
-          <i data-lucide="layers"></i>
-          <p>لا توجد باقات اشتراك منشأة بعد (مثل: شهرية، 3 أشهر، 6 أشهر، سنوية).</p>
-        </div>
-      ` : `
-        <div class="cards-grid">
-          ${state.packages.map((p) => `
-            <div class="glass-card section-card" style="display:flex;flex-direction:column;gap:10px;">
-              <div class="section-header" style="margin-bottom:0;">
-                <strong>${escapeHtml(p.name)}</strong>
-                <span class="badge ${p.active !== false ? "badge-success" : "badge-danger"}">
-                  ${p.active !== false ? "مفعّلة" : "مخفية"}
-                </span>
-              </div>
-              <div style="font-size:1.5rem;font-weight:800;color:var(--navy-900);">
-                ${formatCurrency(p.price || 0, currency)}
-                <small class="text-muted" style="font-size:0.85rem;"> / ${p.durationDays} يوم</small>
-              </div>
-              <div class="text-muted" style="font-size:0.85rem;">
-                حد الأجهزة: <strong>${p.maxDevices || 5}</strong> أجهزة
-              </div>
-              <div style="font-size:0.8rem;">
-                Google Play ID:
-                <span class="badge ${p.googlePlayProductId ? "badge-gold" : "badge-neutral"} ltr-text">
-                  ${escapeHtml(p.googlePlayProductId || "غير مربوط بعد")}
-                </span>
-              </div>
-              <div class="actions-inline" style="margin-top:auto;padding-top:10px;">
-                <button class="btn btn-ghost btn-sm" data-edit-pkg="${p.id}">
-                  <i data-lucide="pencil"></i>
-                  <span>تعديل</span>
-                </button>
-                <button class="btn btn-danger btn-sm" data-delete-pkg="${p.id}">
-                  <i data-lucide="trash-2"></i>
-                  <span>حذف</span>
-                </button>
+function renderPackagesList() {
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  return state.packages.length === 0 ? `
+    <div class="glass-card empty-state"><i data-lucide="layers"></i><p>لا توجد باقات منشأة بعد. اضغط «باقة جديدة» لإنشاء باقاتك الشهرية أو السنوية.</p></div>
+  ` : `
+    <div class="entity-cards-list">
+      ${state.packages.map((p) => {
+        const hasDisc = p.oldPrice && Number(p.oldPrice) > Number(p.price || 0);
+        return `
+          <article class="glass-card slim-card" data-open-item="${escapeHtml(p.id)}">
+            <div class="slim-thumb square"><i data-lucide="layers"></i></div>
+            <div class="slim-body">
+              <div class="slim-title">${escapeHtml(p.name)}</div>
+              <div class="slim-sub">${p.durationDays} يوم • ${p.maxDevices || 5} أجهزة</div>
+              <div class="slim-meta">
+                <span class="badge ${p.active !== false ? "badge-success" : "badge-danger"}">${p.active !== false ? "ظاهرة" : "مخفية"}</span>
+                <span class="badge badge-brand">${formatCurrency(p.price || 0, currency)}</span>
+                ${hasDisc ? `<span class="badge badge-warning">بدلاً من ${formatCurrency(p.oldPrice, currency)}</span>` : ""}
+                ${p.isPopular ? `<span class="badge badge-info">الأكثر طلباً</span>` : ""}
               </div>
             </div>
-          `).join("")}
-        </div>
-      `}
-    </section>
+            <i data-lucide="chevron-left" class="slim-chevron"></i>
+          </article>
+        `;
+      }).join("")}
+    </div>
   `;
 }
 
-function bindPackagesEvents(container) {
-  container.querySelector("#btn-add-pkg").onclick = () => openPackageModal(null, container);
+function renderPackageDetail(container, pkg, ctx) {
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  ctx.setHeadingActions?.("");
+  ctx.setContextualDock?.([
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
+    { id: "edit", label: "تعديل الباقة", icon: "pencil", variant: "primary", onClick: () => openPackageModal(pkg, container, ctx) },
+    {
+      id: "del",
+      label: "حذف",
+      icon: "trash-2",
+      variant: "danger",
+      onClick: async () => {
+        const ok = await confirmAction({ title: "حذف الباقة", message: `هل تريد حذف باقة «${pkg.name}»؟`, danger: true });
+        if (!ok) return;
+        await deleteDoc(doc(db, "packages", pkg.id));
+        state.selectedId = null;
+        showToast("تم حذف الباقة.", "success");
+        await loadData();
+        renderCurrent(container, ctx);
+      }
+    }
+  ]);
 
-  container.querySelectorAll("[data-edit-pkg]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const pkg = state.packages.find((p) => p.id === btn.getAttribute("data-edit-pkg"));
-      if (pkg) openPackageModal(pkg, container);
-    });
-  });
-
-  container.querySelectorAll("[data-delete-pkg]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const pkg = state.packages.find((p) => p.id === btn.getAttribute("data-delete-pkg"));
-      if (!pkg) return;
-      const ok = await confirmAction({
-        title: "حذف باقة الاشتراك",
-        message: `هل تريد حذف الباقة «${pkg.name}»؟ لن تتأثر الاشتراكات النشطة حالياً.`,
-        danger: true
-      });
-      if (!ok) return;
-
-      await deleteDoc(doc(db, "packages", pkg.id));
-      await logAudit("delete_package", "package", pkg.id, `حذف باقة ${pkg.name}`);
-      showToast("تم حذف الباقة.", "success");
-      await loadData();
-      renderView(container);
-    });
-  });
+  container.innerHTML = `
+    <section class="glass-card section-card">
+      <div class="section-header">
+        <h3>${escapeHtml(pkg.name)}</h3>
+        <span class="badge ${pkg.active !== false ? "badge-success" : "badge-danger"}">${pkg.active !== false ? "مفعّلة بالموقع" : "مخفية"}</span>
+      </div>
+      <div class="detail-info-grid">
+        <div class="info-tile"><small>السعر الحالي</small><strong class="text-brand">${formatCurrency(pkg.price || 0, currency)}</strong></div>
+        <div class="info-tile"><small>السعر قبل الخصم</small><strong>${pkg.oldPrice ? formatCurrency(pkg.oldPrice, currency) : "—"}</strong></div>
+        <div class="info-tile"><small>المدة</small><strong>${pkg.durationDays} يوم</strong></div>
+        <div class="info-tile"><small>حد الأجهزة</small><strong>${pkg.maxDevices || 5} أجهزة</strong></div>
+      </div>
+      ${(pkg.features || []).length > 0 ? `
+        <div style="margin-top:14px;">
+          <strong style="display:block;margin-bottom:6px;">مزايا الباقة:</strong>
+          <ul style="padding-right:18px;color:var(--text-secondary);">
+            ${pkg.features.map((f) => `<li>${escapeHtml(f)}</li>`).join("")}
+          </ul>
+        </div>
+      ` : ""}
+    </section>
+  `;
+  refreshIcons(container);
 }
 
-function openPackageModal(pkg, container) {
+function openPackageModal(pkg, container, ctx) {
   const isEdit = Boolean(pkg);
-  const defaultDevices = AppStore.runtimeSettings.defaultMaxDevices || 5;
+  const draftKey = isEdit ? `pkg_edit_${pkg.id}` : "pkg_new";
 
   openModal({
-    title: isEdit ? `تعديل الباقة: ${pkg.name}` : "إنشاء باقة اشتراك جديدة",
+    title: isEdit ? `تعديل باقة: ${pkg.name}` : "إنشاء باقة اشتراك جديدة",
     icon: "layers",
     bodyHtml: `
-      <div class="form-grid">
+      <div class="form-grid" id="pkg-form-root">
         <div class="form-group full-span">
           <label class="form-label">اسم الباقة *</label>
-          <input type="text" id="pkg-name" class="form-control" value="${escapeHtml(pkg?.name || "")}" placeholder="مثال: الباقة الشهرية / الباقة السنوية" />
+          <input type="text" id="pk-name" class="form-control" value="${escapeHtml(pkg?.name || "")}" placeholder="مثال: الباقة الشهرية / الباقة الذهبية السنوية" />
         </div>
         <div class="form-group">
           <label class="form-label">المدة بالأيام *</label>
-          <input type="number" min="1" id="pkg-days" class="form-control" value="${pkg?.durationDays ?? 30}" />
+          <input type="number" min="1" id="pk-days" class="form-control" value="${pkg?.durationDays ?? 30}" />
         </div>
         <div class="form-group">
-          <label class="form-label">السعر</label>
-          <input type="number" step="0.01" min="0" id="pkg-price" class="form-control" value="${pkg?.price ?? 0}" />
+          <label class="form-label">السعر بعد الخصم (السعر الفعلي) *</label>
+          <input type="number" step="0.01" min="0" id="pk-price" class="form-control" value="${pkg?.price ?? 0}" />
         </div>
         <div class="form-group">
-          <label class="form-label">الحد الأقصى للأجهزة</label>
-          <input type="number" min="1" max="20" id="pkg-devices" class="form-control" value="${pkg?.maxDevices ?? defaultDevices}" />
+          <label class="form-label">السعر قبل الخصم (اختياري لإبراز العرض)</label>
+          <input type="number" step="0.01" min="0" id="pk-old-price" class="form-control" value="${pkg?.oldPrice ?? ""}" />
         </div>
         <div class="form-group">
-          <label class="form-label">معرّف جوجل بلاي (Google Play Product ID)</label>
-          <input type="text" id="pkg-gp-id" class="form-control ltr-text" value="${escapeHtml(pkg?.googlePlayProductId || "")}" placeholder="اختياري — مثال: safaqat_monthly_sub" />
+          <label class="form-label">حد الأجهزة</label>
+          <input type="number" min="1" max="20" id="pk-dev" class="form-control" value="${pkg?.maxDevices ?? 5}" />
         </div>
         <div class="form-group full-span">
-          <label class="form-label">مزايا الباقة (كل ميزة في سطر مستقل)</label>
-          <textarea id="pkg-features" class="form-control" placeholder="قراءة غير محدودة لجميع الكتب الإلكترونية&#10;ملفات شخصية عائلية وملف للأطفال&#10;مزامنة سحابية للقراءة والملاحظات">${escapeHtml((pkg?.features || []).join("\n"))}</textarea>
+          <label class="form-label">وصف تسويقي قصير (يظهر بإعلانات الباقات داخل صفحات الكتب)</label>
+          <input type="text" id="pk-badge" class="form-control" value="${escapeHtml(pkg?.promoTagline || "")}" placeholder="مثال: وفر 40% واقرأ كل الروايات بلا حدود!" />
         </div>
         <div class="form-group full-span">
-          <label class="check-pill">
-            <input type="checkbox" id="pkg-active" ${pkg?.active !== false ? "checked" : ""} />
-            <span>إظهار الباقة للمستخدمين</span>
-          </label>
+          <label class="form-label">المزايا (كل ميزة في سطر)</label>
+          <textarea id="pk-features" class="form-control">${escapeHtml((pkg?.features || []).join("\n"))}</textarea>
+        </div>
+        <div class="form-group full-span">
+          <div class="check-grid">
+            <label class="check-pill"><input type="checkbox" id="pk-active" ${pkg?.active !== false ? "checked" : ""} /><span>إظهار الباقة للمستخدمين</span></label>
+            <label class="check-pill"><input type="checkbox" id="pk-popular" ${pkg?.isPopular ? "checked" : ""} /><span>تمييزها كـ «الأكثر طلباً»</span></label>
+          </div>
         </div>
       </div>
     `,
     footerHtml: `
-      <button type="button" class="btn btn-ghost" id="btn-pkg-cancel">
-        <i data-lucide="x"></i>
-        <span>إلغاء</span>
-      </button>
-      <button type="button" class="btn btn-primary" id="btn-pkg-save">
-        <i data-lucide="save"></i>
-        <span>حفظ الباقة</span>
-      </button>
+      <button type="button" class="btn btn-ghost" id="btn-pk-cancel">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="btn-pk-save">حفظ الباقة</button>
     `
   });
 
-  document.getElementById("btn-pkg-cancel").onclick = closeModal;
-  document.getElementById("btn-pkg-save").onclick = async () => {
-    const name = document.getElementById("pkg-name").value.trim();
-    const durationDays = Number(document.getElementById("pkg-days").value || 0);
-    if (!name || durationDays < 1) {
-      showToast("يرجى إدخال اسم الباقة ومدتها بالأيام.", "warning");
-      return;
-    }
+  bindFormDraft(draftKey, document.getElementById("pkg-form-root"));
+  document.getElementById("btn-pk-cancel").onclick = closeModal;
+  document.getElementById("btn-pk-save").onclick = async () => {
+    const name = document.getElementById("pk-name").value.trim();
+    const durationDays = Number(document.getElementById("pk-days").value || 0);
+    if (!name || durationDays < 1) return showToast("أدخل اسم الباقة ومدتها.", "warning");
 
-    const features = document.getElementById("pkg-features").value
-      .split("\n")
-      .map((f) => f.trim())
-      .filter(Boolean);
-
+    const features = document.getElementById("pk-features").value.split("\n").map((x) => x.trim()).filter(Boolean);
     const payload = {
       name,
       durationDays,
-      price: Number(document.getElementById("pkg-price").value || 0),
-      maxDevices: Math.max(1, Number(document.getElementById("pkg-devices").value || defaultDevices)),
-      googlePlayProductId: document.getElementById("pkg-gp-id").value.trim(),
+      price: Number(document.getElementById("pk-price").value || 0),
+      oldPrice: Number(document.getElementById("pk-old-price").value || 0) || null,
+      maxDevices: Math.max(1, Number(document.getElementById("pk-dev").value || 5)),
+      promoTagline: document.getElementById("pk-badge").value.trim(),
       features,
-      active: document.getElementById("pkg-active").checked,
+      active: document.getElementById("pk-active").checked,
+      isPopular: document.getElementById("pk-popular").checked,
       updatedAt: serverTimestamp()
     };
 
-    if (isEdit) {
-      await updateDoc(doc(db, "packages", pkg.id), payload);
-      await logAudit("update_package", "package", pkg.id, `تعديل باقة ${name}`);
-    } else {
+    if (isEdit) await updateDoc(doc(db, "packages", pkg.id), payload);
+    else {
       const ref = await addDoc(collection(db, "packages"), { ...payload, createdAt: serverTimestamp() });
-      await logAudit("create_package", "package", ref.id, `إنشاء باقة ${name}`);
+      state.selectedId = ref.id;
+    }
+
+    clearFormDraft(draftKey);
+    closeModal();
+    showToast("تم حفظ الباقة.", "success");
+    await loadData();
+    renderCurrent(container, ctx);
+  };
+}
+
+/* ============================================================================
+ * 4. طرق التحويل البنكي والمحافظ المحلية (مع رفع شعار البنك/المحفظة)
+ * ========================================================================== */
+
+function renderBanksList() {
+  return state.paymentMethods.length === 0 ? `
+    <div class="glass-card empty-state">
+      <i data-lucide="landmark"></i>
+      <p>لم تقم بإضافة حسابات بنكية أو محافظ تحويل محلية بعد. أضفها هنا لتظهر تلقائياً عند شراء الاشتراك.</p>
+    </div>
+  ` : `
+    <div class="entity-cards-list">
+      ${state.paymentMethods.map((b) => `
+        <article class="glass-card slim-card" data-open-item="${escapeHtml(b.id)}">
+          ${b.iconUrl
+            ? `<img class="slim-thumb square" style="object-fit:contain;padding:4px;background:#fff;" src="${escapeHtml(b.iconUrl)}" alt="" />`
+            : `<div class="slim-thumb square"><i data-lucide="landmark"></i></div>`
+          }
+          <div class="slim-body">
+            <div class="slim-title">${escapeHtml(b.bankName)}</div>
+            <div class="slim-sub ltr-text" style="text-align:right;">${escapeHtml(b.accountNumber || b.iban || "")}</div>
+            <div class="slim-meta">
+              <span class="badge ${b.active !== false ? "badge-success" : "badge-danger"}">${b.active !== false ? "مفعّلة" : "موقوفة"}</span>
+              ${b.country ? `<span class="badge badge-neutral">${escapeHtml(b.country)}</span>` : ""}
+            </div>
+          </div>
+          <i data-lucide="chevron-left" class="slim-chevron"></i>
+        </article>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderBankDetail(container, bank, ctx) {
+  ctx.setHeadingActions?.("");
+  ctx.setContextualDock?.([
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
+    { id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openBankModal(bank, container, ctx) },
+    {
+      id: "del",
+      label: "حذف",
+      icon: "trash-2",
+      variant: "danger",
+      onClick: async () => {
+        const ok = await confirmAction({ title: "حذف طريقة الدفع", message: `هل تريد حذف «${bank.bankName}»؟`, danger: true });
+        if (!ok) return;
+        if (bank.iconKey) await deleteFromBridge(bank.iconKey).catch(() => {});
+        await deleteDoc(doc(db, "payment_methods", bank.id));
+        state.selectedId = null;
+        showToast("تم حذف طريقة الدفع.", "success");
+        await loadData();
+        renderCurrent(container, ctx);
+      }
+    }
+  ]);
+
+  container.innerHTML = `
+    <section class="glass-card detail-hero-card">
+      ${bank.iconUrl
+        ? `<img src="${escapeHtml(bank.iconUrl)}" style="width:76px;height:76px;border-radius:16px;object-fit:contain;background:#fff;padding:8px;border:1px solid var(--glass-border);" alt="" />`
+        : `<div class="slim-thumb square" style="width:76px;height:76px;"><i data-lucide="landmark"></i></div>`
+      }
+      <div style="flex:1;min-width:220px;">
+        <h3>${escapeHtml(bank.bankName)}</h3>
+        <div class="detail-info-grid" style="margin-top:12px;">
+          <div class="info-tile"><small>اسم المستفيد</small><strong>${escapeHtml(bank.accountHolder || "—")}</strong></div>
+          <div class="info-tile"><small>رقم الحساب / المحفظة</small><strong class="ltr-text">${escapeHtml(bank.accountNumber || "—")}</strong></div>
+          <div class="info-tile"><small>رقم الآيبان (IBAN)</small><strong class="ltr-text">${escapeHtml(bank.iban || "—")}</strong></div>
+          <div class="info-tile"><small>الدولة</small><strong>${escapeHtml(bank.country || "دولي / عام")}</strong></div>
+        </div>
+        ${bank.instructions ? `<p class="text-muted" style="margin-top:12px;">${escapeHtml(bank.instructions)}</p>` : ""}
+      </div>
+    </section>
+  `;
+  refreshIcons(container);
+}
+
+function openBankModal(bank, container, ctx) {
+  const isEdit = Boolean(bank);
+  let iconUrl = bank?.iconUrl || "";
+  let iconKey = bank?.iconKey || "";
+
+  openModal({
+    title: isEdit ? `تعديل: ${bank.bankName}` : "إضافة حساب بنكي أو محفظة تحويل",
+    icon: "landmark",
+    bodyHtml: `
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">اسم البنك أو المحفظة *</label>
+          <input type="text" id="bk-m-name" class="form-control" value="${escapeHtml(bank?.bankName || "")}" placeholder="مثال: مصرف الراجحي / STC Pay / فودافون كاش / الكريمي" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">الدولة (اختياري)</label>
+          <input type="text" id="bk-m-country" class="form-control" value="${escapeHtml(bank?.country || "")}" placeholder="السعودية / مصر / اليمن..." />
+        </div>
+        <div class="form-group full-span">
+          <label class="form-label">اسم صاحب الحساب (المستفيد) *</label>
+          <input type="text" id="bk-m-holder" class="form-control" value="${escapeHtml(bank?.accountHolder || "")}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">رقم الحساب أو المحفظة *</label>
+          <input type="text" id="bk-m-acc" class="form-control ltr-text" value="${escapeHtml(bank?.accountNumber || "")}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">رقم IBAN (اختياري)</label>
+          <input type="text" id="bk-m-iban" class="form-control ltr-text" value="${escapeHtml(bank?.iban || "")}" />
+        </div>
+        <div class="form-group full-span">
+          <label class="form-label">أيقونة أو شعار البنك / المحفظة (تظهر بشكل أنيق للعميل)</label>
+          <input type="file" id="bk-m-icon" accept="image/*" class="form-control" />
+          <small id="bk-m-icon-st" class="form-hint">${iconUrl ? "الشعار مرفوع حالياً." : ""}</small>
+        </div>
+        <div class="form-group full-span">
+          <label class="form-label">تعليمات إضافية للعميل (اختياري)</label>
+          <input type="text" id="bk-m-notes" class="form-control" value="${escapeHtml(bank?.instructions || "")}" placeholder="مثال: بعد التحويل ارفع صورة الإيصال مباشرة" />
+        </div>
+        <div class="form-group full-span">
+          <label class="check-pill"><input type="checkbox" id="bk-m-active" ${bank?.active !== false ? "checked" : ""} /><span>تفعيل طريقة الدفع هذه في الموقع</span></label>
+        </div>
+      </div>
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-ghost" id="btn-bkm-cancel">إلغاء</button>
+      <button type="button" class="btn btn-primary" id="btn-bkm-save">حفظ</button>
+    `
+  });
+
+  document.getElementById("bk-m-icon").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const st = document.getElementById("bk-m-icon-st");
+    st.textContent = "جاري رفع شعار البنك...";
+    try {
+      const res = await uploadToBridge(file, "public/brand");
+      iconUrl = res.url;
+      iconKey = res.key;
+      st.textContent = "تم رفع الشعار بنجاح.";
+    } catch (err) { st.textContent = err.message; }
+  });
+
+  document.getElementById("btn-bkm-cancel").onclick = closeModal;
+  document.getElementById("btn-bkm-save").onclick = async () => {
+    const bankName = document.getElementById("bk-m-name").value.trim();
+    const accountHolder = document.getElementById("bk-m-holder").value.trim();
+    const accountNumber = document.getElementById("bk-m-acc").value.trim();
+    if (!bankName || !accountHolder || !accountNumber) {
+      return showToast("يرجى إكمال اسم البنك واسم المستفيد ورقم الحساب.", "warning");
+    }
+
+    const payload = {
+      bankName,
+      country: document.getElementById("bk-m-country").value.trim(),
+      accountHolder,
+      accountNumber,
+      iban: document.getElementById("bk-m-iban").value.trim(),
+      iconUrl,
+      iconKey,
+      instructions: document.getElementById("bk-m-notes").value.trim(),
+      active: document.getElementById("bk-m-active").checked,
+      order: bank?.order ?? (state.paymentMethods.length + 1),
+      updatedAt: serverTimestamp()
+    };
+
+    if (isEdit) await updateDoc(doc(db, "payment_methods", bank.id), payload);
+    else {
+      const ref = await addDoc(collection(db, "payment_methods"), { ...payload, createdAt: serverTimestamp() });
+      state.selectedId = ref.id;
     }
 
     closeModal();
-    showToast("تم حفظ الباقة بنجاح.", "success");
+    showToast("تم حفظ طريقة التحويل.", "success");
     await loadData();
-    renderView(container);
+    renderCurrent(container, ctx);
   };
+}
+
+function buildSubOrderInvoicePdf(ord) {
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
+  const brandColor = AppStore.branding.primaryColor || "#C62828";
+  const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
+
+  return `
+    <div dir="rtl" style="max-width:760px;margin:0 auto;border:1px solid #E5DFDD;border-radius:18px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;">
+      <div style="background:${brandColor};color:#fff;padding:22px 26px;display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h1 style="font-size:19px;margin:0;color:#fff;">${escapeHtml(siteName)}</h1>
+          <div style="font-size:12px;opacity:0.9;">وثيقة وفاتورة اشتراك رقمي معتمدة</div>
+        </div>
+        <div style="text-align:left;">
+          <div style="font-size:16px;font-weight:800;" dir="ltr">${escapeHtml(ticket)}</div>
+          <div style="font-size:12px;">${formatDateArabic(ord.createdAt)}</div>
+        </div>
+      </div>
+      <div style="padding:24px 26px;font-size:13.5px;line-height:2;">
+        <div><strong>العميل:</strong> ${escapeHtml(ord.customerName || "—")} | <strong>الجوال:</strong> <span dir="ltr">${escapeHtml(ord.customerPhone || "—")}</span></div>
+        <div><strong>البريد المستفيد من الاشتراك:</strong> <span dir="ltr">${escapeHtml(ord.targetEmail || "—")}</span></div>
+        <div><strong>الباقة المختارة:</strong> ${escapeHtml(ord.packageName || "—")} (${ord.durationDays || 30} يوماً)</div>
+        <div><strong>وسيلة السداد:</strong> ${escapeHtml(ord.paymentMethodName || "تحويل بنكي")}</div>
+        <div style="margin-top:14px;padding:12px 16px;background:#FAF7F5;border-radius:12px;font-size:16px;">
+          الإجمالي المسدد: <strong style="color:${brandColor};">${formatCurrency(ord.total || 0, currency)}</strong>
+        </div>
+      </div>
+    </div>
+  `;
 }
