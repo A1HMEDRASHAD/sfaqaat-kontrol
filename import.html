@@ -31,7 +31,7 @@ async function run(limit){
    try{
     const bookId="mig_"+await sha(it.blog_url||it.title);
     const existing=await getDoc(doc(db,"books",bookId));
-    if(existing.exists()||existingTitles.has(norm(it.title))){skipped++;log("تخطي مكرر: "+it.title);continue;}
+    if(existing.exists()){skipped++;log("تخطي مكرر: "+it.title);continue;}
     const authorName=(it.author||"غير معروف").trim()||"غير معروف";
     let author=authors.get(norm(authorName));
     if(!author){
