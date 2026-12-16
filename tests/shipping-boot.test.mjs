@@ -44,3 +44,14 @@ test("boot fallback, dev visibility, sales tabs and safe test wired", () => {
   const features = read("../js/modules/features-manager.js");
   assert.ok(features.includes("FEATURE_CATALOG.filter"));
 });
+
+test("author default avatar/banner in kontrol cards and search", async () => {
+  const { authorAvatarSrc, authorBannerSrc } = await import("../js/core/author-avatar.js");
+  assert.ok(authorAvatarSrc({ name: "محمد" }).startsWith("data:image/svg+xml"));
+  assert.ok(authorBannerSrc({ name: "محمد" }).startsWith("data:image/svg+xml"));
+  for (const f of ["../js/modules/authors-manager.js", "../js/modules/books-manager.js",
+                   "../js/modules/contracts-manager.js", "../js/app.js"]) {
+    assert.ok(read(f).includes("authorAvatarSrc"), f);
+  }
+  assert.ok(read("../js/modules/authors-manager.js").includes("authorBannerSrc(au)"));
+});

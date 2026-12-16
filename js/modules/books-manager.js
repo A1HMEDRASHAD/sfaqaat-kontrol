@@ -12,6 +12,7 @@ import {
   startAfter,
   serverTimestamp
 } from "../core/firebase-client.js";
+import { authorAvatarSrc } from "../core/author-avatar.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
 import { AppStore, loadCategoriesAndTags, registerTagsToIndex } from "../core/store.js";
@@ -727,7 +728,7 @@ function openBookWizardModal(book, container, ctx) {
     getItems: () => state.authors.map((a) => ({
       title: a.name,
       subtitle: a.linkedEmail ? `موثّق: ${a.linkedEmail}` : "مؤلف مسجل",
-      image: a.avatarUrl || "",
+      image: authorAvatarSrc(a),
       raw: a
     })),
     onSelect: (chosen) => {

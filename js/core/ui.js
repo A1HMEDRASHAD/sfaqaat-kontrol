@@ -25,7 +25,9 @@ export function safeUrl(value, fallback = "") {
   if (!raw) return fallback;
   try {
     const url = new URL(raw);
-    return url.protocol === "https:" ? url.href : fallback;
+    if (url.protocol === "https:") return url.href;
+    if (raw.startsWith("data:image/svg+xml;charset=utf-8,") && !/%3Cscript/i.test(raw)) return raw;
+    return fallback;
   } catch (_) {
     return fallback;
   }

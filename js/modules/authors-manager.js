@@ -14,7 +14,7 @@ import {
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
 import { planAuthorLinkFix } from "../core/author-link-fix.js";
-import { inferGenderFromName, defaultAuthorAvatar, authorAvatarSrc } from "../core/author-avatar.js";
+import { inferGenderFromName, authorAvatarSrc, authorBannerSrc } from "../core/author-avatar.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -155,7 +155,7 @@ function renderAuthorsList(container, ctx) {
           const verified = a.isVerified || Boolean(a.linkedEmail);
           return `
             <article class="glass-card slim-card" data-open-author="${escapeHtml(a.id)}">
-              <img class="slim-thumb circle" src="${escapeHtml(safeUrl(a.avatarUrl) || defaultAuthorAvatar(a.name, a.gender))}" alt="" />
+              <img class="slim-thumb circle" src="${escapeHtml(authorAvatarSrc(a))}" alt="" />
               <div class="slim-body">
                 <div class="slim-title" style="display:flex;align-items:center;gap:6px;">
                   <span>${escapeHtml(a.name)}</span>
@@ -243,11 +243,9 @@ async function renderAuthorDetailPage(container, au, ctx) {
 
   container.innerHTML = `
     <section class="glass-card" style="overflow:hidden;">
-      ${safeUrl(au.bannerUrl) ? `<img src="${escapeHtml(safeUrl(au.bannerUrl))}" style="width:100%;height:128px;object-fit:cover;display:block;" alt="" />` : `<div style="height:128px;background:linear-gradient(135deg,var(--brand-500),var(--brand-600));"></div>`}
+      <img src="${escapeHtml(authorBannerSrc(au))}" style="width:100%;height:128px;object-fit:cover;display:block;" alt="" />
       <div style="padding:0 20px 20px;margin-top:-36px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;">
-        ${safeUrl(au.avatarUrl) ? `<img src="${escapeHtml(safeUrl(au.avatarUrl))}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#fff;" alt="" />`
-          : `<div style="width:82px;height:82px;border-radius:50%;background:var(--brand-500);color:#fff;font-size:2rem;font-weight:800;display:flex;align-items:center;justify-content:center;border:4px solid #fff;">${escapeHtml((au.name || "م").charAt(0))}</div>`
-        }
+        <img src="${escapeHtml(authorAvatarSrc(au))}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#fff;" alt="" />
         <div style="flex:1;min-width:210px;padding-top:38px;">
           <h3 style="font-size:1.35rem;display:flex;align-items:center;gap:7px;">
             <span>${escapeHtml(au.name)}</span>
@@ -361,12 +359,12 @@ function openAuthorModal(author, container, ctx) {
         <div class="form-group">
           <label class="form-label">الصورة الشخصية (قابلة للتغيير بصلاحية المؤلفين)</label>
           <input type="file" id="au-avatar-file" accept="image/*" class="form-control" />
-          <small id="au-avatar-st" class="form-hint">${safeUrl(avatarUrl) ? "مرفوعة حالياً." : ""}</small>
+          <small id="au-avatar-st" class="form-hint">${safeUrl(avatarUrl) ? "صورة حقيقية مرفوعة؛ الاستبدال يحذف القديمة." : "تظهر الصورة الافتراضية الأنيقة بهوية الدار حتى ترفع صورة حقيقية."}</small>
         </div>
         <div class="form-group">
           <label class="form-label">خلفية البنر (أسلوب X)</label>
           <input type="file" id="au-banner-file" accept="image/*" class="form-control" />
-          <small id="au-banner-st" class="form-hint">${safeUrl(bannerUrl) ? "مرفوعة حالياً." : ""}</small>
+          <small id="au-banner-st" class="form-hint">${safeUrl(bannerUrl) ? "بانر حقيقي مرفوع؛ الاستبدال يحذف القديم." : "يظهر بانر المكتبة الافتراضي بهوية الدار حتى ترفع بانراً حقيقياً."}</small>
         </div>
         <div class="form-group full-span">
           <label class="form-label">النبذة التعريفية</label>

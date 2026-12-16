@@ -13,6 +13,7 @@ import {
   serverTimestamp,
   onSnapshot
 } from "./core/firebase-client.js";
+import { authorAvatarSrc } from "./core/author-avatar.js";
 import {
   resolveAccessForUser,
   can,
@@ -517,7 +518,7 @@ function renderSmartSearchResults() {
       id: a.id,
       title: a.name || "مؤلف",
       subtitle: `مؤلف • ${a.linkedEmail || "بدون بريد"}`,
-      image: a.avatarUrl || "",
+      image: authorAvatarSrc(a),
       hay: `${a.name || ""} ${a.linkedEmail || ""}`.toLowerCase()
     });
   });

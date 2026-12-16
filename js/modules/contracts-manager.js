@@ -2,6 +2,7 @@ import {
   db, collection, doc, getDocs, addDoc, updateDoc, deleteDoc,
   query, limit, serverTimestamp
 } from "../core/firebase-client.js";
+import { authorAvatarSrc } from "../core/author-avatar.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { CONTRACT_TYPES, CONTRACT_STATUSES, validateContract } from "../core/catalog.js";
 import { flag, kontrolFeatureVisible, hiddenFeatureBanner } from "../core/features.js";
@@ -277,7 +278,7 @@ function openContractModal(contract, container, ctx) {
   attachSmartSearch({
     inputEl: authorInput,
     dropdownEl: body.querySelector("#ct-author-results"),
-    getItems: () => state.authors.map((a) => ({ id: a.id, title: a.name || "مؤلف", subtitle: "مؤلف بالدار", image: a.avatarUrl || "" })),
+    getItems: () => state.authors.map((a) => ({ id: a.id, title: a.name || "مؤلف", subtitle: "مؤلف بالدار", image: authorAvatarSrc(a) })),
     onSelect: (item) => { linked.authorId = item.id; linked.authorName = item.title; authorInput.value = item.title; refreshPreview(); }
   });
   const bookInput = body.querySelector("#ct-book");
