@@ -117,6 +117,22 @@ const CHANNEL_LABELS = { email: "البريد الإلكتروني", whatsapp: "
 const CHANNEL_ICONS = { email: "mail", whatsapp: "message-circle" };
 const KIND_LABELS = { order: "طلب", subscription: "اشتراك", customer: "عميل" };
 const OFFICIAL_SUPPORT_EMAIL = "info@safaqatkitabiya.com";
+const EMAIL_LOGO_URL = "https://api.safaqatkitabiya.com/email/safaqat-logo.jpg";
+const EMAIL_BRAND_NAME = "دار صفقات كتابية للنشر والتوزيع";
+/* معاينة البريد بهوية الدار كما ستصل: ترويسة كريمية بالشعار الرسمي + تذييل رسمي */
+function brandedEmailPreview(subjectId, bodyId, subject, body) {
+  return `<div class="cu-email-preview">
+    <div class="cu-email-head">
+      <img src="${EMAIL_LOGO_URL}" alt="${EMAIL_BRAND_NAME}" loading="lazy" />
+      <strong>${EMAIL_BRAND_NAME}</strong>
+      <small>من: ${EMAIL_BRAND_NAME} &lt;${OFFICIAL_SUPPORT_EMAIL}&gt;</small>
+    </div>
+    <div class="cu-email-rule"></div>
+    <div class="cu-preview-subject" id="${subjectId}">${escapeHtml(subject)}</div>
+    <div class="cu-preview-body" id="${bodyId}">${escapeHtml(body)}</div>
+    <div class="cu-email-foot">${EMAIL_BRAND_NAME} · <span class="ltr-text">${OFFICIAL_SUPPORT_EMAIL}</span> · safaqatkitabiya.com</div>
+  </div>`;
+}
 const CURRENCY_LABELS = { EGP: "جنيه مصري", SAR: "ر.س", USD: "دولار أمريكي", YER: "ريال يمني", AED: "درهم إماراتي" };
 function currencyCodeOf(raw) {
   const c = String(raw?.currency || raw?.currencyCode || "").trim().toUpperCase();
@@ -901,8 +917,7 @@ function renderDetail(detailEl, body, container, ctx) {
       </div>
       <div class="cu-preview" aria-label="معاينة حية">
         <div class="cu-preview-head"><i data-lucide="eye"></i><span>معاينة حية كما ستصل العميل</span></div>
-        <div class="cu-preview-subject" id="cu-preview-subject">${escapeHtml(state.composer.subject)}</div>
-        <div class="cu-preview-body" id="cu-preview-body">${escapeHtml(state.composer.body)}</div>
+        ${brandedEmailPreview("cu-preview-subject", "cu-preview-body", state.composer.subject, state.composer.body)}
         ${unknown.length ? `<p class="cu-channel-note">متغيرات غير معروفة ستُحذف من المعاينة والإرسال ولن تصل العميل: <span class="ltr-text">${unknown.map((u) => `{{${escapeHtml(u)}}}`).join(" ")}</span></p>` : ""}
       </div>
       <div class="cu-channels">
@@ -1225,8 +1240,7 @@ function renderTemplatesTab(body, container, ctx) {
       </div>
       <div class="cu-preview">
         <div class="cu-preview-head"><i data-lucide="eye"></i><span>معاينة ببيانات ${sample ? escapeHtml(sample.name) : "عميل تجريبي"}</span></div>
-        <div class="cu-preview-subject" id="cu-tpl-preview-subject">${escapeHtml(substitute(d.subject, vars))}</div>
-        <div class="cu-preview-body" id="cu-tpl-preview-body">${escapeHtml(substitute(d.body, vars))}</div>
+        ${brandedEmailPreview("cu-tpl-preview-subject", "cu-tpl-preview-body", substitute(d.subject, vars), substitute(d.body, vars))}
       </div>
       ${editable ? `
         <div class="cu-actions-row">
