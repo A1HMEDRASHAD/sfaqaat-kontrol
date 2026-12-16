@@ -15,6 +15,9 @@ import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
+  safeNumber,
+  safeColor,
   showToast,
   openModal,
   closeModal,
@@ -72,11 +75,11 @@ async function loadData() {
 
   state.packages = pkgSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => Number(a.durationDays || 0) - Number(b.durationDays || 0));
+    .sort((a, b) => safeNumber(a.durationDays) - safeNumber(b.durationDays));
 
   state.paymentMethods = bankSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => Number(a.order ?? 99) - Number(b.order ?? 99));
+    .sort((a, b) => safeNumber(a.order, 99) - safeNumber(b.order, 99));
 
   AppStore.cache.subOrders = state.subOrders;
 }
@@ -203,8 +206,7 @@ function renderSubOrdersList() {
           const st = SUB_ORDER_STATUS[o.status] || { label: o.status || "جديد", cls: "badge-neutral" };
           return `
             <article class="glass-card slim-card" data-open-item="${escapeHtml(o.id)}">
-              ${o.receiptUrl
-                ? `<img class="slim-thumb square" src="${escapeHtml(o.receiptUrl)}" alt="إيصال" />`
+              ${safeUrl(o.receiptUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(o.receiptUrl))}" alt="إيصال" />`
                 : `<div class="slim-thumb square"><i data-lucide="crown"></i></div>`
               }
               <div class="slim-body">
@@ -269,7 +271,7 @@ function renderSubOrderDetail(container, ord, ctx) {
 
       <div class="detail-info-grid">
         <div class="info-tile"><small>البريد المستهدف للتفعيل</small><strong class="ltr-text">${escapeHtml(ord.targetEmail || "—")}</strong></div>
-        <div class="info-tile"><small>الباقة المطلوبة</small><strong>${escapeHtml(ord.packageName || "—")} (${ord.durationDays || 30} يوم)</strong></div>
+        <div class="info-tile"><small>الباقة المطلوبة</small><strong>${escapeHtml(ord.packageName || "—")} (${safeNumber(ord.durationDays, 30)} يوم)</strong></div>
         <div class="info-tile"><small>وسيلة التحويل</small><strong>${escapeHtml(ord.paymentMethodName || "تحويل مباشر")}</strong></div>
         <div class="info-tile"><small>المبلغ النهائي</small><strong class="text-brand">${formatCurrency(ord.total || 0, currency)}</strong></div>
         <div class="info-tile"><small>اسم العميل</small><strong>${escapeHtml(ord.customerName || "—")}</strong></div>
@@ -288,10 +290,10 @@ function renderSubOrderDetail(container, ord, ctx) {
 
     <section class="glass-card section-card">
       <h4 class="section-title" style="margin-bottom:12px;"><i data-lucide="image"></i><span>إيصال التحويل المرفق</span></h4>
-      ${ord.receiptUrl ? `
+      ${safeUrl(ord.receiptUrl) ? `
         <div style="text-align:center;">
-          <a href="${escapeHtml(ord.receiptUrl)}" target="_blank" rel="noopener">
-            <img src="${escapeHtml(ord.receiptUrl)}" style="max-width:100%;max-height:420px;border-radius:16px;border:1px solid var(--glass-border);" alt="إيصال التحويل" />
+          <a href="${escapeHtml(safeUrl(ord.receiptUrl))}" target="_blank" rel="noopener">
+            <img src="${escapeHtml(safeUrl(ord.receiptUrl))}" style="max-width:100%;max-height:420px;border-radius:16px;border:1px solid var(--glass-border);" alt="إيصال التحويل" />
           </a>
           <div class="form-hint" style="margin-top:8px;">اضغط على صورة الإيصال لفتحها بالحجم الكامل والتحقق من المبلغ والرقم المرجعي.</div>
         </div>
@@ -306,15 +308,22 @@ async function handleApproveSubOrder(ord, container, ctx) {
   const email = (ord.targetEmail || "").toLowerCase().trim();
   if (!email) return showToast("لا يوجد بريد مستهدف في الطلب.", "danger");
 
-  const days = Number(ord.durationDays || 30);
-  const maxDevices = Number(ord.maxDevices || AppStore.runtimeSettings.defaultMaxDevices || 5);
+  const days = safeNumber(ord.durationDays, NaN);
+  if (!Number.isInteger(days) || days < 1) {
+    return showToast("مدة الاشتراك في الطلب غير صالحة؛ لا يُعتمد طلب بلا مدة موجبة حتى لا يتحول لاشتراك دائم.", "danger");
+  }
+  const requestedDevices = safeNumber(ord.maxDevices, NaN);
+  const fallbackDevices = safeNumber(AppStore.runtimeSettings.defaultMaxDevices, 5);
+  const maxDevices = Number.isInteger(requestedDevices) && requestedDevices >= 1 && requestedDevices <= 20
+    ? requestedDevices
+    : (Number.isInteger(fallbackDevices) && fallbackDevices >= 1 && fallbackDevices <= 20 ? fallbackDevices : 5);
   const ok = await confirmAction({
     title: "اعتماد الحوالة وتفعيل الاشتراك",
     message: `سيتم تفعيل باقة «${ord.packageName}» لمدة ${days} يوماً للحساب (${email}) فوراً وسيتعرف عليه تطبيق «ص» والموقع.`
   });
   if (!ok) return;
 
-  const expiresAt = days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null;
+  const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
   await setDoc(doc(db, "subscriptions", email), {
     email,
@@ -481,8 +490,8 @@ function openSubGrantModal(sub, container, ctx) {
           <select id="sg-pkg" class="form-control">
             <option value="">— مدة مخصصة —</option>
             ${state.packages.map((p) => `
-              <option value="${p.id}" data-days="${p.durationDays}" data-dev="${p.maxDevices || defDev}" ${sub?.packageId === p.id ? "selected" : ""}>
-                ${escapeHtml(p.name)} (${p.durationDays} يوم)
+              <option value="${escapeHtml(p.id)}" data-days="${safeNumber(p.durationDays)}" data-dev="${safeNumber(p.maxDevices, defDev)}" ${sub?.packageId === p.id ? "selected" : ""}>
+                ${escapeHtml(p.name)} (${safeNumber(p.durationDays)} يوم)
               </option>
             `).join("")}
           </select>
@@ -493,7 +502,7 @@ function openSubGrantModal(sub, container, ctx) {
         </div>
         <div class="form-group">
           <label class="form-label">حد الأجهزة</label>
-          <input type="number" min="1" max="20" id="sg-dev" class="form-control" value="${sub?.maxDevices || defDev}" />
+          <input type="number" min="1" max="20" id="sg-dev" class="form-control" value="${safeNumber(sub?.maxDevices, defDev)}" />
         </div>
         <div class="form-group">
           <label class="form-label">الحالة</label>
@@ -526,8 +535,11 @@ function openSubGrantModal(sub, container, ctx) {
   document.getElementById("btn-sg-cancel").onclick = closeModal;
   document.getElementById("btn-sg-save").onclick = async () => {
     const email = document.getElementById("sg-email").value.trim().toLowerCase();
-    if (!email || !email.includes("@")) return showToast("أدخل بريداً صحيحاً.", "warning");
-    const days = Number(document.getElementById("sg-days").value || 0);
+    if (!email || !email.includes("@") || /\s/.test(email)) return showToast("أدخل بريداً صحيحاً.", "warning");
+    const days = safeNumber(document.getElementById("sg-days").value, NaN);
+    const grantDevices = safeNumber(document.getElementById("sg-dev").value, NaN);
+    if (!Number.isInteger(days) || days < 0) return showToast("المدة عدد صحيح غير سالب (0 = دائم بقرار إداري صريح).", "warning");
+    if (!Number.isInteger(grantDevices) || grantDevices < 1 || grantDevices > 20) return showToast("حد الأجهزة عدد صحيح بين 1 و20.", "warning");
     const pkg = state.packages.find((p) => p.id === pkgSel.value);
     const expiresAt = days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null;
 
@@ -536,7 +548,7 @@ function openSubGrantModal(sub, container, ctx) {
       status: document.getElementById("sg-status").value,
       packageId: pkg?.id || "custom",
       packageName: pkg?.name || (days > 0 ? `باقة ${days} يوم` : "اشتراك مفتوح"),
-      maxDevices: Math.max(1, Number(document.getElementById("sg-dev").value || defDev)),
+      maxDevices: grantDevices,
       expiresAt,
       source: sub?.source || "manual_admin",
       note: document.getElementById("sg-note").value.trim(),
@@ -564,13 +576,13 @@ function renderPackagesList() {
   ` : `
     <div class="entity-cards-list">
       ${state.packages.map((p) => {
-        const hasDisc = p.oldPrice && Number(p.oldPrice) > Number(p.price || 0);
+        const hasDisc = safeNumber(p.oldPrice) > safeNumber(p.price);
         return `
           <article class="glass-card slim-card" data-open-item="${escapeHtml(p.id)}">
             <div class="slim-thumb square"><i data-lucide="layers"></i></div>
             <div class="slim-body">
               <div class="slim-title">${escapeHtml(p.name)}</div>
-              <div class="slim-sub">${p.durationDays} يوم • ${p.maxDevices || 5} أجهزة</div>
+              <div class="slim-sub">${safeNumber(p.durationDays)} يوم • ${safeNumber(p.maxDevices, 5)} أجهزة</div>
               <div class="slim-meta">
                 <span class="badge ${p.active !== false ? "badge-success" : "badge-danger"}">${p.active !== false ? "ظاهرة" : "مخفية"}</span>
                 <span class="badge badge-brand">${formatCurrency(p.price || 0, currency)}</span>
@@ -618,8 +630,8 @@ function renderPackageDetail(container, pkg, ctx) {
       <div class="detail-info-grid">
         <div class="info-tile"><small>السعر الحالي</small><strong class="text-brand">${formatCurrency(pkg.price || 0, currency)}</strong></div>
         <div class="info-tile"><small>السعر قبل الخصم</small><strong>${pkg.oldPrice ? formatCurrency(pkg.oldPrice, currency) : "—"}</strong></div>
-        <div class="info-tile"><small>المدة</small><strong>${pkg.durationDays} يوم</strong></div>
-        <div class="info-tile"><small>حد الأجهزة</small><strong>${pkg.maxDevices || 5} أجهزة</strong></div>
+        <div class="info-tile"><small>المدة</small><strong>${safeNumber(pkg.durationDays)} يوم</strong></div>
+        <div class="info-tile"><small>حد الأجهزة</small><strong>${safeNumber(pkg.maxDevices, 5)} أجهزة</strong></div>
       </div>
       ${(pkg.features || []).length > 0 ? `
         <div style="margin-top:14px;">
@@ -649,19 +661,19 @@ function openPackageModal(pkg, container, ctx) {
         </div>
         <div class="form-group">
           <label class="form-label">المدة بالأيام *</label>
-          <input type="number" min="1" id="pk-days" class="form-control" value="${pkg?.durationDays ?? 30}" />
+          <input type="number" min="1" id="pk-days" class="form-control" value="${safeNumber(pkg?.durationDays, 30)}" />
         </div>
         <div class="form-group">
           <label class="form-label">السعر بعد الخصم (السعر الفعلي) *</label>
-          <input type="number" step="0.01" min="0" id="pk-price" class="form-control" value="${pkg?.price ?? 0}" />
+          <input type="number" step="0.01" min="0" id="pk-price" class="form-control" value="${safeNumber(pkg?.price, 0)}" />
         </div>
         <div class="form-group">
           <label class="form-label">السعر قبل الخصم (اختياري لإبراز العرض)</label>
-          <input type="number" step="0.01" min="0" id="pk-old-price" class="form-control" value="${pkg?.oldPrice ?? ""}" />
+          <input type="number" step="0.01" min="0" id="pk-old-price" class="form-control" value="${pkg?.oldPrice == null ? "" : safeNumber(pkg?.oldPrice)}" />
         </div>
         <div class="form-group">
           <label class="form-label">حد الأجهزة</label>
-          <input type="number" min="1" max="20" id="pk-dev" class="form-control" value="${pkg?.maxDevices ?? 5}" />
+          <input type="number" min="1" max="20" id="pk-dev" class="form-control" value="${safeNumber(pkg?.maxDevices, 5)}" />
         </div>
         <div class="form-group full-span">
           <label class="form-label">وصف تسويقي قصير (يظهر بإعلانات الباقات داخل صفحات الكتب)</label>
@@ -689,16 +701,26 @@ function openPackageModal(pkg, container, ctx) {
   document.getElementById("btn-pk-cancel").onclick = closeModal;
   document.getElementById("btn-pk-save").onclick = async () => {
     const name = document.getElementById("pk-name").value.trim();
-    const durationDays = Number(document.getElementById("pk-days").value || 0);
-    if (!name || durationDays < 1) return showToast("أدخل اسم الباقة ومدتها.", "warning");
+    const durationDays = safeNumber(document.getElementById("pk-days").value, NaN);
+    const price = safeNumber(document.getElementById("pk-price").value, NaN);
+    const oldPriceRaw = document.getElementById("pk-old-price").value.trim();
+    const oldPrice = oldPriceRaw === "" ? null : safeNumber(oldPriceRaw, NaN);
+    const maxDevices = safeNumber(document.getElementById("pk-dev").value, NaN);
+    if (!name) return showToast("أدخل اسم الباقة.", "warning");
+    if (!Number.isInteger(durationDays) || durationDays < 1) return showToast("مدة الباقة عدد صحيح موجب بالأيام.", "warning");
+    if (!Number.isFinite(price) || price <= 0) return showToast("سعر الباقة يجب أن يكون موجباً.", "warning");
+    if (oldPrice !== null && (!Number.isFinite(oldPrice) || oldPrice <= price)) {
+      return showToast("السعر قبل الخصم يجب أن يكون أكبر من سعر الباقة، أو اتركه فارغاً.", "warning");
+    }
+    if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return showToast("حد الأجهزة عدد صحيح بين 1 و20.", "warning");
 
     const features = document.getElementById("pk-features").value.split("\n").map((x) => x.trim()).filter(Boolean);
     const payload = {
       name,
       durationDays,
-      price: Number(document.getElementById("pk-price").value || 0),
-      oldPrice: Number(document.getElementById("pk-old-price").value || 0) || null,
-      maxDevices: Math.max(1, Number(document.getElementById("pk-dev").value || 5)),
+      price,
+      oldPrice,
+      maxDevices,
       promoTagline: document.getElementById("pk-badge").value.trim(),
       features,
       active: document.getElementById("pk-active").checked,
@@ -734,8 +756,7 @@ function renderBanksList() {
     <div class="entity-cards-list">
       ${state.paymentMethods.map((b) => `
         <article class="glass-card slim-card" data-open-item="${escapeHtml(b.id)}">
-          ${b.iconUrl
-            ? `<img class="slim-thumb square" style="object-fit:contain;padding:4px;background:#fff;" src="${escapeHtml(b.iconUrl)}" alt="" />`
+          ${safeUrl(b.iconUrl) ? `<img class="slim-thumb square" style="object-fit:contain;padding:4px;background:#fff;" src="${escapeHtml(safeUrl(b.iconUrl))}" alt="" />`
             : `<div class="slim-thumb square"><i data-lucide="landmark"></i></div>`
           }
           <div class="slim-body">
@@ -778,8 +799,7 @@ function renderBankDetail(container, bank, ctx) {
 
   container.innerHTML = `
     <section class="glass-card detail-hero-card">
-      ${bank.iconUrl
-        ? `<img src="${escapeHtml(bank.iconUrl)}" style="width:76px;height:76px;border-radius:16px;object-fit:contain;background:#fff;padding:8px;border:1px solid var(--glass-border);" alt="" />`
+      ${safeUrl(bank.iconUrl) ? `<img src="${escapeHtml(safeUrl(bank.iconUrl))}" style="width:76px;height:76px;border-radius:16px;object-fit:contain;background:#fff;padding:8px;border:1px solid var(--glass-border);" alt="" />`
         : `<div class="slim-thumb square" style="width:76px;height:76px;"><i data-lucide="landmark"></i></div>`
       }
       <div style="flex:1;min-width:220px;">
@@ -830,7 +850,7 @@ function openBankModal(bank, container, ctx) {
         <div class="form-group full-span">
           <label class="form-label">أيقونة أو شعار البنك / المحفظة (تظهر بشكل أنيق للعميل)</label>
           <input type="file" id="bk-m-icon" accept="image/*" class="form-control" />
-          <small id="bk-m-icon-st" class="form-hint">${iconUrl ? "الشعار مرفوع حالياً." : ""}</small>
+          <small id="bk-m-icon-st" class="form-hint">${safeUrl(iconUrl) ? "الشعار مرفوع حالياً." : ""}</small>
         </div>
         <div class="form-group full-span">
           <label class="form-label">تعليمات إضافية للعميل (اختياري)</label>
@@ -854,7 +874,7 @@ function openBankModal(bank, container, ctx) {
     st.textContent = "جاري رفع شعار البنك...";
     try {
       const res = await uploadToBridge(file, "public/brand");
-      iconUrl = res.url;
+      iconUrl = safeUrl(res.url);
       iconKey = res.key;
       st.textContent = "تم رفع الشعار بنجاح.";
     } catch (err) { st.textContent = err.message; }
@@ -875,7 +895,7 @@ function openBankModal(bank, container, ctx) {
       accountHolder,
       accountNumber,
       iban: document.getElementById("bk-m-iban").value.trim(),
-      iconUrl,
+      iconUrl: safeUrl(iconUrl),
       iconKey,
       instructions: document.getElementById("bk-m-notes").value.trim(),
       active: document.getElementById("bk-m-active").checked,
@@ -899,7 +919,7 @@ function openBankModal(bank, container, ctx) {
 function buildSubOrderInvoicePdf(ord) {
   const currency = AppStore.publicSettings.currency || "ر.س";
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
-  const brandColor = AppStore.branding.primaryColor || "#C62828";
+  const brandColor = safeColor(AppStore.branding.primaryColor);
   const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
 
   return `

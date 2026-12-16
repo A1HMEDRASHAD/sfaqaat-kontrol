@@ -16,6 +16,9 @@ import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
+  safeNumber,
+  safeColor,
   showToast,
   confirmAction,
   normalizeWhatsAppNumber,
@@ -146,11 +149,10 @@ function renderOrdersList(container, ctx) {
         ${filtered.map((o) => {
           const st = getStatusMeta(o.status);
           const firstImg = o.items?.[0]?.image || "";
-          const itemsCount = (o.items || []).reduce((s, i) => s + Number(i.qty || 1), 0);
+          const itemsCount = (o.items || []).reduce((s, i) => s + safeNumber(i.qty, 1), 0);
           return `
             <article class="glass-card slim-card" data-open-order="${escapeHtml(o.id)}">
-              ${firstImg
-                ? `<img class="slim-thumb" src="${escapeHtml(firstImg)}" alt="" />`
+              ${safeUrl(firstImg) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(firstImg))}" alt="" />`
                 : `<div class="slim-thumb square"><i data-lucide="receipt"></i></div>`
               }
               <div class="slim-body">
@@ -217,9 +219,11 @@ function renderOrderDetailPage(container, order, ctx) {
   const invCode = cleanInvoiceCode(order);
   const st = getStatusMeta(order.status);
   const waDigits = normalizeWhatsAppNumber(order.customer?.phone || "");
-  const mapsUrl = order.location?.mapsUrl ||
-    (order.location?.lat && order.location?.lng
-      ? `https://maps.google.com/?q=${order.location.lat},${order.location.lng}`
+  const mapsLat = safeNumber(order.location?.lat, NaN);
+  const mapsLng = safeNumber(order.location?.lng, NaN);
+  const mapsUrl = safeUrl(order.location?.mapsUrl) ||
+    (Number.isFinite(mapsLat) && Number.isFinite(mapsLng)
+      ? `https://maps.google.com/?q=${mapsLat},${mapsLng}`
       : "");
 
   const waMsg = encodeURIComponent(
@@ -260,8 +264,8 @@ function renderOrderDetailPage(container, order, ctx) {
           <div>الجوال: <strong class="ltr-text">${escapeHtml(order.customer?.phone || "—")}</strong></div>
           <div>البريد: <span class="ltr-text">${escapeHtml(order.userEmail || "—")}</span></div>
           <div>العنوان: ${escapeHtml(order.location?.address || order.customer?.address || "—")}</div>
-          ${mapsUrl ? `
-            <a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="margin-top:6px;width:fit-content;">
+          ${safeUrl(mapsUrl) ? `
+            <a href="${escapeHtml(safeUrl(mapsUrl))}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="margin-top:6px;width:fit-content;">
               <i data-lucide="map-pin"></i>
               <span>فتح الموقع على خرائط جوجل</span>
             </a>
@@ -297,12 +301,12 @@ function renderOrderDetailPage(container, order, ctx) {
       <div style="display:flex;flex-direction:column;gap:10px;">
         ${(order.items || []).map((it) => `
           <div class="slim-card glass-card" style="cursor:default;">
-            ${it.image ? `<img class="slim-thumb" src="${escapeHtml(it.image)}" alt="" />` : `<div class="slim-thumb"><i data-lucide="book"></i></div>`}
+            ${safeUrl(it.image) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(it.image))}" alt="" />` : `<div class="slim-thumb"><i data-lucide="book"></i></div>`}
             <div class="slim-body">
               <div class="slim-title">${escapeHtml(it.title)}</div>
-              <div class="slim-sub">الكمية: ${it.qty || 1} × ${formatCurrency(it.unitPrice || 0, currency)}</div>
+              <div class="slim-sub">الكمية: ${safeNumber(it.qty, 1)} × ${formatCurrency(it.unitPrice || 0, currency)}</div>
             </div>
-            <strong class="text-brand">${formatCurrency((it.unitPrice || 0) * (it.qty || 1), currency)}</strong>
+            <strong class="text-brand">${formatCurrency(safeNumber(it.unitPrice) * safeNumber(it.qty, 1), currency)}</strong>
           </div>
         `).join("")}
       </div>
@@ -363,19 +367,21 @@ export function buildInstitutionalInvoicePdf(order) {
   const currency = AppStore.publicSettings.currency || "ر.س";
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
   const logoUrl = AppStore.branding.logoUrl || "";
-  const brandColor = AppStore.branding.primaryColor || "#C62828";
+  const brandColor = safeColor(AppStore.branding.primaryColor);
   const invCode = cleanInvoiceCode(order);
   const st = getStatusMeta(order.status);
-  const mapsUrl = order.location?.mapsUrl ||
-    (order.location?.lat && order.location?.lng
-      ? `https://maps.google.com/?q=${order.location.lat},${order.location.lng}`
+  const mapsLat = safeNumber(order.location?.lat, NaN);
+  const mapsLng = safeNumber(order.location?.lng, NaN);
+  const mapsUrl = safeUrl(order.location?.mapsUrl) ||
+    (Number.isFinite(mapsLat) && Number.isFinite(mapsLng)
+      ? `https://maps.google.com/?q=${mapsLat},${mapsLng}`
       : "");
 
   return `
     <div dir="rtl" style="max-width:790px;margin:0 auto;border:1px solid #E5DFDD;border-radius:18px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;">
       <div style="background:${brandColor};color:#fff;padding:24px 28px;display:flex;justify-content:space-between;align-items:center;">
         <div style="display:flex;align-items:center;gap:14px;">
-          ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" style="height:44px;width:auto;object-fit:contain;" />` : ""}
+          ${safeUrl(logoUrl) ? `<img src="${escapeHtml(safeUrl(logoUrl))}" style="height:44px;width:auto;object-fit:contain;" />` : ""}
           <div>
             <h1 style="font-size:19px;margin:0;color:#fff;">${escapeHtml(siteName)}</h1>
             <div style="font-size:12px;opacity:0.88;">فاتورة مبيعات رسمية معتمدة</div>
@@ -399,7 +405,7 @@ export function buildInstitutionalInvoicePdf(order) {
           <div>
             <strong style="color:${brandColor};">عنوان التوصيل</strong><br/>
             ${escapeHtml(order.location?.address || order.customer?.address || "—")}<br/>
-            ${mapsUrl ? `<a href="${escapeHtml(mapsUrl)}" style="color:${brandColor};font-weight:700;text-decoration:underline;">فتح الموقع الجغرافي على الخريطة</a>` : ""}
+            ${safeUrl(mapsUrl) ? `<a href="${escapeHtml(safeUrl(mapsUrl))}" style="color:${brandColor};font-weight:700;text-decoration:underline;">فتح الموقع الجغرافي على الخريطة</a>` : ""}
           </div>
         </div>
 
@@ -416,9 +422,9 @@ export function buildInstitutionalInvoicePdf(order) {
             ${(order.items || []).map((it) => `
               <tr style="border-bottom:1px solid #EFE7E4;">
                 <td style="padding:10px;">${escapeHtml(it.title)}</td>
-                <td style="padding:10px;text-align:center;">${it.qty || 1}</td>
+                <td style="padding:10px;text-align:center;">${safeNumber(it.qty, 1)}</td>
                 <td style="padding:10px;text-align:center;">${formatCurrency(it.unitPrice || 0, currency)}</td>
-                <td style="padding:10px;text-align:left;font-weight:700;">${formatCurrency((it.unitPrice || 0) * (it.qty || 1), currency)}</td>
+                <td style="padding:10px;text-align:left;font-weight:700;">${formatCurrency(safeNumber(it.unitPrice) * safeNumber(it.qty, 1), currency)}</td>
               </tr>
             `).join("")}
           </tbody>

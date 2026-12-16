@@ -12,6 +12,7 @@ import { AppStore, loadCategoriesAndTags } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
+  safeNumber,
   showToast,
   openModal,
   closeModal,
@@ -174,7 +175,7 @@ function renderCategoryDetailPage(container, cat, ctx) {
           <span class="badge ${cat.visible !== false ? "badge-success" : "badge-danger"}">
             ${cat.visible !== false ? "ظاهر في المتجر" : "مخفي حالياً"}
           </span>
-          <span class="badge badge-neutral">الترتيب: ${cat.order ?? 1}</span>
+          <span class="badge badge-neutral">الترتيب: ${safeNumber(cat.order, 1)}</span>
           <span class="badge badge-brand">${branches.length} فرع داخلي</span>
         </div>
       </div>
@@ -281,7 +282,7 @@ function openCategoryModal(cat, container, ctx) {
         </div>
         <div class="form-group">
           <label class="form-label">ترتيب الظهور</label>
-          <input type="number" min="1" id="cat-order" class="form-control" value="${cat?.order ?? (AppStore.categories.length + 1)}" />
+          <input type="number" min="1" id="cat-order" class="form-control" value="${safeNumber(cat?.order, AppStore.categories.length + 1)}" />
         </div>
         <div class="form-group" style="justify-content:flex-end;">
           <label class="check-pill">
@@ -302,11 +303,13 @@ function openCategoryModal(cat, container, ctx) {
   document.getElementById("btn-cat-save").onclick = async () => {
     const name = document.getElementById("cat-name").value.trim();
     if (!name) return showToast("يرجى إدخال اسم القسم.", "warning");
+    const order = safeNumber(document.getElementById("cat-order").value, NaN);
+    if (!Number.isInteger(order) || order < 1) return showToast("ترتيب الظهور عدد صحيح موجب.", "warning");
 
     const payload = {
       name,
       description: document.getElementById("cat-desc").value.trim(),
-      order: Number(document.getElementById("cat-order").value || 1),
+      order,
       visible: document.getElementById("cat-visible").checked,
       updatedAt: serverTimestamp()
     };

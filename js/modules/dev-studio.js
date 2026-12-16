@@ -19,7 +19,6 @@ import {
 import {
   isDeveloper,
   PRIMARY_DEV_EMAIL,
-  PRIMARY_ADMIN_EMAIL,
   logAudit
 } from "../core/permissions.js";
 import {
@@ -35,6 +34,9 @@ import {
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
+  safeNumber,
+  safeColor,
   showToast,
   openModal,
   closeModal,
@@ -114,7 +116,7 @@ async function loadTabData() {
     ]);
     state.releases = relSnap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => Number(b.versionCode || 0) - Number(a.versionCode || 0));
+      .sort((a, b) => safeNumber(b.versionCode) - safeNumber(a.versionCode));
     state.bridgeHealth = health;
     state.storageStats = statsRes?.stats || null;
     state.storageFiles = filesRes?.files || [];
@@ -186,23 +188,23 @@ function renderBrandingTab() {
         <div class="form-grid">
           <div class="form-group">
             <label class="form-label">اللون الأساسي للهوية</label>
-            <input type="color" id="br-primary" class="form-control" style="height:46px;padding:4px;" value="${escapeHtml(b.primaryColor || "#C62828")}" />
+            <input type="color" id="br-primary" class="form-control" style="height:46px;padding:4px;" value="${escapeHtml(safeColor(b.primaryColor))}" />
           </div>
           <div class="form-group">
             <label class="form-label">اللون الثانوي الغامق (للتدرج)</label>
-            <input type="color" id="br-dark" class="form-control" style="height:46px;padding:4px;" value="${escapeHtml(b.primaryDark || "#A51D24")}" />
+            <input type="color" id="br-dark" class="form-control" style="height:46px;padding:4px;" value="${escapeHtml(safeColor(b.primaryDark, "#A51D24"))}" />
           </div>
           <div class="form-group full-span">
-            <label class="form-label">درجة ضبابية الزجاج (Blur): <strong id="br-blur-val">${b.glassBlurPx ?? 22}px</strong></label>
-            <input type="range" id="br-blur" min="8" max="36" step="2" value="${b.glassBlurPx ?? 22}" />
+            <label class="form-label">درجة ضبابية الزجاج (Blur): <strong id="br-blur-val">${safeNumber(b.glassBlurPx, 22)}px</strong></label>
+            <input type="range" id="br-blur" min="8" max="36" step="2" value="${safeNumber(b.glassBlurPx, 22)}" />
           </div>
           <div class="form-group full-span">
-            <label class="form-label">شفافية البطاقات الزجاجية: <strong id="br-op-val">${Math.round((b.glassOpacity ?? 0.78) * 100)}%</strong></label>
-            <input type="range" id="br-op" min="0.55" max="0.96" step="0.02" value="${b.glassOpacity ?? 0.78}" />
+            <label class="form-label">شفافية البطاقات الزجاجية: <strong id="br-op-val">${Math.round(safeNumber(b.glassOpacity, 0.78) * 100)}%</strong></label>
+            <input type="range" id="br-op" min="0.55" max="0.96" step="0.02" value="${safeNumber(b.glassOpacity, 0.78)}" />
           </div>
           <div class="form-group full-span">
-            <label class="form-label">وضوح النقوش الفضائية بالخلفية: <strong id="br-motif-val">${Math.round((b.motifOpacity ?? 0.055) * 1000) / 10}%</strong></label>
-            <input type="range" id="br-motif" min="0" max="0.14" step="0.005" value="${b.motifOpacity ?? 0.055}" />
+            <label class="form-label">وضوح النقوش الفضائية بالخلفية: <strong id="br-motif-val">${Math.round(safeNumber(b.motifOpacity, 0.055) * 1000) / 10}%</strong></label>
+            <input type="range" id="br-motif" min="0" max="0.14" step="0.005" value="${safeNumber(b.motifOpacity, 0.055)}" />
           </div>
         </div>
       </section>
@@ -214,7 +216,7 @@ function renderBrandingTab() {
           <div class="upload-box">
             <label class="form-label">1. الشعار الرسمي للبانر (يظهر في بانر الموقع ولوحة التحكم)</label>
             <div class="upload-preview-row">
-              <img id="prev-logo" class="upload-thumb ${b.logoUrl ? "" : "hidden"}" style="height:44px;width:auto;background:var(--brand-500);padding:6px;" src="${escapeHtml(b.logoUrl || "")}" alt="" />
+              <img id="prev-logo" class="upload-thumb ${safeUrl(b.logoUrl) ? "" : "hidden"}" style="height:44px;width:auto;background:var(--brand-500);padding:6px;" src="${escapeHtml(safeUrl(b.logoUrl || ""))}" alt="" />
               <input type="file" id="up-logo" accept="image/*" class="form-control" style="flex:1;" />
             </div>
             <small id="st-logo" class="form-hint"></small>
@@ -223,7 +225,7 @@ function renderBrandingTab() {
           <div class="upload-box">
             <label class="form-label">2. صورة المعاينة الافتراضية عند مشاركة رابط الموقع (OG Image)</label>
             <div class="upload-preview-row">
-              <img id="prev-og" class="upload-thumb ${b.ogImageUrl ? "" : "hidden"}" style="height:48px;width:86px;" src="${escapeHtml(b.ogImageUrl || "")}" alt="" />
+              <img id="prev-og" class="upload-thumb ${safeUrl(b.ogImageUrl) ? "" : "hidden"}" style="height:48px;width:86px;" src="${escapeHtml(safeUrl(b.ogImageUrl || ""))}" alt="" />
               <input type="file" id="up-og" accept="image/*" class="form-control" style="flex:1;" />
             </div>
             <small id="st-og" class="form-hint">عند مشاركة رابط كتاب محدد تُستخدم صورة غلاف الكتاب تلقائياً.</small>
@@ -232,7 +234,7 @@ function renderBrandingTab() {
           <div class="upload-box">
             <label class="form-label">3. أيقونة محركات البحث وتثبيت تطبيق الويب (Favicon & PWA)</label>
             <div class="upload-preview-row">
-              <img id="prev-fav" class="upload-thumb ${b.faviconUrl ? "" : "hidden"}" style="height:46px;width:46px;" src="${escapeHtml(b.faviconUrl || "")}" alt="" />
+              <img id="prev-fav" class="upload-thumb ${safeUrl(b.faviconUrl) ? "" : "hidden"}" style="height:46px;width:46px;" src="${escapeHtml(safeUrl(b.faviconUrl || ""))}" alt="" />
               <input type="file" id="up-fav" accept="image/*" class="form-control" style="flex:1;" />
             </div>
             <small id="st-fav" class="form-hint"></small>
@@ -241,7 +243,7 @@ function renderBrandingTab() {
           <div class="upload-box">
             <label class="form-label">4. أيقونة تطبيق «ص» ثلاثية الأبعاد (تطفو وتدور 360° بكل الاتجاهات)</label>
             <div class="upload-preview-row">
-              <img id="prev-appicon" class="upload-thumb ${b.appIconUrl ? "" : "hidden"}" style="height:46px;width:46px;" src="${escapeHtml(b.appIconUrl || "")}" alt="" />
+              <img id="prev-appicon" class="upload-thumb ${safeUrl(b.appIconUrl) ? "" : "hidden"}" style="height:46px;width:46px;" src="${escapeHtml(safeUrl(b.appIconUrl || ""))}" alt="" />
               <input type="file" id="up-appicon" accept="image/*" class="form-control" style="flex:1;" />
             </div>
             <small id="st-appicon" class="form-hint"></small>
@@ -312,7 +314,7 @@ function renderBrandingTab() {
           <div class="form-group full-span">
             <label class="form-label">أيقونة المركز الخارجي</label>
             <input type="file" id="up-ext-icon" accept="image/*" class="form-control" />
-            <small id="st-ext-icon" class="form-hint">${extSub.iconUrl ? "الأيقونة مرفوعة." : ""}</small>
+            <small id="st-ext-icon" class="form-hint">${safeUrl(extSub.iconUrl) ? "الأيقونة مرفوعة." : ""}</small>
           </div>
         </div>
       </section>
@@ -332,15 +334,15 @@ function renderBrandingTab() {
 function bindBrandingTab(container, ctx) {
   const b = AppStore.branding;
   const draft = {
-    logoUrl: b.logoUrl || "",
+    logoUrl: safeUrl(b.logoUrl),
     logoKey: b.logoKey || "",
-    ogImageUrl: b.ogImageUrl || "",
+    ogImageUrl: safeUrl(b.ogImageUrl),
     ogImageKey: b.ogImageKey || "",
-    faviconUrl: b.faviconUrl || "",
+    faviconUrl: safeUrl(b.faviconUrl),
     faviconKey: b.faviconKey || "",
-    appIconUrl: b.appIconUrl || "",
+    appIconUrl: safeUrl(b.appIconUrl),
     appIconKey: b.appIconKey || "",
-    extIconUrl: b.externalSubCenter?.iconUrl || "",
+    extIconUrl: safeUrl(b.externalSubCenter?.iconUrl),
     extIconKey: b.externalSubCenter?.iconKey || ""
   };
 
@@ -348,9 +350,9 @@ function bindBrandingTab(container, ctx) {
   const livePreview = () => {
     AppStore.branding.primaryColor = container.querySelector("#br-primary").value;
     AppStore.branding.primaryDark = container.querySelector("#br-dark").value;
-    AppStore.branding.glassBlurPx = Number(container.querySelector("#br-blur").value);
-    AppStore.branding.glassOpacity = Number(container.querySelector("#br-op").value);
-    AppStore.branding.motifOpacity = Number(container.querySelector("#br-motif").value);
+    AppStore.branding.glassBlurPx = safeNumber(container.querySelector("#br-blur").value, 22);
+    AppStore.branding.glassOpacity = safeNumber(container.querySelector("#br-op").value, 0.78);
+    AppStore.branding.motifOpacity = safeNumber(container.querySelector("#br-motif").value, 0.055);
     container.querySelector("#br-blur-val").textContent = `${AppStore.branding.glassBlurPx}px`;
     container.querySelector("#br-op-val").textContent = `${Math.round(AppStore.branding.glassOpacity * 100)}%`;
     container.querySelector("#br-motif-val").textContent = `${Math.round(AppStore.branding.motifOpacity * 1000) / 10}%`;
@@ -370,11 +372,11 @@ function bindBrandingTab(container, ctx) {
       try {
         const res = await uploadToBridge(file, "public/brand");
         if (draft[keyKey] && draft[keyKey] !== b[keyKey]) deleteFromBridge(draft[keyKey]).catch(() => {});
-        draft[urlKey] = res.url;
+        draft[urlKey] = safeUrl(res.url);
         draft[keyKey] = res.key;
         if (prevId) {
           const img = container.querySelector(`#${prevId}`);
-          if (img) { img.src = res.url; img.classList.remove("hidden"); }
+          if (img) { img.src = safeUrl(res.url); img.classList.remove("hidden"); }
         }
         st.textContent = "تم الرفع بنجاح — اضغط اعتماد الهوية للحفظ.";
       } catch (err) {
@@ -413,16 +415,16 @@ function bindBrandingTab(container, ctx) {
     await saveBranding({
       primaryColor: container.querySelector("#br-primary").value,
       primaryDark: container.querySelector("#br-dark").value,
-      glassBlurPx: Number(container.querySelector("#br-blur").value),
-      glassOpacity: Number(container.querySelector("#br-op").value),
-      motifOpacity: Number(container.querySelector("#br-motif").value),
-      logoUrl: draft.logoUrl,
+      glassBlurPx: safeNumber(container.querySelector("#br-blur").value, 22),
+      glassOpacity: safeNumber(container.querySelector("#br-op").value, 0.78),
+      motifOpacity: safeNumber(container.querySelector("#br-motif").value, 0.055),
+      logoUrl: safeUrl(draft.logoUrl),
       logoKey: draft.logoKey,
-      ogImageUrl: draft.ogImageUrl,
+      ogImageUrl: safeUrl(draft.ogImageUrl),
       ogImageKey: draft.ogImageKey,
-      faviconUrl: draft.faviconUrl,
+      faviconUrl: safeUrl(draft.faviconUrl),
       faviconKey: draft.faviconKey,
-      appIconUrl: draft.appIconUrl,
+      appIconUrl: safeUrl(draft.appIconUrl),
       appIconKey: draft.appIconKey,
       hero: {
         showText: container.querySelector("#hr-show").checked,
@@ -440,13 +442,13 @@ function bindBrandingTab(container, ctx) {
         enabled: container.querySelector("#dc-on").checked,
         prefix: container.querySelector("#dc-pre").value.trim(),
         name: container.querySelector("#dc-name").value.trim(),
-        url: container.querySelector("#dc-url").value.trim()
+        url: safeUrl(container.querySelector("#dc-url").value.trim())
       },
       externalSubCenter: {
         enabled: container.querySelector("#ex-on").checked,
         name: container.querySelector("#ex-name").value.trim(),
-        url: container.querySelector("#ex-url").value.trim(),
-        iconUrl: draft.extIconUrl,
+        url: safeUrl(container.querySelector("#ex-url").value.trim()),
+        iconUrl: safeUrl(draft.extIconUrl),
         iconKey: draft.extIconKey
       }
     });
@@ -633,13 +635,13 @@ function renderAccountsRuntimeTab() {
     <div class="two-col-grid">
       <section class="glass-card section-card">
         <div class="section-header">
-          <h3 class="section-title"><i data-lucide="key-round"></i><span>حسابات المطور الاحتياطية</span></h3>
-          <button type="button" id="btn-add-dev" class="btn btn-primary btn-sm">إضافة</button>
+          <h3 class="section-title"><i data-lucide="key-round"></i><span>حساب المطور الرئيسي</span></h3>
         </div>
         <div class="switch-row" style="margin-bottom:8px;">
           <strong class="ltr-text">${PRIMARY_DEV_EMAIL}</strong>
-          <span class="badge badge-brand">أساسي</span>
+          <span class="badge badge-brand">الوحيد المصرح</span>
         </div>
+        <p class="form-hint" style="margin-bottom:8px;">منح الصلاحيات موقوف: لا دخول للكنترول لغير أحمد ونازلي عبر هذا الحساب. أي حسابات قديمة بالأسفل لا تمنح صلاحية، ويمكن حذفها للتنظيف.</p>
         ${state.devAccounts.map((acc) => `
           <div class="switch-row" style="margin-bottom:6px;">
             <div>
@@ -653,20 +655,16 @@ function renderAccountsRuntimeTab() {
 
       <section class="glass-card section-card">
         <div class="section-header">
-          <h3 class="section-title"><i data-lucide="shield"></i><span>حسابات إدارة الدار</span></h3>
-          <button type="button" id="btn-add-adm" class="btn btn-primary btn-sm">إضافة</button>
+          <h3 class="section-title"><i data-lucide="shield"></i><span>حسابات إدارة قديمة (بلا صلاحية)</span></h3>
         </div>
-        <div class="switch-row" style="margin-bottom:8px;">
-          <strong class="ltr-text">${PRIMARY_ADMIN_EMAIL}</strong>
-          <span class="badge badge-info">مديرة الدار</span>
-        </div>
+        <p class="form-hint" style="margin-bottom:8px;">لا دور «مدير دار» في الكنترول بعد الآن؛ القائمة للسحب والتنظيف فقط.</p>
         ${state.adminAccounts.map((acc) => `
           <div class="switch-row" style="margin-bottom:6px;">
             <div>
               <strong class="ltr-text">${escapeHtml(acc.email)}</strong>
               <div class="form-hint">${escapeHtml(acc.name || "مدير إضافي")}</div>
             </div>
-            ${acc.email !== PRIMARY_ADMIN_EMAIL ? `<button type="button" class="btn btn-danger btn-sm" data-del-adm="${escapeHtml(acc.email)}">حذف</button>` : ""}
+            <button type="button" class="btn btn-danger btn-sm" data-del-adm="${escapeHtml(acc.email)}">حذف</button>
           </div>
         `).join("")}
       </section>
@@ -690,7 +688,7 @@ function renderAccountsRuntimeTab() {
           </div>
           <div class="form-group">
             <label class="form-label">الحد الافتراضي للأجهزة</label>
-            <input type="number" min="1" max="20" id="rt-dev-max" class="form-control" value="${rt.defaultMaxDevices ?? 5}" />
+            <input type="number" min="1" max="20" id="rt-dev-max" class="form-control" value="${safeNumber(rt.defaultMaxDevices, 5)}" />
           </div>
         </div>
       </section>
@@ -712,52 +710,6 @@ function renderAccountsRuntimeTab() {
 }
 
 function bindAccountsRuntimeTab(container, ctx) {
-  container.querySelector("#btn-add-dev")?.addEventListener("click", () => {
-    openModal({
-      title: "إضافة حساب مطور احتياطي",
-      icon: "key-round",
-      size: "sm",
-      bodyHtml: `
-        <div class="form-group"><label class="form-label">البريد الإلكتروني *</label><input type="email" id="nd-em" class="form-control ltr-text" /></div>
-        <div class="form-group"><label class="form-label">ملاحظة</label><input type="text" id="nd-nt" class="form-control" /></div>
-      `,
-      footerHtml: `<button type="button" class="btn btn-ghost" id="nd-c">إلغاء</button><button type="button" class="btn btn-primary" id="nd-s">حفظ</button>`
-    });
-    document.getElementById("nd-c").onclick = closeModal;
-    document.getElementById("nd-s").onclick = async () => {
-      const email = document.getElementById("nd-em").value.trim().toLowerCase();
-      if (!email || !email.includes("@")) return showToast("بريد غير صالح.", "warning");
-      await setDoc(doc(db, "dev_accounts", email), { email, note: document.getElementById("nd-nt").value.trim(), active: true, createdAt: serverTimestamp() });
-      closeModal();
-      showToast("تمت الإضافة.", "success");
-      await loadTabData();
-      renderView(container, ctx);
-    };
-  });
-
-  container.querySelector("#btn-add-adm")?.addEventListener("click", () => {
-    openModal({
-      title: "إضافة حساب إدارة دار",
-      icon: "shield",
-      size: "sm",
-      bodyHtml: `
-        <div class="form-group"><label class="form-label">البريد الإلكتروني *</label><input type="email" id="na-em" class="form-control ltr-text" /></div>
-        <div class="form-group"><label class="form-label">الاسم</label><input type="text" id="na-nm" class="form-control" /></div>
-      `,
-      footerHtml: `<button type="button" class="btn btn-ghost" id="na-c">إلغاء</button><button type="button" class="btn btn-primary" id="na-s">اعتماد</button>`
-    });
-    document.getElementById("na-c").onclick = closeModal;
-    document.getElementById("na-s").onclick = async () => {
-      const email = document.getElementById("na-em").value.trim().toLowerCase();
-      if (!email || !email.includes("@")) return showToast("بريد غير صالح.", "warning");
-      await setDoc(doc(db, "admin_accounts", email), { email, name: document.getElementById("na-nm").value.trim(), active: true, createdAt: serverTimestamp() });
-      closeModal();
-      showToast("تمت الإضافة.", "success");
-      await loadTabData();
-      renderView(container, ctx);
-    };
-  });
-
   container.querySelectorAll("[data-del-dev]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const email = btn.getAttribute("data-del-dev");
@@ -781,11 +733,15 @@ function bindAccountsRuntimeTab(container, ctx) {
   });
 
   container.querySelector("#btn-save-rt-all")?.addEventListener("click", async () => {
+    const defaultMaxDevices = safeNumber(container.querySelector("#rt-dev-max").value, NaN);
+    if (!Number.isInteger(defaultMaxDevices) || defaultMaxDevices < 1 || defaultMaxDevices > 20) {
+      return showToast("الحد الافتراضي للأجهزة يجب أن يكون عدداً صحيحاً بين 1 و20.", "warning");
+    }
     await saveRuntimeSettings({
       maintenanceMode: container.querySelector("#rt-m-on").checked,
       maintenanceMessage: container.querySelector("#rt-m-msg").value.trim(),
       paymentModeWeb: container.querySelector("#rt-p-web").value,
-      defaultMaxDevices: Math.max(1, Number(container.querySelector("#rt-dev-max").value || 5))
+      defaultMaxDevices
     });
     await setDoc(doc(db, "settings", "dev_studio"), {
       gatewayProvider: container.querySelector("#gw-prov").value.trim(),
@@ -814,7 +770,7 @@ function renderStorageReleasesTab() {
       </div>
       <div class="glass-card kpi-card">
         <div class="kpi-icon navy"><i data-lucide="files"></i></div>
-        <div class="kpi-info"><span>الملفات بالخزنة</span><strong>${st?.totalFiles ?? 0}</strong></div>
+        <div class="kpi-info"><span>الملفات بالخزنة</span><strong>${safeNumber(st?.totalFiles)}</strong></div>
       </div>
       <div class="glass-card kpi-card">
         <div class="kpi-icon"><i data-lucide="hard-drive"></i></div>
@@ -822,7 +778,7 @@ function renderStorageReleasesTab() {
       </div>
       <div class="glass-card kpi-card">
         <div class="kpi-icon blue"><i data-lucide="book-lock"></i></div>
-        <div class="kpi-info"><span>الكتب المحمية</span><strong>${st?.breakdown?.books?.files ?? 0}</strong></div>
+        <div class="kpi-info"><span>الكتب المحمية</span><strong>${safeNumber(st?.breakdown?.books?.files)}</strong></div>
       </div>
     </div>
 
@@ -837,14 +793,14 @@ function renderStorageReleasesTab() {
             <div class="glass-card slim-card" style="cursor:default;">
               <div class="slim-thumb square"><i data-lucide="smartphone"></i></div>
               <div class="slim-body">
-                <div class="slim-title ltr-text" style="text-align:right;">v${escapeHtml(r.versionName)} (Build ${r.versionCode})</div>
+                <div class="slim-title ltr-text" style="text-align:right;">v${escapeHtml(r.versionName)} (Build ${safeNumber(r.versionCode)})</div>
                 <div class="slim-sub">${escapeHtml((r.changelog || "").slice(0, 70))}</div>
                 <div class="slim-meta">
                   <span class="badge ${r.mandatory ? "badge-danger" : "badge-success"}">${r.mandatory ? "إجباري" : "اختياري"}</span>
                   <span class="badge badge-neutral">${formatDateArabic(r.createdAt)}</span>
                 </div>
               </div>
-              <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-rel="${r.id}"><i data-lucide="trash-2"></i></button>
+              <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-rel="${escapeHtml(r.id)}"><i data-lucide="trash-2"></i></button>
             </div>
           `).join("")}
         </div>
@@ -932,7 +888,7 @@ function bindStorageReleasesTab(container, ctx) {
       bodyHtml: `
         <div class="form-grid">
           <div class="form-group"><label class="form-label">الإصدار *</label><input type="text" id="rl-vn" class="form-control ltr-text" placeholder="1.0.1" /></div>
-          <div class="form-group"><label class="form-label">رقم البناء *</label><input type="number" id="rl-vc" class="form-control" value="${(state.releases[0]?.versionCode || 0) + 1}" /></div>
+          <div class="form-group"><label class="form-label">رقم البناء *</label><input type="number" id="rl-vc" class="form-control" value="${safeNumber(state.releases[0]?.versionCode) + 1}" /></div>
           <div class="form-group full-span">
             <label class="form-label">رفع ملف APK</label>
             <input type="file" id="rl-file" accept=".apk" class="form-control" />
@@ -959,7 +915,7 @@ function bindStorageReleasesTab(container, ctx) {
             document.getElementById("rl-pt").textContent = `${p}%`;
           }
         });
-        apkUrl = res.url;
+        apkUrl = safeUrl(res.url);
         apkKey = res.key;
         document.getElementById("rl-url").value = apkUrl;
       } catch (err) { showToast(err.message, "danger"); }
@@ -968,9 +924,11 @@ function bindStorageReleasesTab(container, ctx) {
     document.getElementById("rl-c").onclick = closeModal;
     document.getElementById("rl-s").onclick = async () => {
       const versionName = document.getElementById("rl-vn").value.trim();
-      const versionCode = Number(document.getElementById("rl-vc").value || 0);
-      const url = document.getElementById("rl-url").value.trim();
-      if (!versionName || !versionCode || !url) return showToast("أكمل بيانات الإصدار.", "warning");
+      const versionCode = safeNumber(document.getElementById("rl-vc").value, NaN);
+      const url = safeUrl(document.getElementById("rl-url").value.trim());
+      if (!versionName || !Number.isInteger(versionCode) || versionCode < 1 || !url) {
+        return showToast("أكمل بيانات الإصدار: رقم بناء صحيح موجب ورابط APK آمن (https).", "warning");
+      }
       await addDoc(collection(db, "app_releases"), {
         versionName,
         versionCode,

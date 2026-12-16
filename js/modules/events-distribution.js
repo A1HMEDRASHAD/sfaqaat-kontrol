@@ -16,6 +16,7 @@ import { AppStore, savePublicSettings } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
   showToast,
   openModal,
   closeModal,
@@ -167,7 +168,7 @@ function renderEventsCards() {
         const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.event;
         return `
           <article class="glass-card slim-card" data-open-ed="${escapeHtml(ev.id)}">
-            ${ev.imageUrl ? `<img class="slim-thumb square" src="${escapeHtml(ev.imageUrl)}" alt="" />` : `<div class="slim-thumb square"><i data-lucide="calendar-days"></i></div>`}
+            ${safeUrl(ev.imageUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(ev.imageUrl))}" alt="" />` : `<div class="slim-thumb square"><i data-lucide="calendar-days"></i></div>`}
             <div class="slim-body">
               <div class="slim-title">${escapeHtml(ev.title)}</div>
               <div class="slim-sub">${escapeHtml(ev.location || ev.dateLabel || "فعالية الدار")}</div>
@@ -209,7 +210,7 @@ function renderEventDetail(container, ev, ctx) {
 
   container.innerHTML = `
     <section class="glass-card section-card">
-      ${ev.imageUrl ? `<img src="${escapeHtml(ev.imageUrl)}" style="width:100%;max-height:220px;object-fit:cover;border-radius:16px;margin-bottom:14px;" alt="" />` : ""}
+      ${safeUrl(ev.imageUrl) ? `<img src="${escapeHtml(safeUrl(ev.imageUrl))}" style="width:100%;max-height:220px;object-fit:cover;border-radius:16px;margin-bottom:14px;" alt="" />` : ""}
       <h3>${escapeHtml(ev.title)}</h3>
       <div class="detail-info-grid" style="margin:12px 0;">
         <div class="info-tile"><small>التاريخ</small><strong>${escapeHtml(ev.dateLabel || "—")}</strong></div>
@@ -245,7 +246,7 @@ function openEventModal(ev, container, ctx) {
         <div class="form-group full-span"><label class="form-label">التفاصيل</label><textarea id="ev-desc" class="form-control">${escapeHtml(ev?.description || "")}</textarea></div>
         <div class="form-group"><label class="form-label">نص الزر (اختياري)</label><input type="text" id="ev-ctat" class="form-control" value="${escapeHtml(ev?.ctaText || "")}" /></div>
         <div class="form-group"><label class="form-label">رابط الزر (اختياري)</label><input type="url" id="ev-ctau" class="form-control ltr-text" value="${escapeHtml(ev?.ctaUrl || "")}" /></div>
-        <div class="form-group full-span"><label class="form-label">صورة الفعالية</label><input type="file" id="ev-file" accept="image/*" class="form-control" /><small id="ev-st" class="form-hint">${imageUrl ? "مرفوعة." : ""}</small></div>
+        <div class="form-group full-span"><label class="form-label">صورة الفعالية</label><input type="file" id="ev-file" accept="image/*" class="form-control" /><small id="ev-st" class="form-hint">${safeUrl(imageUrl) ? "مرفوعة." : ""}</small></div>
         <div class="form-group full-span"><label class="check-pill"><input type="checkbox" id="ev-act" ${ev?.active !== false ? "checked" : ""} /><span>نشر بالموقع</span></label></div>
       </div>
     `,
@@ -262,7 +263,7 @@ function openEventModal(ev, container, ctx) {
     st.textContent = "جاري الرفع...";
     try {
       const res = await uploadToBridge(file, "public/events");
-      imageUrl = res.url;
+      imageUrl = safeUrl(res.url);
       imageKey = res.key;
       st.textContent = "تم الرفع.";
     } catch (err) { st.textContent = err.message; }
@@ -280,8 +281,8 @@ function openEventModal(ev, container, ctx) {
       boothNumber: document.getElementById("ev-booth").value.trim(),
       description: document.getElementById("ev-desc").value.trim(),
       ctaText: document.getElementById("ev-ctat").value.trim(),
-      ctaUrl: document.getElementById("ev-ctau").value.trim(),
-      imageUrl,
+      ctaUrl: safeUrl(document.getElementById("ev-ctau").value.trim()),
+      imageUrl: safeUrl(imageUrl),
       imageKey,
       active: document.getElementById("ev-act").checked,
       updatedAt: serverTimestamp()
@@ -321,7 +322,7 @@ function renderDistributorsCards() {
             <div class="slim-sub">${escapeHtml(d.country || "")} • ${escapeHtml(d.region || "")}</div>
             <div class="slim-meta">
               <span class="badge ${d.active !== false ? "badge-success" : "badge-danger"}">${d.active !== false ? "ظاهر" : "مخفي"}</span>
-              ${d.mapsUrl ? `<span class="badge badge-info">موقع GPS مضاف</span>` : ""}
+              ${safeUrl(d.mapsUrl) ? `<span class="badge badge-info">موقع GPS مضاف</span>` : ""}
             </div>
           </div>
           <i data-lucide="chevron-left" class="slim-chevron"></i>
@@ -365,9 +366,9 @@ function renderDistributorDetail(container, dp, ctx) {
         <div class="info-tile"><small>الهاتف / واتساب</small><strong class="ltr-text">${escapeHtml(dp.phone || "—")}</strong></div>
         <div class="info-tile"><small>العنوان التفصيلي</small><strong>${escapeHtml(dp.address || "—")}</strong></div>
       </div>
-      ${dp.mapsUrl ? `
+      ${safeUrl(dp.mapsUrl) ? `
         <div style="margin-top:14px;">
-          <a href="${escapeHtml(dp.mapsUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+          <a href="${escapeHtml(safeUrl(dp.mapsUrl))}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
             <i data-lucide="map-pin"></i>
             <span>فتح موقع المكتبة على Google Maps</span>
           </a>
@@ -412,7 +413,7 @@ function openDistributorModal(dp, container, ctx) {
       country,
       region,
       phone: document.getElementById("dp-phone").value.trim(),
-      mapsUrl: document.getElementById("dp-maps").value.trim(),
+      mapsUrl: safeUrl(document.getElementById("dp-maps").value.trim()),
       address: document.getElementById("dp-addr").value.trim(),
       active: document.getElementById("dp-active").checked,
       updatedAt: serverTimestamp()
@@ -572,23 +573,23 @@ function bindAdminSettings(container, ctx) {
       announcementBar: {
         enabled: container.querySelector("#set-ann-on").checked,
         text: container.querySelector("#set-ann-txt").value.trim(),
-        linkUrl: container.querySelector("#set-ann-url").value.trim()
+        linkUrl: safeUrl(container.querySelector("#set-ann-url").value.trim())
       },
       visibility,
       appLinks: {
-        webBaseUrl: container.querySelector("#set-web-url").value.trim().replace(/\/+$/, ""),
+        webBaseUrl: safeUrl(container.querySelector("#set-web-url").value.trim().replace(/\/+$/, "")).replace(/\/+$/, ""),
         googlePlayEnabled: container.querySelector("#set-gp-on").checked,
-        googlePlayUrl: container.querySelector("#set-gp-url").value.trim(),
+        googlePlayUrl: safeUrl(container.querySelector("#set-gp-url").value.trim()),
         directApkEnabled: container.querySelector("#set-apk-on").checked,
-        directApkUrl: container.querySelector("#set-apk-url").value.trim()
+        directApkUrl: safeUrl(container.querySelector("#set-apk-url").value.trim())
       },
       socialLinks: {
-        facebook: container.querySelector("#soc-fb").value.trim(),
-        instagram: container.querySelector("#soc-ig").value.trim(),
-        x: container.querySelector("#soc-x").value.trim(),
-        tiktok: container.querySelector("#soc-tt").value.trim(),
-        youtube: container.querySelector("#soc-yt").value.trim(),
-        telegram: container.querySelector("#soc-tg").value.trim()
+        facebook: safeUrl(container.querySelector("#soc-fb").value.trim()),
+        instagram: safeUrl(container.querySelector("#soc-ig").value.trim()),
+        x: safeUrl(container.querySelector("#soc-x").value.trim()),
+        tiktok: safeUrl(container.querySelector("#soc-tt").value.trim()),
+        youtube: safeUrl(container.querySelector("#soc-yt").value.trim()),
+        telegram: safeUrl(container.querySelector("#soc-tg").value.trim())
       }
     });
 
@@ -614,9 +615,9 @@ function renderPagesEditor() {
               <input type="text" class="form-control" id="pg-t-${p.id}" value="${escapeHtml(d.title || p.title)}" />
             </div>
             <div class="form-group" style="margin-bottom:10px;">
-              <textarea class="form-control" style="min-height:130px;" id="pg-c-${p.id}">${escapeHtml(d.content || "")}</textarea>
+              <textarea class="form-control" style="min-height:130px;" id="pg-c-${escapeHtml(p.id)}">${escapeHtml(d.content || "")}</textarea>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" data-save-pg="${p.id}">حفظ الصفحة</button>
+            <button type="button" class="btn btn-primary btn-sm" data-save-pg="${escapeHtml(p.id)}">حفظ الصفحة</button>
           </section>
         `;
       }).join("")}

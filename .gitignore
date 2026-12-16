@@ -1,0 +1,30 @@
+# أسرار وبيئة محلية — لا تُرفع أبداً
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+service-account*.json
+firebase-adminsdk*.json
+
+# أدوات بناء وتبعيات
+node_modules/
+dist/
+build/
+.cache/
+
+# محررات ونظام
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+*.tmp
+*.swp
+*~
+
+# نسخ احتياطية وتصديرات بيانات
+*.bak
+backups/
+exports/

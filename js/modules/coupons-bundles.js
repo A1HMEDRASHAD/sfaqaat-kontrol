@@ -15,6 +15,8 @@ import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
+  safeNumber,
   showToast,
   openModal,
   closeModal,
@@ -187,7 +189,7 @@ function renderCouponDetail(container, c, ctx) {
         <div class="info-tile"><small>قيمة الخصم</small><strong class="text-brand">${escapeHtml(valText)}</strong></div>
         <div class="info-tile"><small>النطاق</small><strong>${escapeHtml(SCOPE_LABELS[c.scope] || SCOPE_LABELS.all)}</strong></div>
         <div class="info-tile"><small>التفعيل التلقائي</small><strong>${c.autoApply ? "مفعّل تلقائياً لجميع العملاء" : "يدوي بإدخال الرمز"}</strong></div>
-        <div class="info-tile"><small>الاستخدام</small><strong>${c.usedCount || 0} / ${c.maxUses > 0 ? c.maxUses : "مفتوح"}</strong></div>
+        <div class="info-tile"><small>الاستخدام</small><strong>${safeNumber(c.usedCount)} / ${safeNumber(c.maxUses) > 0 ? safeNumber(c.maxUses) : "مفتوح"}</strong></div>
         <div class="info-tile"><small>الانتهاء</small><strong>${c.expiresAt ? formatDateArabic(c.expiresAt) : "مفتوح"}</strong></div>
       </div>
       ${c.autoApply && c.autoMessage ? `
@@ -224,7 +226,7 @@ function openCouponModal(coupon, container, ctx) {
         </div>
         <div class="form-group">
           <label class="form-label">قيمة الخصم *</label>
-          <input type="number" step="0.01" min="0.01" id="cp-value" class="form-control" value="${coupon?.value ?? 10}" />
+          <input type="number" step="0.01" min="0.01" id="cp-value" class="form-control" value="${safeNumber(coupon?.value, 10)}" />
         </div>
         <div class="form-group">
           <label class="form-label">نطاق تطبيق الكوبون *</label>
@@ -236,11 +238,11 @@ function openCouponModal(coupon, container, ctx) {
         </div>
         <div class="form-group">
           <label class="form-label">الحد الأدنى للطلب (0 = بدون حد)</label>
-          <input type="number" min="0" step="0.01" id="cp-min" class="form-control" value="${coupon?.minOrder ?? 0}" />
+          <input type="number" min="0" step="0.01" id="cp-min" class="form-control" value="${safeNumber(coupon?.minOrder, 0)}" />
         </div>
         <div class="form-group">
           <label class="form-label">الحد الأقصى للاستخدام (0 = مفتوح)</label>
-          <input type="number" min="0" id="cp-max" class="form-control" value="${coupon?.maxUses ?? 0}" />
+          <input type="number" min="0" id="cp-max" class="form-control" value="${safeNumber(coupon?.maxUses, 0)}" />
         </div>
         <div class="form-group">
           <label class="form-label">تاريخ الانتهاء (اختياري)</label>
@@ -275,7 +277,7 @@ function openCouponModal(coupon, container, ctx) {
           <div id="cp-books-grid" class="check-grid" style="max-height:190px;overflow-y:auto;">
             ${state.books.map((b) => `
               <label class="check-pill" data-bname="${escapeHtml((b.title || "").toLowerCase())}">
-                <input type="checkbox" class="cp-book-cb" value="${b.id}" ${selectedIds.has(b.id) ? "checked" : ""} />
+                <input type="checkbox" class="cp-book-cb" value="${escapeHtml(b.id)}" ${selectedIds.has(b.id) ? "checked" : ""} />
                 <span>${escapeHtml(b.title)}</span>
               </label>
             `).join("")}
@@ -307,8 +309,17 @@ function openCouponModal(coupon, container, ctx) {
   document.getElementById("btn-cp-cancel").onclick = closeModal;
   document.getElementById("btn-cp-save").onclick = async () => {
     const code = document.getElementById("cp-code").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-    const value = Number(document.getElementById("cp-value").value || 0);
-    if (!code || code.length < 3 || value <= 0) return showToast("أدخل رمز كوبون وقيمة صحيحة.", "warning");
+    const type = document.getElementById("cp-type").value;
+    const value = safeNumber(document.getElementById("cp-value").value, NaN);
+    const minOrder = safeNumber(document.getElementById("cp-min").value, NaN);
+    const maxUses = safeNumber(document.getElementById("cp-max").value, NaN);
+    if (!code || code.length < 3) return showToast("أدخل رمز كوبون صحيحاً (3 أحرف على الأقل).", "warning");
+    if (type !== "percent" && type !== "fixed") return showToast("نوع خصم غير صالح.", "warning");
+    if (!Number.isFinite(value) || value <= 0) return showToast("قيمة الخصم يجب أن تكون موجبة.", "warning");
+    if (type === "percent" && value > 100) return showToast("خصم النسبة المئوية لا يتجاوز 100%.", "warning");
+    if (!["all", "specific_books", "packages"].includes(scopeEl.value)) return showToast("نطاق كوبون غير صالح.", "warning");
+    if (!Number.isFinite(minOrder) || minOrder < 0) return showToast("الحد الأدنى للطلب لا يكون سالباً.", "warning");
+    if (!Number.isInteger(maxUses) || maxUses < 0) return showToast("الحد الأقصى للاستخدام عدد صحيح غير سالب (0 = مفتوح).", "warning");
 
     const targetBookIds = scopeEl.value === "specific_books"
       ? Array.from(document.querySelectorAll(".cp-book-cb:checked")).map((x) => x.value)
@@ -320,13 +331,13 @@ function openCouponModal(coupon, container, ctx) {
     const exp = document.getElementById("cp-exp").value;
     await setDoc(doc(db, "coupons", code), {
       code,
-      type: document.getElementById("cp-type").value,
+      type,
       value,
       scope: scopeEl.value,
       targetBookIds,
-      minOrder: Number(document.getElementById("cp-min").value || 0),
-      maxUses: Number(document.getElementById("cp-max").value || 0),
-      usedCount: coupon?.usedCount || 0,
+      minOrder,
+      maxUses,
+      usedCount: safeNumber(coupon?.usedCount),
       expiresAt: exp ? new Date(`${exp}T23:59:59`).toISOString() : null,
       active: document.getElementById("cp-active").checked,
       autoApply: autoEl.checked,
@@ -357,7 +368,7 @@ function renderBundlesCards(currency) {
     <div class="entity-cards-list">
       ${state.bundles.map((b) => `
         <article class="glass-card slim-card" data-open-cb="${escapeHtml(b.id)}">
-          ${b.coverUrl ? `<img class="slim-thumb square" src="${escapeHtml(b.coverUrl)}" alt="" />` : `<div class="slim-thumb square"><i data-lucide="gift"></i></div>`}
+          ${safeUrl(b.coverUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" />` : `<div class="slim-thumb square"><i data-lucide="gift"></i></div>`}
           <div class="slim-body">
             <div class="slim-title">${escapeHtml(b.title)}</div>
             <div class="slim-sub">${(b.bookIds || []).length} كتب مجمّعة</div>
@@ -401,7 +412,7 @@ function renderBundleDetail(container, bnd, ctx) {
 
   container.innerHTML = `
     <section class="glass-card detail-hero-card">
-      ${bnd.coverUrl ? `<img class="detail-cover-lg" style="height:120px;" src="${escapeHtml(bnd.coverUrl)}" alt="" />` : ""}
+      ${safeUrl(bnd.coverUrl) ? `<img class="detail-cover-lg" style="height:120px;" src="${escapeHtml(safeUrl(bnd.coverUrl))}" alt="" />` : ""}
       <div style="flex:1;">
         <h3>${escapeHtml(bnd.title)}</h3>
         <div class="text-brand" style="font-size:1.3rem;font-weight:800;margin:6px 0;">
@@ -431,17 +442,17 @@ function openBundleModal(bnd, container, ctx) {
     bodyHtml: `
       <div class="form-grid">
         <div class="form-group full-span"><label class="form-label">عنوان الباكج *</label><input type="text" id="bd-title" class="form-control" value="${escapeHtml(bnd?.title || "")}" /></div>
-        <div class="form-group"><label class="form-label">سعر الباكج الخاص *</label><input type="number" step="0.01" id="bd-price" class="form-control" value="${bnd?.bundlePrice ?? 0}" /></div>
-        <div class="form-group"><label class="form-label">مجموع الأسعار الأصلية</label><input type="number" step="0.01" id="bd-orig" class="form-control" value="${bnd?.originalTotalPrice ?? 0}" readonly /></div>
+        <div class="form-group"><label class="form-label">سعر الباكج الخاص *</label><input type="number" step="0.01" id="bd-price" class="form-control" value="${safeNumber(bnd?.bundlePrice, 0)}" /></div>
+        <div class="form-group"><label class="form-label">مجموع الأسعار الأصلية</label><input type="number" step="0.01" id="bd-orig" class="form-control" value="${safeNumber(bnd?.originalTotalPrice, 0)}" readonly /></div>
         <div class="form-group full-span"><label class="form-label">الوصف</label><textarea id="bd-desc" class="form-control">${escapeHtml(bnd?.description || "")}</textarea></div>
-        <div class="form-group full-span"><label class="form-label">صورة العرض</label><input type="file" id="bd-file" accept="image/*" class="form-control" /><small id="bd-st" class="form-hint">${coverUrl ? "مرفوعة." : ""}</small></div>
+        <div class="form-group full-span"><label class="form-label">صورة العرض</label><input type="file" id="bd-file" accept="image/*" class="form-control" /><small id="bd-st" class="form-hint">${safeUrl(coverUrl) ? "مرفوعة." : ""}</small></div>
         <div class="form-group full-span">
           <label class="form-label">اختر الكتب المشمولة (كتابين على الأقل) *</label>
           <div class="check-grid" style="max-height:190px;overflow-y:auto;">
             ${state.books.map((b) => `
               <label class="check-pill">
-                <input type="checkbox" class="bd-bk-cb" value="${b.id}" data-p="${b.paperPrice || 0}" ${selectedIds.has(b.id) ? "checked" : ""} />
-                <span>${escapeHtml(b.title)} (${b.paperPrice || 0})</span>
+                <input type="checkbox" class="bd-bk-cb" value="${escapeHtml(b.id)}" data-p="${safeNumber(b.paperPrice)}" ${selectedIds.has(b.id) ? "checked" : ""} />
+                <span>${escapeHtml(b.title)} (${safeNumber(b.paperPrice)})</span>
               </label>
             `).join("")}
           </div>
@@ -457,7 +468,7 @@ function openBundleModal(bnd, container, ctx) {
 
   document.querySelectorAll(".bd-bk-cb").forEach((el) => {
     el.addEventListener("change", () => {
-      const sum = Array.from(document.querySelectorAll(".bd-bk-cb:checked")).reduce((s, c) => s + Number(c.getAttribute("data-p") || 0), 0);
+      const sum = Array.from(document.querySelectorAll(".bd-bk-cb:checked")).reduce((s, c) => s + safeNumber(c.getAttribute("data-p")), 0);
       document.getElementById("bd-orig").value = sum;
     });
   });
@@ -469,7 +480,7 @@ function openBundleModal(bnd, container, ctx) {
     st.textContent = "جاري الرفع...";
     try {
       const res = await uploadToBridge(file, "public/bundles");
-      coverUrl = res.url;
+      coverUrl = safeUrl(res.url);
       coverKey = res.key;
       st.textContent = "تم الرفع.";
     } catch (err) { st.textContent = err.message; }
@@ -480,14 +491,21 @@ function openBundleModal(bnd, container, ctx) {
     const title = document.getElementById("bd-title").value.trim();
     const bookIds = Array.from(document.querySelectorAll(".bd-bk-cb:checked")).map((c) => c.value);
     if (!title || bookIds.length < 2) return showToast("أدخل العنوان واختر كتابين على الأقل.", "warning");
+    const bundlePrice = safeNumber(document.getElementById("bd-price").value, NaN);
+    const originalTotalPrice = safeNumber(document.getElementById("bd-orig").value, NaN);
+    if (!Number.isFinite(bundlePrice) || bundlePrice <= 0) return showToast("سعر الباكج يجب أن يكون موجباً.", "warning");
+    if (!Number.isFinite(originalTotalPrice) || originalTotalPrice < 0) return showToast("مجموع الأسعار الأصلية غير صالح.", "warning");
+    if (originalTotalPrice > 0 && bundlePrice > originalTotalPrice) {
+      return showToast("سعر الباكج لا يتجاوز مجموع الأسعار الأصلية للكتب المشمولة.", "warning");
+    }
 
     const payload = {
       title,
       bookIds,
-      bundlePrice: Number(document.getElementById("bd-price").value || 0),
-      originalTotalPrice: Number(document.getElementById("bd-orig").value || 0),
+      bundlePrice,
+      originalTotalPrice,
       description: document.getElementById("bd-desc").value.trim(),
-      coverUrl,
+      coverUrl: safeUrl(coverUrl),
       coverKey,
       active: document.getElementById("bd-active").checked,
       updatedAt: serverTimestamp()

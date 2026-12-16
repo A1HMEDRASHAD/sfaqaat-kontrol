@@ -1,15 +1,24 @@
 import {
   db,
-  doc,
-  getDoc,
   addDoc,
   collection,
   serverTimestamp
 } from "./firebase-client.js";
 
+/**
+ * سياسة صلاحيات الكنترول (قرار أحمد 2026-12-16):
+ * لا صلاحيات كنترول لغير أحمد ونازلي، وتعمل نازلي عبر حساب
+ * المطور الرئيسي نفسه. لذلك لا يُمنح الدخول إلا لهذا الحساب،
+ * وأي وثائق قديمة في dev_accounts / admin_accounts / staff_accounts
+ * لا تمنح أي صلاحية بعد الآن (تبقى قابلة للحذف من الواجهة للتنظيف).
+ *
+ * تنبيه: هذه حماية واجهة فقط. الفرض الحقيقي يجب أن يكون في
+ * قواعد Firestore وفي الجسر (راجع تقرير الإصلاح): منع كتابة
+ * مجموعات الصلاحيات والبيانات الحساسة إلا للمطور الرئيسي.
+ */
 export const PRIMARY_DEV_EMAIL = "rawialshamal@gmail.com";
-export const PRIMARY_ADMIN_EMAIL = "safaqatkitabiya@gmail.com";
 
+// مفاتيح صلاحيات الموظفين القديمة: للعرض والسحب فقط، لا تمنح دخولاً.
 export const STAFF_PERMISSION_KEYS = [
   { key: "books", label: "إدارة الكتب والإكسسوارات" },
   { key: "authors", label: "إدارة المؤلفين وربط الحسابات" },
@@ -27,7 +36,7 @@ let currentAccess = {
   email: "",
   displayName: "",
   photoURL: "",
-  role: "guest", // developer | admin | staff | denied
+  role: "guest", // developer | denied
   roleLabel: "",
   permissions: {}
 };
@@ -51,56 +60,12 @@ export async function resolveAccessForUser(user) {
     photoURL: user.photoURL || ""
   };
 
-  if (email === PRIMARY_DEV_EMAIL) {
+  if (email === PRIMARY_DEV_EMAIL && user.emailVerified !== false) {
     currentAccess = {
       ...base,
       role: "developer",
       roleLabel: "المطور الرئيسي",
       permissions: { all: true }
-    };
-    return currentAccess;
-  }
-
-  const devSnap = await getDoc(doc(db, "dev_accounts", email));
-  if (devSnap.exists() && devSnap.data().active === true) {
-    currentAccess = {
-      ...base,
-      role: "developer",
-      roleLabel: "مطور احتياطي",
-      permissions: { all: true }
-    };
-    return currentAccess;
-  }
-
-  if (email === PRIMARY_ADMIN_EMAIL) {
-    currentAccess = {
-      ...base,
-      role: "admin",
-      roleLabel: "إدارة الدار",
-      permissions: { all: true }
-    };
-    return currentAccess;
-  }
-
-  const adminSnap = await getDoc(doc(db, "admin_accounts", email));
-  if (adminSnap.exists() && adminSnap.data().active === true) {
-    currentAccess = {
-      ...base,
-      role: "admin",
-      roleLabel: "مدير الدار",
-      permissions: { all: true }
-    };
-    return currentAccess;
-  }
-
-  const staffSnap = await getDoc(doc(db, "staff_accounts", email));
-  if (staffSnap.exists() && staffSnap.data().active === true) {
-    const data = staffSnap.data();
-    currentAccess = {
-      ...base,
-      role: "staff",
-      roleLabel: data.jobTitle || "موظف",
-      permissions: data.permissions || {}
     };
     return currentAccess;
   }
@@ -114,26 +79,23 @@ export async function resolveAccessForUser(user) {
   return currentAccess;
 }
 
-export function can(permissionKey) {
-  if (currentAccess.role === "developer" || currentAccess.role === "admin") {
-    return true;
-  }
-  if (currentAccess.role === "staff") {
-    return currentAccess.permissions?.[permissionKey] === true;
-  }
-  return false;
+export function can(_permissionKey) {
+  return currentAccess.role === "developer";
 }
 
 export function isDeveloper() {
   return currentAccess.role === "developer";
 }
 
+// الاسم محفوظ لتوافق المستدعين؛ لم يعد هناك دور «مدير» منفصل.
 export function isAdminOrDev() {
-  return currentAccess.role === "developer" || currentAccess.role === "admin";
+  return currentAccess.role === "developer";
 }
 
 /**
- * توثيق تلقائي لنشاط الموظفين والإدارة (نشاط المطور محجوب تماماً عن الجميع)
+ * توثيق نشاط المطور الرئيسي.
+ * ملاحظة: السجل يكتبه العميل حالياً؛ التدقيق الموثوق يحتاج كتابة خادمية
+ * (قواعد Firestore/الجسر) حتى لا يمكن تزويره أو ابتلاع فشله.
  */
 export async function logAudit(action, targetType, targetId = "", summary = "") {
   if (!currentAccess.authenticated) return;
@@ -142,7 +104,7 @@ export async function logAudit(action, targetType, targetId = "", summary = "") 
       actorEmail: currentAccess.email,
       actorName: currentAccess.displayName,
       actorRole: currentAccess.role,
-      visibility: currentAccess.role === "developer" ? "developer" : "admin",
+      visibility: "developer",
       action,
       targetType,
       targetId: String(targetId || ""),

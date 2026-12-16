@@ -18,6 +18,8 @@ import { AppStore, loadCategoriesAndTags, registerTagsToIndex } from "../core/st
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
+  safeNumber,
   showToast,
   openModal,
   closeModal,
@@ -187,8 +189,7 @@ function renderBooksList(container, ctx) {
           const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
           return `
             <article class="glass-card slim-card" data-open-book="${escapeHtml(b.id)}">
-              ${b.coverUrl
-                ? `<img class="slim-thumb" src="${escapeHtml(b.coverUrl)}" alt="" loading="lazy" />`
+              ${safeUrl(b.coverUrl) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" loading="lazy" />`
                 : `<div class="slim-thumb"><i data-lucide="book"></i></div>`
               }
               <div class="slim-body">
@@ -294,12 +295,10 @@ function renderBookDetailPage(container, book, ctx) {
   container.innerHTML = `
     <section class="glass-card detail-hero-card">
       <div style="display:flex;gap:10px;flex-shrink:0;">
-        ${book.coverUrl
-          ? `<img class="detail-cover-lg" src="${escapeHtml(book.coverUrl)}" alt="الغلاف الأمامي" />`
+        ${safeUrl(book.coverUrl) ? `<img class="detail-cover-lg" src="${escapeHtml(safeUrl(book.coverUrl))}" alt="الغلاف الأمامي" />`
           : `<div class="detail-cover-lg" style="display:flex;align-items:center;justify-content:center;color:var(--brand-500);"><i data-lucide="book-open"></i></div>`
         }
-        ${book.backCoverUrl
-          ? `<img class="detail-cover-lg" style="width:92px;opacity:0.9;" src="${escapeHtml(book.backCoverUrl)}" alt="الغلاف الخلفي" title="الغلاف الخلفي (لتدوير 360°)" />`
+        ${safeUrl(book.backCoverUrl) ? `<img class="detail-cover-lg" style="width:92px;opacity:0.9;" src="${escapeHtml(safeUrl(book.backCoverUrl))}" alt="الغلاف الخلفي" title="الغلاف الخلفي (لتدوير 360°)" />`
           : ""
         }
       </div>
@@ -335,11 +334,11 @@ function renderBookDetailPage(container, book, ctx) {
       </div>
       <div class="info-tile">
         <small>المخزون الورقي</small>
-        <strong>${book.paperStock ?? 0} نسخة</strong>
+        <strong>${safeNumber(book.paperStock)} نسخة</strong>
       </div>
       <div class="info-tile">
         <small>نسبة المعاينة في تطبيق ص</small>
-        <strong>${book.isFree ? "100% (مجاني)" : `${book.previewPercent ?? 10}%`}</strong>
+        <strong>${book.isFree ? "100% (مجاني)" : `${safeNumber(book.previewPercent, 10)}%`}</strong>
       </div>
       <div class="info-tile">
         <small>ملف النسخة الرقمية</small>
@@ -347,7 +346,7 @@ function renderBookDetailPage(container, book, ctx) {
       </div>
       <div class="info-tile">
         <small>المشاهدات / القراءات / التقييم</small>
-        <strong>${book.viewsCount || 0} / ${book.readsCount || 0} / ${Number(book.ratingAvg || 0).toFixed(1)}</strong>
+        <strong>${safeNumber(book.viewsCount)} / ${safeNumber(book.readsCount)} / ${safeNumber(book.ratingAvg).toFixed(1)}</strong>
       </div>
     </div>
 
@@ -472,33 +471,33 @@ function openBookWizardModal(book, container, ctx) {
 
         <div class="form-group">
           <label class="form-label">سعر النسخة الورقية</label>
-          <input type="number" step="0.01" min="0" id="bk-price" class="form-control" value="${book?.paperPrice ?? 0}" />
+          <input type="number" step="0.01" min="0" id="bk-price" class="form-control" value="${safeNumber(book?.paperPrice, 0)}" />
         </div>
 
         <div class="form-group">
           <label class="form-label">السعر قبل الخصم (لإظهار بطاقة الخصم المتحركة)</label>
-          <input type="number" step="0.01" min="0" id="bk-old-price" class="form-control" value="${book?.oldPaperPrice ?? ""}" />
+          <input type="number" step="0.01" min="0" id="bk-old-price" class="form-control" value="${book?.oldPaperPrice == null ? "" : safeNumber(book?.oldPaperPrice)}" />
         </div>
 
         <div class="form-group">
           <label class="form-label">المخزون الورقي</label>
-          <input type="number" min="0" id="bk-stock" class="form-control" value="${book?.paperStock ?? 50}" />
+          <input type="number" min="0" id="bk-stock" class="form-control" value="${safeNumber(book?.paperStock, 50)}" />
         </div>
 
         <div class="form-group">
           <label class="form-label">نسبة المعاينة المجانية في تطبيق «ص» (%)</label>
-          <input type="number" min="0" max="100" id="bk-preview-pct" class="form-control" value="${book?.previewPercent ?? 10}" />
+          <input type="number" min="0" max="100" id="bk-preview-pct" class="form-control" value="${safeNumber(book?.previewPercent, 10)}" />
           <small class="form-hint">الافتراضي 10% داخل تطبيق ص فقط (الموقع لا يستدعي الملف الرقمي).</small>
         </div>
 
         <div class="form-group">
           <label class="form-label">عدد الصفحات</label>
-          <input type="number" min="0" id="bk-pages" class="form-control" value="${book?.pagesCount ?? ""}" />
+          <input type="number" min="0" id="bk-pages" class="form-control" value="${book?.pagesCount == null ? "" : safeNumber(book?.pagesCount)}" />
         </div>
 
         <div class="form-group">
           <label class="form-label">سنة الإصدار</label>
-          <input type="number" id="bk-year" class="form-control" value="${book?.publishYear ?? new Date().getFullYear()}" />
+          <input type="number" id="bk-year" class="form-control" value="${safeNumber(book?.publishYear, new Date().getFullYear())}" />
         </div>
 
         <div class="form-group">
@@ -522,7 +521,7 @@ function openBookWizardModal(book, container, ctx) {
           <label class="form-label">الغلاف الأمامي للكتاب</label>
           <div class="upload-box">
             <div class="upload-preview-row">
-              <img id="bk-cover-prev" class="upload-thumb ${coverUrl ? "" : "hidden"}" src="${escapeHtml(coverUrl)}" alt="" />
+              <img id="bk-cover-prev" class="upload-thumb ${safeUrl(coverUrl) ? "" : "hidden"}" src="${escapeHtml(safeUrl(coverUrl))}" alt="" />
               <input type="file" id="bk-cover-file" accept="image/*" class="form-control" style="flex:1;" />
             </div>
             <div id="bk-cover-prog-wrap" class="hidden">
@@ -536,7 +535,7 @@ function openBookWizardModal(book, container, ctx) {
           <label class="form-label">الغلاف الخلفي للكتاب (اختياري — يظهر عند تدوير الكتاب 360°)</label>
           <div class="upload-box">
             <div class="upload-preview-row">
-              <img id="bk-back-prev" class="upload-thumb ${backCoverUrl ? "" : "hidden"}" src="${escapeHtml(backCoverUrl)}" alt="" />
+              <img id="bk-back-prev" class="upload-thumb ${safeUrl(backCoverUrl) ? "" : "hidden"}" src="${escapeHtml(safeUrl(backCoverUrl))}" alt="" />
               <input type="file" id="bk-back-file" accept="image/*" class="form-control" style="flex:1;" />
             </div>
             <div id="bk-back-prog-wrap" class="hidden">
@@ -748,10 +747,10 @@ function openBookWizardModal(book, container, ctx) {
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
       });
       if (coverKey && coverKey !== book?.coverKey) deleteFromBridge(coverKey).catch(() => {});
-      coverUrl = res.url;
+      coverUrl = safeUrl(res.url);
       coverKey = res.key;
       const prev = document.getElementById("bk-cover-prev");
-      prev.src = coverUrl;
+      prev.src = safeUrl(coverUrl);
       prev.classList.remove("hidden");
       txt.textContent = "تم رفع الغلاف الأمامي.";
     } catch (err) {
@@ -772,10 +771,10 @@ function openBookWizardModal(book, container, ctx) {
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
       });
       if (backCoverKey && backCoverKey !== book?.backCoverKey) deleteFromBridge(backCoverKey).catch(() => {});
-      backCoverUrl = res.url;
+      backCoverUrl = safeUrl(res.url);
       backCoverKey = res.key;
       const prev = document.getElementById("bk-back-prev");
-      prev.src = backCoverUrl;
+      prev.src = safeUrl(backCoverUrl);
       prev.classList.remove("hidden");
       txt.textContent = "تم رفع الغلاف الخلفي (لتدوير 360°).";
     } catch (err) {
@@ -798,7 +797,7 @@ function openBookWizardModal(book, container, ctx) {
       });
       if (ebookKey && ebookKey !== book?.ebookKey) deleteFromBridge(ebookKey).catch(() => {});
       ebookKey = res.key;
-      ebookUrl = res.url;
+      ebookUrl = safeUrl(res.url);
       document.getElementById("bk-ebook-txt").textContent = `تم الرفع بنجاح: ${res.key}`;
       txt.textContent = "اكتمل الرفع في الخزنة المحمية.";
     } catch (err) {
@@ -828,6 +827,50 @@ function openBookWizardModal(book, container, ctx) {
       }
     }
 
+    const published = document.getElementById("bk-published").checked;
+    const availability = document.getElementById("bk-availability").value;
+    const paperPrice = safeNumber(document.getElementById("bk-price").value, NaN);
+    const oldPaperPriceRaw = document.getElementById("bk-old-price").value.trim();
+    const oldPaperPrice = oldPaperPriceRaw === "" ? null : safeNumber(oldPaperPriceRaw, NaN);
+    const paperStock = safeNumber(document.getElementById("bk-stock").value, NaN);
+    const previewPercent = safeNumber(document.getElementById("bk-preview-pct").value, NaN);
+    const pagesRaw = document.getElementById("bk-pages").value.trim();
+    const pagesCount = pagesRaw === "" ? null : safeNumber(pagesRaw, NaN);
+    const publishYear = safeNumber(document.getElementById("bk-year").value, NaN);
+    const sellsPaper = availability === "both" || availability === "paper_only";
+    if (!Object.prototype.hasOwnProperty.call(AVAILABILITY_MODES, availability)) {
+      switchStep(2);
+      return showToast("حالة توفر غير صالحة.", "warning");
+    }
+    if (!Number.isFinite(paperPrice) || paperPrice < 0 || (sellsPaper && paperPrice <= 0)) {
+      switchStep(2);
+      return showToast("سعر النسخة الورقية يجب أن يكون موجباً عند توفر الكتاب ورقياً، ولا يُقبل السالب أو الصفر.", "warning");
+    }
+    if (oldPaperPrice !== null && (!Number.isFinite(oldPaperPrice) || oldPaperPrice <= paperPrice)) {
+      switchStep(2);
+      return showToast("السعر قبل الخصم يجب أن يكون أكبر من السعر الحالي، أو اتركه فارغاً.", "warning");
+    }
+    if (!Number.isInteger(paperStock) || paperStock < 0) {
+      switchStep(2);
+      return showToast("المخزون الورقي يجب أن يكون عدداً صحيحاً غير سالب.", "warning");
+    }
+    if (!Number.isFinite(previewPercent) || previewPercent < 0 || previewPercent > 100) {
+      switchStep(2);
+      return showToast("نسبة المعاينة يجب أن تكون بين 0 و100%.", "warning");
+    }
+    if (pagesCount !== null && (!Number.isInteger(pagesCount) || pagesCount <= 0)) {
+      switchStep(2);
+      return showToast("عدد الصفحات يجب أن يكون عدداً صحيحاً موجباً، أو اتركه فارغاً.", "warning");
+    }
+    if (!Number.isInteger(publishYear) || publishYear < 1000 || publishYear > new Date().getFullYear() + 5) {
+      switchStep(2);
+      return showToast("سنة الإصدار غير صالحة.", "warning");
+    }
+    if (published && !safeUrl(coverUrl)) {
+      switchStep(3);
+      return showToast("لا يمكن نشر كتاب بلا غلاف أمامي واضح. ارفع الغلاف أولاً أو ألغِ «نشر الكتاب فوراً».", "warning");
+    }
+
     const catObj = AppStore.categories.find((c) => c.id === catSelect.value);
     const branchObj = (catObj?.branches || []).find((br) => br.id === branchSelect.value);
 
@@ -842,21 +885,21 @@ function openBookWizardModal(book, container, ctx) {
       branchName: branchObj?.name || "",
       tags: selectedTags,
       description: document.getElementById("bk-desc").value.trim(),
-      availability: document.getElementById("bk-availability").value,
-      paperPrice: Number(document.getElementById("bk-price").value || 0),
-      oldPaperPrice: Number(document.getElementById("bk-old-price").value || 0) || null,
-      paperStock: Number(document.getElementById("bk-stock").value || 0),
-      previewPercent: Math.min(100, Math.max(0, Number(document.getElementById("bk-preview-pct").value ?? 10))),
-      pagesCount: Number(document.getElementById("bk-pages").value || 0) || null,
-      publishYear: Number(document.getElementById("bk-year").value || new Date().getFullYear()),
+      availability,
+      paperPrice,
+      oldPaperPrice,
+      paperStock,
+      previewPercent,
+      pagesCount,
+      publishYear,
       isbn: document.getElementById("bk-isbn").value.trim(),
-      coverUrl,
+      coverUrl: safeUrl(coverUrl),
       coverKey,
-      backCoverUrl,
+      backCoverUrl: safeUrl(backCoverUrl),
       backCoverKey,
       ebookKey,
-      ebookUrl,
-      published: document.getElementById("bk-published").checked,
+      ebookUrl: safeUrl(ebookUrl),
+      published,
       isFeatured: document.getElementById("bk-featured").checked,
       isKids: document.getElementById("bk-kids").checked,
       isFree: document.getElementById("bk-free").checked,
@@ -933,7 +976,7 @@ function openQuickAuthorSubModal(prefillName, onCreated) {
     st.textContent = "جاري رفع الصورة...";
     try {
       const res = await uploadToBridge(file, "public/avatars");
-      avatarUrl = res.url;
+      avatarUrl = safeUrl(res.url);
       avatarKey = res.key;
       st.textContent = "تم رفع الصورة.";
     } catch (err) {
@@ -948,7 +991,7 @@ function openQuickAuthorSubModal(prefillName, onCreated) {
     const docData = {
       name,
       bio: document.getElementById("qa-bio").value.trim(),
-      avatarUrl,
+      avatarUrl: safeUrl(avatarUrl),
       avatarKey,
       bannerUrl: "",
       bannerKey: "",
@@ -1021,13 +1064,12 @@ function renderAccessoriesList(container, ctx) {
     <div class="entity-cards-list">
       ${state.accessories.map((item) => `
         <article class="glass-card slim-card" data-open-acc="${escapeHtml(item.id)}">
-          ${item.imageUrl
-            ? `<img class="slim-thumb square" src="${escapeHtml(item.imageUrl)}" alt="" />`
+          ${safeUrl(item.imageUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(item.imageUrl))}" alt="" />`
             : `<div class="slim-thumb square"><i data-lucide="sparkles"></i></div>`
           }
           <div class="slim-body">
             <div class="slim-title">${escapeHtml(item.title)}</div>
-            <div class="slim-sub">المخزون: ${item.stock ?? 0}</div>
+            <div class="slim-sub">المخزون: ${safeNumber(item.stock)}</div>
             <div class="slim-meta">
               <span class="badge ${item.active !== false ? "badge-success" : "badge-danger"}">
                 ${item.active !== false ? "ظاهر" : "مخفي"}
@@ -1077,8 +1119,7 @@ function renderAccessoryDetailPage(container, item, ctx) {
 
   container.innerHTML = `
     <section class="glass-card detail-hero-card">
-      ${item.imageUrl
-        ? `<img class="detail-cover-lg" style="height:120px;" src="${escapeHtml(item.imageUrl)}" alt="" />`
+      ${safeUrl(item.imageUrl) ? `<img class="detail-cover-lg" style="height:120px;" src="${escapeHtml(safeUrl(item.imageUrl))}" alt="" />`
         : `<div class="slim-thumb square" style="width:96px;height:96px;"><i data-lucide="sparkles"></i></div>`
       }
       <div style="flex:1;">
@@ -1107,11 +1148,11 @@ function openAccessoryModal(item, container, ctx) {
         </div>
         <div class="form-group">
           <label class="form-label">السعر *</label>
-          <input type="number" step="0.01" min="0" id="acc-price" class="form-control" value="${item?.price ?? 0}" />
+          <input type="number" step="0.01" min="0" id="acc-price" class="form-control" value="${safeNumber(item?.price, 0)}" />
         </div>
         <div class="form-group">
           <label class="form-label">المخزون</label>
-          <input type="number" min="0" id="acc-stock" class="form-control" value="${item?.stock ?? 20}" />
+          <input type="number" min="0" id="acc-stock" class="form-control" value="${safeNumber(item?.stock, 20)}" />
         </div>
         <div class="form-group full-span">
           <label class="form-label">الوصف</label>
@@ -1120,7 +1161,7 @@ function openAccessoryModal(item, container, ctx) {
         <div class="form-group full-span">
           <label class="form-label">صورة المنتج</label>
           <input type="file" id="acc-img-file" accept="image/*" class="form-control" />
-          <small id="acc-img-st" class="form-hint">${imageUrl ? "الصورة الحالية مرفوعة." : ""}</small>
+          <small id="acc-img-st" class="form-hint">${safeUrl(imageUrl) ? "الصورة الحالية مرفوعة." : ""}</small>
         </div>
         <div class="form-group full-span">
           <label class="check-pill"><input type="checkbox" id="acc-active" ${item?.active !== false ? "checked" : ""} /><span>إظهار بالمتجر</span></label>
@@ -1140,7 +1181,7 @@ function openAccessoryModal(item, container, ctx) {
     st.textContent = "جاري الرفع...";
     try {
       const res = await uploadToBridge(file, "public/accessories");
-      imageUrl = res.url;
+      imageUrl = safeUrl(res.url);
       imageKey = res.key;
       st.textContent = "تم رفع الصورة.";
     } catch (err) {
@@ -1152,13 +1193,17 @@ function openAccessoryModal(item, container, ctx) {
   document.getElementById("btn-acc-save").onclick = async () => {
     const title = document.getElementById("acc-title").value.trim();
     if (!title) return showToast("أدخل اسم الإكسسوار.", "warning");
+    const price = safeNumber(document.getElementById("acc-price").value, NaN);
+    const stock = safeNumber(document.getElementById("acc-stock").value, NaN);
+    if (!Number.isFinite(price) || price <= 0) return showToast("سعر الإكسسوار يجب أن يكون موجباً.", "warning");
+    if (!Number.isInteger(stock) || stock < 0) return showToast("مخزون الإكسسوار يجب أن يكون عدداً صحيحاً غير سالب.", "warning");
 
     const payload = {
       title,
-      price: Number(document.getElementById("acc-price").value || 0),
-      stock: Number(document.getElementById("acc-stock").value || 0),
+      price,
+      stock,
       description: document.getElementById("acc-desc").value.trim(),
-      imageUrl,
+      imageUrl: safeUrl(imageUrl),
       imageKey,
       active: document.getElementById("acc-active").checked,
       updatedAt: serverTimestamp()

@@ -24,6 +24,7 @@ import {
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
   showToast,
   confirmAction,
   renderMorphingDock
@@ -299,9 +300,9 @@ function renderSubtabsStrip(group) {
       type="button"
       role="tab"
       class="subtab-pill ${st.id === activeSubtabId ? "active" : ""}"
-      data-subtab-id="${st.id}"
+      data-subtab-id="${escapeHtml(st.id)}"
     >
-      <i data-lucide="${st.icon}"></i>
+      <i data-lucide="${escapeHtml(st.icon)}"></i>
       <span>${st.label}</span>
     </button>
   `).join("");
@@ -478,8 +479,7 @@ function renderSmartSearchResults() {
 
   els.searchResults.innerHTML = scored.map(({ item }, idx) => `
     <div class="smart-item" data-sr-idx="${idx}">
-      ${item.image
-        ? `<img class="smart-item-thumb" src="${escapeHtml(item.image)}" alt="" />`
+      ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" />`
         : `<div class="smart-item-thumb">${escapeHtml((item.title || "ص").charAt(0))}</div>`
       }
       <div class="smart-item-info">
@@ -566,8 +566,8 @@ onAuthStateChanged(auth, async (user) => {
     els.userDisplayName.textContent = access.displayName;
     els.userEmailText.textContent = access.email;
 
-    if (access.photoURL) {
-      els.userAvatarImg.src = access.photoURL;
+    if (safeUrl(access.photoURL)) {
+      els.userAvatarImg.src = safeUrl(access.photoURL);
       els.userAvatarImg.classList.remove("hidden");
       els.userAvatarIcon.classList.add("hidden");
     } else {

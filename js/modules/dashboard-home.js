@@ -11,6 +11,7 @@ import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
   formatDateArabic,
   formatCurrency
 } from "../core/ui.js";
@@ -182,8 +183,7 @@ export async function render(container, ctx) {
               const firstImg = o.items?.[0]?.image || "";
               return `
                 <article class="glass-card slim-card" data-open-order="${escapeHtml(o.id)}">
-                  ${firstImg
-                    ? `<img class="slim-thumb" src="${escapeHtml(firstImg)}" alt="" />`
+                  ${safeUrl(firstImg) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(firstImg))}" alt="" />`
                     : `<div class="slim-thumb square"><i data-lucide="receipt"></i></div>`
                   }
                   <div class="slim-body">

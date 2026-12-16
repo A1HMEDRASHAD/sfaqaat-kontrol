@@ -4,6 +4,37 @@ export function refreshIcons(root = document) {
   }
 }
 
+/**
+ * رابط آمن للعرض والحفظ: https فقط. أي بروتوكول آخر
+ * (javascript: / data: / http:) أو قيمة غير صالحة تعود فارغة.
+ */
+export function safeUrl(value, fallback = "") {
+  const raw = String(value ?? "").trim();
+  if (!raw) return fallback;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" ? url.href : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+/**
+ * رقم آمن للعرض والحفظ: القيم النصية/الفاسدة من قاعدة البيانات
+ * لا تُطبع خاماً أبداً (منع XSS عبر الحقول الرقمية).
+ */
+export function safeNumber(value, fallback = 0) {
+  if (value === null || value === undefined || value === "") return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+/** لون سداسي آمن للأنماط المضمّنة؛ غيره يعود للون الهوية. */
+export function safeColor(value, fallback = "#C62828") {
+  const raw = String(value ?? "").trim();
+  return /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : fallback;
+}
+
 export function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -279,8 +310,7 @@ export function attachSmartSearch({
 
     dropdownEl.innerHTML = matches.map((m, idx) => `
       <div class="smart-item" data-idx="${idx}">
-        ${m.image
-          ? `<img class="smart-item-thumb" src="${escapeHtml(m.image)}" alt="" />`
+        ${safeUrl(m.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(m.image))}" alt="" />`
           : `<div class="smart-item-thumb">${escapeHtml((m.title || "ص").charAt(0))}</div>`
         }
         <div class="smart-item-info">
@@ -333,7 +363,7 @@ export function normalizeWhatsAppNumber(raw) {
 }
 
 export function formatBytes(bytes) {
-  const num = Number(bytes || 0);
+  const num = Math.max(0, safeNumber(bytes, 0));
   if (num === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
   const i = Math.min(Math.floor(Math.log(num) / Math.log(1024)), units.length - 1);
@@ -348,7 +378,7 @@ export function formatDateArabic(ts) {
 }
 
 export function formatCurrency(amount, currency = "ر.س") {
-  return `${Number(amount || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
+  return `${safeNumber(amount, 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
 }
 
 export function printInvoiceDocument(html) {

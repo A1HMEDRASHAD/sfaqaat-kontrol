@@ -17,6 +17,8 @@ import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
+  safeNumber,
   showToast,
   openModal,
   closeModal,
@@ -94,8 +96,7 @@ function renderAuthorsList(container, ctx) {
           const verified = a.isVerified || Boolean(a.linkedEmail);
           return `
             <article class="glass-card slim-card" data-open-author="${escapeHtml(a.id)}">
-              ${a.avatarUrl
-                ? `<img class="slim-thumb circle" src="${escapeHtml(a.avatarUrl)}" alt="" />`
+              ${safeUrl(a.avatarUrl) ? `<img class="slim-thumb circle" src="${escapeHtml(safeUrl(a.avatarUrl))}" alt="" />`
                 : `<div class="slim-thumb circle">${escapeHtml((a.name || "م").charAt(0))}</div>`
               }
               <div class="slim-body">
@@ -108,7 +109,7 @@ function renderAuthorsList(container, ctx) {
                 </div>
                 <div class="slim-meta">
                   <span class="badge badge-brand">${count} كتاب</span>
-                  <span class="badge badge-neutral">${a.followersCount || 0} متابع</span>
+                  <span class="badge badge-neutral">${safeNumber(a.followersCount)} متابع</span>
                 </div>
               </div>
               <i data-lucide="chevron-left" class="slim-chevron"></i>
@@ -173,7 +174,7 @@ async function renderAuthorDetailPage(container, au, ctx) {
   ]);
 
   const myBooks = booksList.filter((b) => b.authorId === au.id);
-  const totalReads = myBooks.reduce((s, b) => s + Number(b.readsCount || 0), 0);
+  const totalReads = myBooks.reduce((s, b) => s + safeNumber(b.readsCount), 0);
   const verified = au.isVerified || Boolean(au.linkedEmail);
 
   // جلب مقتطفات الكاتب لإدارتها (إخفاء/إظهار/حذف)
@@ -184,10 +185,9 @@ async function renderAuthorDetailPage(container, au, ctx) {
 
   container.innerHTML = `
     <section class="glass-card" style="overflow:hidden;">
-      <div style="height:128px;background:${au.bannerUrl ? `url('${escapeHtml(au.bannerUrl)}') center/cover` : "linear-gradient(135deg,var(--brand-500),var(--brand-600))"};"></div>
+      ${safeUrl(au.bannerUrl) ? `<img src="${escapeHtml(safeUrl(au.bannerUrl))}" style="width:100%;height:128px;object-fit:cover;display:block;" alt="" />` : `<div style="height:128px;background:linear-gradient(135deg,var(--brand-500),var(--brand-600));"></div>`}
       <div style="padding:0 20px 20px;margin-top:-36px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;">
-        ${au.avatarUrl
-          ? `<img src="${escapeHtml(au.avatarUrl)}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#fff;" alt="" />`
+        ${safeUrl(au.avatarUrl) ? `<img src="${escapeHtml(safeUrl(au.avatarUrl))}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#fff;" alt="" />`
           : `<div style="width:82px;height:82px;border-radius:50%;background:var(--brand-500);color:#fff;font-size:2rem;font-weight:800;display:flex;align-items:center;justify-content:center;border:4px solid #fff;">${escapeHtml((au.name || "م").charAt(0))}</div>`
         }
         <div style="flex:1;min-width:210px;padding-top:38px;">
@@ -207,7 +207,7 @@ async function renderAuthorDetailPage(container, au, ctx) {
 
     <div class="detail-info-grid">
       <div class="info-tile"><small>الأعمال المنشورة</small><strong>${myBooks.length} كتاب</strong></div>
-      <div class="info-tile"><small>المتابعون</small><strong>${au.followersCount || 0}</strong></div>
+      <div class="info-tile"><small>المتابعون</small><strong>${safeNumber(au.followersCount)}</strong></div>
       <div class="info-tile"><small>إجمالي القراءات</small><strong>${totalReads}</strong></div>
       <div class="info-tile"><small>المقتطفات المنشورة</small><strong>${snippets.length}</strong></div>
     </div>
@@ -228,10 +228,10 @@ async function renderAuthorDetailPage(container, au, ctx) {
               </div>
               <p style="font-size:0.9rem;">${escapeHtml(sn.text || "")}</p>
               <div style="display:flex;gap:8px;justify-content:flex-end;">
-                <button type="button" class="btn btn-ghost btn-sm" data-toggle-snip="${sn.id}" data-hidden="${sn.hiddenByAdmin ? "1" : "0"}">
+                <button type="button" class="btn btn-ghost btn-sm" data-toggle-snip="${escapeHtml(sn.id)}" data-hidden="${sn.hiddenByAdmin ? "1" : "0"}">
                   ${sn.hiddenByAdmin ? "إظهار المقتطف" : "إخفاء المقتطف"}
                 </button>
-                <button type="button" class="btn btn-danger btn-sm" data-del-snip="${sn.id}">حذف</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-snip="${escapeHtml(sn.id)}">حذف</button>
               </div>
             </div>
           `).join("")}
@@ -294,12 +294,12 @@ function openAuthorModal(author, container, ctx) {
         <div class="form-group">
           <label class="form-label">الصورة الشخصية</label>
           <input type="file" id="au-avatar-file" accept="image/*" class="form-control" />
-          <small id="au-avatar-st" class="form-hint">${avatarUrl ? "مرفوعة حالياً." : ""}</small>
+          <small id="au-avatar-st" class="form-hint">${safeUrl(avatarUrl) ? "مرفوعة حالياً." : ""}</small>
         </div>
         <div class="form-group">
           <label class="form-label">خلفية البنر (أسلوب X)</label>
           <input type="file" id="au-banner-file" accept="image/*" class="form-control" />
-          <small id="au-banner-st" class="form-hint">${bannerUrl ? "مرفوعة حالياً." : ""}</small>
+          <small id="au-banner-st" class="form-hint">${safeUrl(bannerUrl) ? "مرفوعة حالياً." : ""}</small>
         </div>
         <div class="form-group full-span">
           <label class="form-label">النبذة التعريفية</label>
@@ -324,7 +324,7 @@ function openAuthorModal(author, container, ctx) {
     st.textContent = "جاري الرفع...";
     try {
       const res = await uploadToBridge(file, "public/avatars");
-      avatarUrl = res.url;
+      avatarUrl = safeUrl(res.url);
       avatarKey = res.key;
       st.textContent = "تم رفع الصورة.";
     } catch (err) { st.textContent = err.message; }
@@ -337,7 +337,7 @@ function openAuthorModal(author, container, ctx) {
     st.textContent = "جاري رفع البنر...";
     try {
       const res = await uploadToBridge(file, "public/avatars");
-      bannerUrl = res.url;
+      bannerUrl = safeUrl(res.url);
       bannerKey = res.key;
       st.textContent = "تم رفع خلفية البنر.";
     } catch (err) { st.textContent = err.message; }
@@ -354,15 +354,15 @@ function openAuthorModal(author, container, ctx) {
       linkedEmail,
       isVerified: document.getElementById("au-verified").checked || Boolean(linkedEmail),
       bio: document.getElementById("au-bio").value.trim(),
-      avatarUrl,
+      avatarUrl: safeUrl(avatarUrl),
       avatarKey,
-      bannerUrl,
+      bannerUrl: safeUrl(bannerUrl),
       bannerKey,
       socialLinks: {
-        facebook: document.getElementById("au-fb").value.trim(),
-        instagram: document.getElementById("au-ig").value.trim(),
-        x: document.getElementById("au-x").value.trim(),
-        tiktok: document.getElementById("au-tt").value.trim()
+        facebook: safeUrl(document.getElementById("au-fb").value.trim()),
+        instagram: safeUrl(document.getElementById("au-ig").value.trim()),
+        x: safeUrl(document.getElementById("au-x").value.trim()),
+        tiktok: safeUrl(document.getElementById("au-tt").value.trim())
       },
       updatedAt: serverTimestamp()
     };

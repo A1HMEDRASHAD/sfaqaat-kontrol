@@ -16,6 +16,7 @@ import { AppStore, savePublicSettings } from "../core/store.js";
 import {
   refreshIcons,
   escapeHtml,
+  safeUrl,
   showToast,
   openModal,
   closeModal,
@@ -135,7 +136,7 @@ function renderEventsSection() {
             const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.event;
             return `
               <div class="glass-card section-card" style="display:flex;flex-direction:column;gap:10px;">
-                ${ev.imageUrl ? `<img src="${escapeHtml(ev.imageUrl)}" style="width:100%;height:150px;object-fit:cover;border-radius:12px;" alt="" />` : ""}
+                ${safeUrl(ev.imageUrl) ? `<img src="${escapeHtml(safeUrl(ev.imageUrl))}" style="width:100%;height:150px;object-fit:cover;border-radius:12px;" alt="" />` : ""}
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <span class="badge ${meta.cls}">${meta.label}</span>
                   <span class="badge ${ev.active !== false ? "badge-success" : "badge-danger"}">
@@ -149,11 +150,11 @@ function renderEventsSection() {
                   ${ev.boothNumber ? `<div>رقم الجناح: <strong>${escapeHtml(ev.boothNumber)}</strong></div>` : ""}
                 </div>
                 <div class="actions-inline" style="margin-top:auto;padding-top:8px;">
-                  <button class="btn btn-ghost btn-sm" data-edit-event="${ev.id}">
+                  <button class="btn btn-ghost btn-sm" data-edit-event="${escapeHtml(ev.id)}">
                     <i data-lucide="pencil"></i>
                     <span>تعديل</span>
                   </button>
-                  <button class="btn btn-danger btn-sm" data-delete-event="${ev.id}">
+                  <button class="btn btn-danger btn-sm" data-delete-event="${escapeHtml(ev.id)}">
                     <i data-lucide="trash-2"></i>
                     <span>حذف</span>
                   </button>
@@ -248,7 +249,7 @@ function openEventModal(ev, container) {
         <div class="form-group full-span">
           <label class="form-label">صورة الفعالية أو البنر</label>
           <input type="file" id="ev-image-file" accept="image/*" class="form-control" />
-          <small id="ev-img-status" class="form-hint">${imageUrl ? "الصورة الحالية مرفوعة." : ""}</small>
+          <small id="ev-img-status" class="form-hint">${safeUrl(imageUrl) ? "الصورة الحالية مرفوعة." : ""}</small>
         </div>
         <div class="form-group full-span">
           <label class="check-pill">
@@ -277,7 +278,7 @@ function openEventModal(ev, container) {
     status.textContent = "جاري رفع الصورة...";
     try {
       const res = await uploadToBridge(file, "public/events");
-      imageUrl = res.url;
+      imageUrl = safeUrl(res.url);
       imageKey = res.key;
       status.textContent = "تم رفع الصورة بنجاح.";
     } catch (err) {
@@ -302,8 +303,8 @@ function openEventModal(ev, container) {
       boothNumber: document.getElementById("ev-booth").value.trim(),
       description: document.getElementById("ev-desc").value.trim(),
       ctaText: document.getElementById("ev-cta-text").value.trim(),
-      ctaUrl: document.getElementById("ev-cta-url").value.trim(),
-      imageUrl,
+      ctaUrl: safeUrl(document.getElementById("ev-cta-url").value.trim()),
+      imageUrl: safeUrl(imageUrl),
       imageKey,
       active: document.getElementById("ev-active").checked,
       updatedAt: serverTimestamp()
@@ -359,9 +360,9 @@ function renderSettingsSection() {
             <label class="form-label">شعار المنصة (رفع يدوي من الجهاز)</label>
             <div class="upload-box">
               <div class="upload-preview-row">
-                <img id="set-logo-preview" class="brand-logo-img ${s.logoUrl ? "" : "hidden"}" src="${escapeHtml(s.logoUrl || "")}" alt="" />
+                <img id="set-logo-preview" class="brand-logo-img ${safeUrl(s.logoUrl) ? "" : "hidden"}" src="${escapeHtml(safeUrl(s.logoUrl || ""))}" alt="" />
                 <input type="file" id="set-logo-file" accept="image/*" class="form-control" style="flex:1;" />
-                ${s.logoUrl ? `
+                ${safeUrl(s.logoUrl) ? `
                   <button type="button" id="btn-remove-logo" class="btn btn-danger btn-sm">
                     <i data-lucide="trash-2"></i>
                     <span>إزالة</span>
@@ -528,10 +529,10 @@ function bindSettingsSection(container) {
       try {
         const res = await uploadToBridge(file, "public/brand");
         if (pendingLogoKey) deleteFromBridge(pendingLogoKey).catch(() => {});
-        pendingLogoUrl = res.url;
+        pendingLogoUrl = safeUrl(res.url);
         pendingLogoKey = res.key;
         const preview = container.querySelector("#set-logo-preview");
-        preview.src = pendingLogoUrl;
+        preview.src = safeUrl(pendingLogoUrl);
         preview.classList.remove("hidden");
         status.textContent = "تم رفع الشعار. اضغط «حفظ جميع إعدادات المنصة» لاعتماده.";
         showToast("تم رفع الشعار بنجاح.", "success");
@@ -576,7 +577,7 @@ function bindSettingsSection(container) {
     const supportRaw = container.querySelector("#set-wa-support").value.trim();
 
     await savePublicSettings({
-      logoUrl: pendingLogoUrl,
+      logoUrl: safeUrl(pendingLogoUrl),
       logoKey: pendingLogoKey,
       currency: container.querySelector("#set-currency").value.trim() || "ر.س",
       salesWhatsapp: salesRaw ? normalizeWhatsAppNumber(salesRaw) : "",
@@ -584,26 +585,26 @@ function bindSettingsSection(container) {
       announcementBar: {
         enabled: container.querySelector("#set-ann-enabled").checked,
         text: container.querySelector("#set-ann-text").value.trim(),
-        linkUrl: container.querySelector("#set-ann-link").value.trim()
+        linkUrl: safeUrl(container.querySelector("#set-ann-link").value.trim())
       },
       visibility,
       appLinks: {
-        webBaseUrl: container.querySelector("#set-web-url").value.trim().replace(/\/+$/, ""),
+        webBaseUrl: safeUrl(container.querySelector("#set-web-url").value.trim().replace(/\/+$/, "")).replace(/\/+$/, ""),
         googlePlayEnabled: container.querySelector("#set-gp-on").checked,
-        googlePlayUrl: container.querySelector("#set-gp-url").value.trim(),
+        googlePlayUrl: safeUrl(container.querySelector("#set-gp-url").value.trim()),
         appGalleryEnabled: container.querySelector("#set-ag-on").checked,
-        appGalleryUrl: container.querySelector("#set-ag-url").value.trim(),
+        appGalleryUrl: safeUrl(container.querySelector("#set-ag-url").value.trim()),
         directApkEnabled: container.querySelector("#set-apk-on").checked,
-        directApkUrl: container.querySelector("#set-apk-url").value.trim(),
+        directApkUrl: safeUrl(container.querySelector("#set-apk-url").value.trim()),
         deepLinkScheme: AppStore.publicSettings.appLinks?.deepLinkScheme || "safaqat://"
       },
       socialLinks: {
-        facebook: container.querySelector("#soc-fb").value.trim(),
-        instagram: container.querySelector("#soc-ig").value.trim(),
-        x: container.querySelector("#soc-x").value.trim(),
-        tiktok: container.querySelector("#soc-tt").value.trim(),
-        youtube: container.querySelector("#soc-yt").value.trim(),
-        telegram: container.querySelector("#soc-tg").value.trim()
+        facebook: safeUrl(container.querySelector("#soc-fb").value.trim()),
+        instagram: safeUrl(container.querySelector("#soc-ig").value.trim()),
+        x: safeUrl(container.querySelector("#soc-x").value.trim()),
+        tiktok: safeUrl(container.querySelector("#soc-tt").value.trim()),
+        youtube: safeUrl(container.querySelector("#soc-yt").value.trim()),
+        telegram: safeUrl(container.querySelector("#soc-tg").value.trim())
       }
     });
 
@@ -636,7 +637,7 @@ function renderPagesSection() {
               <textarea class="form-control" style="min-height:150px;" id="pg-content-${p.id}" placeholder="اكتب نص ${escapeHtml(p.title)} هنا...">${escapeHtml(data.content || "")}</textarea>
             </div>
             <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-              <button class="btn btn-primary btn-sm" data-save-page="${p.id}">
+              <button class="btn btn-primary btn-sm" data-save-page="${escapeHtml(p.id)}">
                 <i data-lucide="save"></i>
                 <span>حفظ الصفحة</span>
               </button>

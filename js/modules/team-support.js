@@ -3,7 +3,6 @@ import {
   collection,
   doc,
   getDocs,
-  setDoc,
   addDoc,
   updateDoc,
   deleteDoc,
@@ -22,9 +21,8 @@ import {
 import {
   refreshIcons,
   escapeHtml,
+  safeNumber,
   showToast,
-  openModal,
-  closeModal,
   confirmAction,
   formatDateArabic
 } from "../core/ui.js";
@@ -101,11 +99,7 @@ async function renderCurrent(container, ctx) {
 
 function renderList(container, ctx) {
   const tabs = getAllowedTabs();
-  ctx.setHeadingActions?.(
-    state.tab === "staff" && isAdminOrDev()
-      ? `<button type="button" class="btn btn-primary btn-sm" id="btn-new-staff-top"><i data-lucide="user-plus"></i><span>موظف جديد</span></button>`
-      : ""
-  );
+  ctx.setHeadingActions?.("");
 
   container.innerHTML = `
     <div class="filter-pills-row">
@@ -130,7 +124,6 @@ function renderList(container, ctx) {
     });
   });
 
-  document.getElementById("btn-new-staff-top")?.addEventListener("click", () => openStaffModal(null, container, ctx));
 
   container.querySelectorAll("[data-open-ts]").forEach((card) => {
     card.addEventListener("click", () => {
@@ -145,7 +138,7 @@ function renderList(container, ctx) {
 
 function renderStaffCards() {
   if (state.staff.length === 0) {
-    return `<div class="glass-card empty-state"><i data-lucide="users"></i><p>لا يوجد موظفون مضافون حالياً.</p></div>`;
+    return `<div class="glass-card empty-state"><i data-lucide="users"></i><p>لا حسابات موظفين قديمة. منح صلاحيات الكنترول موقوف؛ الدخول لأحمد ونازلي فقط.</p></div>`;
   }
   return `
     <div class="entity-cards-list">
@@ -174,7 +167,6 @@ function renderStaffDetail(container, st, ctx) {
   ctx.setHeadingActions?.("");
   ctx.setContextualDock?.([
     { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
-    { id: "edit", label: "تعديل الصلاحيات", icon: "sliders", variant: "primary", onClick: () => openStaffModal(st, container, ctx) },
     {
       id: "del",
       label: "حذف",
@@ -207,7 +199,8 @@ function renderStaffDetail(container, st, ctx) {
         <small>المسمى الوظيفي</small>
         <strong>${escapeHtml(st.jobTitle || "موظف")}</strong>
       </div>
-      <strong style="display:block;margin-bottom:8px;">الصلاحيات الممنوحة (${granted.length}):</strong>
+      <p class="form-hint" style="margin-bottom:8px;">هذا حساب قديم بلا أي صلاحية دخول حالياً؛ القائمة للسحب والتنظيف فقط.</p>
+      <strong style="display:block;margin-bottom:8px;">الصلاحيات القديمة المسجلة (${granted.length}):</strong>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${granted.length > 0 ? granted.map((p) => `<span class="badge badge-brand">${p.label}</span>`).join("") : `<span class="text-muted">بدون صلاحيات مفعّلة.</span>`}
       </div>
@@ -216,63 +209,7 @@ function renderStaffDetail(container, st, ctx) {
   refreshIcons(container);
 }
 
-function openStaffModal(staff, container, ctx) {
-  const isEdit = Boolean(staff);
-  openModal({
-    title: isEdit ? `تعديل صلاحيات: ${staff.email}` : "إضافة موظف جديد",
-    icon: "user-cog",
-    bodyHtml: `
-      <div class="form-grid">
-        <div class="form-group full-span"><label class="form-label">البريد الإلكتروني (Google) *</label><input type="email" id="st-em" class="form-control ltr-text" value="${escapeHtml(staff?.email || "")}" ${isEdit ? "readonly" : ""} /></div>
-        <div class="form-group"><label class="form-label">الاسم *</label><input type="text" id="st-nm" class="form-control" value="${escapeHtml(staff?.name || "")}" /></div>
-        <div class="form-group"><label class="form-label">المسمى الوظيفي</label><input type="text" id="st-jt" class="form-control" value="${escapeHtml(staff?.jobTitle || "موظف مبيعات ومتابعة")}" /></div>
-        <div class="form-group full-span">
-          <label class="form-label">اختر الصلاحيات:</label>
-          <div class="check-grid">
-            ${STAFF_PERMISSION_KEYS.map((p) => `
-              <label class="check-pill">
-                <input type="checkbox" class="st-p-cb" value="${p.key}" ${staff?.permissions?.[p.key] ? "checked" : ""} />
-                <span>${p.label}</span>
-              </label>
-            `).join("")}
-          </div>
-        </div>
-        <div class="form-group full-span"><label class="check-pill"><input type="checkbox" id="st-act" ${staff?.active !== false ? "checked" : ""} /><span>الحساب نشط</span></label></div>
-      </div>
-    `,
-    footerHtml: `
-      <button type="button" class="btn btn-ghost" id="btn-st-cancel">إلغاء</button>
-      <button type="button" class="btn btn-primary" id="btn-st-save">حفظ الصلاحيات</button>
-    `
-  });
-
-  document.getElementById("btn-st-cancel").onclick = closeModal;
-  document.getElementById("btn-st-save").onclick = async () => {
-    const email = document.getElementById("st-em").value.trim().toLowerCase();
-    const name = document.getElementById("st-nm").value.trim();
-    if (!email || !email.includes("@") || !name) return showToast("أدخل البريد والاسم.", "warning");
-
-    const permissions = {};
-    document.querySelectorAll(".st-p-cb").forEach((c) => { permissions[c.value] = c.checked; });
-
-    await setDoc(doc(db, "staff_accounts", email), {
-      email,
-      name,
-      jobTitle: document.getElementById("st-jt").value.trim() || "موظف",
-      permissions,
-      active: document.getElementById("st-act").checked,
-      updatedAt: serverTimestamp(),
-      ...(isEdit ? {} : { createdAt: serverTimestamp() })
-    }, { merge: true });
-
-    await logAudit("save_staff", "staff", email, `تحديث صلاحيات الموظف ${name}`);
-    closeModal();
-    showToast("تم حفظ بيانات الموظف.", "success");
-    await loadTab();
-    state.selectedId = email;
-    renderCurrent(container, ctx);
-  };
-}
+// منح صلاحيات الكنترول موقوف بقرار أحمد: الدخول لأحمد ونازلي فقط، فلا نافذة إضافة موظفين.
 
 function renderTicketsCards() {
   if (state.tickets.length === 0) {
@@ -387,11 +324,11 @@ function renderReviewsList() {
             ${state.reviews.slice(0, 30).map((r) => `
               <div class="switch-row" style="align-items:flex-start;">
                 <div>
-                  <strong>${escapeHtml(r.userName || "قارئ")}</strong> <span class="badge badge-brand">${r.rating || 5}/5</span>
+                  <strong>${escapeHtml(r.userName || "قارئ")}</strong> <span class="badge badge-brand">${safeNumber(r.rating, 5)}/5</span>
                   <div class="text-muted" style="font-size:0.78rem;">${escapeHtml(r.bookTitle || "")}</div>
                   <p style="font-size:0.86rem;margin-top:4px;">${escapeHtml(r.text || "")}</p>
                 </div>
-                <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-rv="${r.id}"><i data-lucide="trash-2"></i></button>
+                <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-rv="${escapeHtml(r.id)}"><i data-lucide="trash-2"></i></button>
               </div>
             `).join("")}
           </div>
@@ -408,7 +345,7 @@ function renderReviewsList() {
                   <strong>${escapeHtml(c.userName || "قارئ")}</strong>
                   <p style="font-size:0.86rem;margin-top:4px;">${escapeHtml(c.text || "")}</p>
                 </div>
-                <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-cm="${c.id}"><i data-lucide="trash-2"></i></button>
+                <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-cm="${escapeHtml(c.id)}"><i data-lucide="trash-2"></i></button>
               </div>
             `).join("")}
           </div>

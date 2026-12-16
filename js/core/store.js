@@ -1,3 +1,4 @@
+import { safeUrl, safeNumber, safeColor } from "./ui.js";
 import {
   db,
   doc,
@@ -201,7 +202,7 @@ export async function loadGlobalSettings() {
     AppStore.branding = deepMerge(structuredClone(DEFAULT_BRANDING), brdSnap.data());
   } else if (pubSnap?.exists() && pubSnap.data().logoUrl && !AppStore.branding.logoUrl) {
     // توافق مع الشعار المرفوع مسبقاً
-    AppStore.branding.logoUrl = pubSnap.data().logoUrl;
+    AppStore.branding.logoUrl = safeUrl(pubSnap.data().logoUrl);
     AppStore.branding.logoKey = pubSnap.data().logoKey || "";
   }
 
@@ -258,7 +259,7 @@ export async function loadCategoriesAndTags() {
 
   AppStore.categories = catSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => Number(a.order ?? 999) - Number(b.order ?? 999));
+    .sort((a, b) => safeNumber(a.order, 999) - safeNumber(b.order, 999));
 
   AppStore.tagsIndex = tagSnap?.exists() && Array.isArray(tagSnap.data().tags)
     ? tagSnap.data().tags
@@ -278,7 +279,7 @@ export async function registerTagsToIndex(tags = []) {
 
 function hexToRgba(hex, alpha) {
   const clean = String(hex || "#C62828").replace("#", "");
-  if (clean.length !== 6) return `rgba(198, 40, 40, ${alpha})`;
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `rgba(198, 40, 40, ${alpha})`;
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
@@ -289,22 +290,22 @@ export function applyDynamicThemeAndChrome() {
   const root = document.documentElement;
   const b = AppStore.branding;
 
-  const primary = b.primaryColor || "#C62828";
-  const dark = b.primaryDark || "#A51D24";
+  const primary = safeColor(b.primaryColor);
+  const dark = safeColor(b.primaryDark, "#A51D24");
   root.style.setProperty("--brand-500", primary);
   root.style.setProperty("--brand-600", dark);
   root.style.setProperty("--brand-soft", hexToRgba(primary, 0.1));
   root.style.setProperty("--brand-glow", hexToRgba(primary, 0.26));
-  root.style.setProperty("--glass-blur", `${Number(b.glassBlurPx ?? 22)}px`);
-  root.style.setProperty("--glass-opacity", String(Number(b.glassOpacity ?? 0.78)));
-  root.style.setProperty("--motif-opacity", String(Number(b.motifOpacity ?? 0.055)));
+  root.style.setProperty("--glass-blur", `${Math.min(60, Math.max(0, safeNumber(b.glassBlurPx, 22)))}px`);
+  root.style.setProperty("--glass-opacity", String(Math.min(1, Math.max(0, safeNumber(b.glassOpacity, 0.78)))));
+  root.style.setProperty("--motif-opacity", String(Math.min(1, Math.max(0, safeNumber(b.motifOpacity, 0.055)))));
 
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", primary);
   document.title = AppStore.labels.controlTitle || "صفقات كنترول";
 
   // تحديث الأيقونة المفضلة
-  if (b.faviconUrl) {
-    document.getElementById("dynamic-favicon")?.setAttribute("href", b.faviconUrl);
+  if (safeUrl(b.faviconUrl)) {
+    document.getElementById("dynamic-favicon")?.setAttribute("href", safeUrl(b.faviconUrl));
   }
 
   // الشعار فقط في البانر العلوي بدون نص
@@ -319,10 +320,10 @@ export function applyDynamicThemeAndChrome() {
   if (logoFallback) logoFallback.textContent = shortMark;
   if (authMark) authMark.textContent = shortMark;
 
-  if (b.logoUrl) {
-    if (logoImg) { logoImg.src = b.logoUrl; logoImg.classList.remove("hidden"); }
+  if (safeUrl(b.logoUrl)) {
+    if (logoImg) { logoImg.src = safeUrl(b.logoUrl); logoImg.classList.remove("hidden"); }
     if (logoFallback) logoFallback.classList.add("hidden");
-    if (authImg) { authImg.src = b.logoUrl; authImg.classList.remove("hidden"); }
+    if (authImg) { authImg.src = safeUrl(b.logoUrl); authImg.classList.remove("hidden"); }
     if (authMark) authMark.classList.add("hidden");
   } else {
     if (logoImg) logoImg.classList.add("hidden");
