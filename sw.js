@@ -1,8 +1,9 @@
-const CACHE_NAME = "safaqat-control-v7-perms";
+const CACHE_NAME = "safaqat-control-v8-qa-headers-icons";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./assets/icon.svg",
   "./css/variables.css",
   "./css/layout.css",
   "./css/components.css"

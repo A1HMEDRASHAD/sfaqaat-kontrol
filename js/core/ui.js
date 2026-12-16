@@ -1,7 +1,19 @@
 export function refreshIcons(root = document) {
   if (window.lucide && typeof window.lucide.createIcons === "function") {
     window.lucide.createIcons({ root });
+    return;
   }
+  // Lucide يُحمَّل بـ defer: إن لم يجهز بعد، أعد المحاولة حتى يصل (لا أيقونات مكسورة صامتاً)
+  let tries = 0;
+  const timer = setInterval(() => {
+    tries += 1;
+    if (window.lucide && typeof window.lucide.createIcons === "function") {
+      clearInterval(timer);
+      window.lucide.createIcons({ root });
+    } else if (tries >= 50) {
+      clearInterval(timer);
+    }
+  }, 100);
 }
 
 /**

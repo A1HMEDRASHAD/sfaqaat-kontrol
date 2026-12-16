@@ -1,0 +1,10 @@
+# ترويسات أمان صفقات كنترول (Cloudflare Pages/Workers static assets)
+# لا COOP/COEP هنا عمداً: نافذة دخول Google/Firebase تحتاج opener سليماً.
+# frame-ancestors/X-Frame-Options يمنعان تأطير الكنترول داخل أي موقع (clickjacking)
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), interest-cohort=()
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
