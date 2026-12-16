@@ -13,6 +13,7 @@ import {
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
+import { planAuthorLinkFix } from "../core/author-link-fix.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -59,9 +60,66 @@ async function loadAuthorsData() {
   AppStore.cache.authors = authorsList;
 }
 
+// يربط كل كتاب بمؤلفه المكتوب عليه، ينشئ ملفات المؤلفين الناقصين،
+// ويحذف «غير معروف»/المكرر اليتيم ويخفي أي مؤلف بلا كتب. آمن للتكرار.
+async function applyAuthorLinkFix(container, ctx) {
+  await loadAuthorsData();
+  const plan = planAuthorLinkFix(authorsList, booksList);
+  const total = plan.createNames.length + plan.relink.length + plan.orphans.length;
+  if (!total) {
+    showToast("كل كاتب مرتبط بأعماله، لا شيء يحتاج إصلاحاً.", "success");
+    return;
+  }
+  const ok = await confirmAction({
+    title: "إصلاح ربط المؤلفين",
+    message: `سيُنشأ ${plan.createNames.length} مؤلفاً ناقصاً، ويُعاد ربط ${plan.relink.length} كتاباً بمؤلفه الصحيح، ويُعالج ${plan.orphans.length} مؤلفاً يتيماً (حذف «غير معروف»/المكرر وإخفاء الباقي). لا تُحذف أي كتب.`,
+    confirmText: "نعم، أصلح الربط"
+  });
+  if (!ok) return;
+  try {
+    showToast("جارٍ إصلاح ربط المؤلفين...", "info");
+    const idByName = new Map(authorsList.map((a) => [a.name, a.id]));
+    for (const name of plan.createNames) {
+      const ref = await addDoc(collection(db, "authors"), {
+        name, bio: "", avatarUrl: "", bannerUrl: "", avatarKey: "", bannerKey: "",
+        linkedEmail: "", isVerified: false, followersCount: 0, socialLinks: {},
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      });
+      idByName.set(name, ref.id);
+      await logAudit("create_author", "author", ref.id, `إنشاء مؤلف ناقص أثناء إصلاح الربط: ${name}`);
+    }
+    let batch = writeBatch(db);
+    let ops = 0;
+    const flush = async () => { if (ops) { await batch.commit(); batch = writeBatch(db); ops = 0; } };
+    for (const r of plan.relink) {
+      const toId = r.toId || idByName.get(r.toName);
+      if (!toId) continue;
+      batch.update(doc(db, "books", r.bookId), { authorId: toId, authorName: r.toName, updatedAt: serverTimestamp() });
+      if (++ops >= 400) await flush();
+    }
+    for (const o of plan.orphans) {
+      if (o.action === "delete") batch.delete(doc(db, "authors", o.id));
+      else batch.update(doc(db, "authors", o.id), { hidden: true, updatedAt: serverTimestamp() });
+      if (++ops >= 400) await flush();
+    }
+    await flush();
+    await logAudit("fix_author_links", "author", "", `إصلاح ربط المؤلفين: إنشاء ${plan.createNames.length}، إعادة ربط ${plan.relink.length} كتاباً، معالجة ${plan.orphans.length} يتيماً`);
+    showToast(`تم: أُنشئ ${plan.createNames.length} مؤلفاً وأُعيد ربط ${plan.relink.length} كتاباً وعولج ${plan.orphans.length} يتيماً.`, "success");
+    await loadAuthorsData();
+    renderAuthorsList(container, ctx);
+  } catch (err) {
+    console.error(err);
+    showToast("تعذر إصلاح الربط: " + (err?.message || err), "error");
+  }
+}
+
 function renderAuthorsList(container, ctx) {
   ctx.restoreMainDock?.();
   ctx.setHeadingActions?.(`
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-fix-author-links">
+      <i data-lucide="link-2"></i>
+      <span>إصلاح ربط المؤلفين</span>
+    </button>
     <button type="button" class="btn btn-primary btn-sm" id="btn-new-author-top">
       <i data-lucide="user-plus"></i>
       <span>إضافة مؤلف</span>
@@ -121,6 +179,7 @@ function renderAuthorsList(container, ctx) {
   `;
 
   document.getElementById("btn-new-author-top")?.addEventListener("click", () => openAuthorModal(null, container, ctx));
+  document.getElementById("btn-fix-author-links")?.addEventListener("click", () => applyAuthorLinkFix(container, ctx));
 
   const searchEl = container.querySelector("#authors-smart-filter");
   searchEl?.addEventListener("input", (e) => {
