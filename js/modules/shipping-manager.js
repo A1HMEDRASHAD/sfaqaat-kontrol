@@ -5,6 +5,7 @@ import {
   mergeSeedZones, normalizeZone, filterZones, applyBulk, validateZone,
   isConfigured, zoneStats
 } from "../core/shipping-zones.js";
+import { searchZones, groupZones, zoneLabel } from "../core/zone-search.js";
 import { refreshIcons, escapeHtml, showToast, confirmAction, openModal, closeModal } from "../core/ui.js";
 
 /* إعدادات الشحن للإدارة: مصر بمحافظاتها ومدنها والدول العربية بمناطقها
@@ -83,23 +84,16 @@ function paint(container, ctx) {
         <span class="badge badge-neutral">الدول: ${stats.countries.length}</span>
       </div>
       <div class="form-grid">
-        <div class="form-group">
-          <label class="form-label" for="ship-q"><i data-lucide="search"></i><span>بحث</span></label>
-          <input id="ship-q" class="form-control" type="search" placeholder="مدينة أو محافظة أو دولة…" value="${escapeHtml(filters.q)}" />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="ship-country"><span>الدولة</span></label>
-          <select id="ship-country" class="form-control">
-            <option value="">كل الدول</option>
-            ${stats.countries.map((c) => `<option ${c === filters.country ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="ship-region"><span>المحافظة/المنطقة</span></label>
-          <select id="ship-region" class="form-control">
-            <option value="">كل المحافظات/المناطق</option>
-            ${regions.map((r) => `<option ${r === filters.region ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
-          </select>
+        <div class="form-group" style="grid-column:span 2;">
+          <label class="form-label" for="ship-q"><i data-lucide="search"></i><span>ابحث عن منطقة</span></label>
+          <div class="zone-search" data-zone-search="ship-q">
+            <div class="zone-search-input-wrap"><i data-lucide="search"></i>
+              <input id="ship-q" class="form-control zone-search-input" type="search" role="combobox" aria-expanded="false" aria-controls="ship-q-list" aria-autocomplete="list" autocomplete="off" placeholder="اكتب مدينة أو محافظة أو بلداً…" value="${escapeHtml(filters.q)}" />
+              <button type="button" class="zone-search-clear" data-zone-clear aria-label="مسح البحث">×</button>
+            </div>
+            <div id="ship-q-list" class="zone-search-list hidden" role="listbox"></div>
+          </div>
+          ${filters.country || filters.region ? `<div class="zone-search-selected"><i data-lucide="map-pin"></i><span>${escapeHtml([filters.country, filters.region].filter(Boolean).join(" — "))}</span></div>` : ""}
         </div>
         <div class="form-group">
           <label class="form-label" for="ship-state"><span>الحالة</span></label>
@@ -256,12 +250,15 @@ function openTest(container, ctx) {
     title: "معاينة واختبار عنوان شحن", icon: "flask-conical", size: "lg",
     bodyHtml: `<p class="form-hint">معاينة خادمية فقط عبر الجسر: لا طلب ولا إرسال لأي عميل.</p>
       <div class="form-grid">
-        <div class="form-group"><label class="form-label" for="zt-country"><span>الدولة</span></label>
-          <input id="zt-country" class="form-control" value="${escapeHtml(filters.country || "مصر")}" /></div>
-        <div class="form-group"><label class="form-label" for="zt-region"><span>المحافظة/المنطقة</span></label>
-          <input id="zt-region" class="form-control" value="${escapeHtml(filters.region)}" /></div>
-        <div class="form-group"><label class="form-label" for="zt-city"><span>المدينة</span></label>
-          <input id="zt-city" class="form-control" /></div>
+        <div class="form-group" style="grid-column:1/-1;"><label class="form-label" for="zt-zone"><span>ابحث عن منطقة الاختبار</span></label>
+          <div class="zone-search" data-zone-search="zt-zone">
+            <div class="zone-search-input-wrap"><i data-lucide="search"></i>
+              <input id="zt-zone" class="form-control zone-search-input" type="search" role="combobox" aria-expanded="false" aria-controls="zt-zone-list" aria-autocomplete="list" autocomplete="off" placeholder="اكتب مدينة أو محافظة أو بلداً…" />
+              <button type="button" class="zone-search-clear" data-zone-clear aria-label="مسح">×</button>
+            </div>
+            <div id="zt-zone-list" class="zone-search-list hidden" role="listbox"></div>
+          </div>
+        </div>
         <div class="form-group"><label class="form-label" for="zt-qty"><span>عدد المنتجات للمعاينة</span></label>
           <input id="zt-qty" class="form-control" type="number" min="1" step="1" value="1" /></div>
       </div>
@@ -269,12 +266,15 @@ function openTest(container, ctx) {
     footerHtml: `<button type="button" class="btn btn-ghost" id="zt-cancel"><span>إغلاق</span></button>
       <button type="button" class="btn btn-primary" id="zt-go"><i data-lucide="flask-conical"></i><span>اختبار</span></button>`
   });
+  let testSel = { country: filters.country || "مصر", region: filters.region || "", city: "" };
+  bindZoneCombobox(document, "zt-zone", zones, (z) => {
+    testSel = z ? { country: z.country, region: z.region || "", city: z.city || "" } : { country: "", region: "", city: "" };
+  });
+  refreshIcons(document.getElementById("zt-zone")?.closest(".form-grid"));
   document.getElementById("zt-cancel").onclick = closeModal;
   document.getElementById("zt-go").onclick = async (ev) => {
     const payload = {
-      country: document.getElementById("zt-country").value.trim(),
-      region: document.getElementById("zt-region").value.trim(),
-      city: document.getElementById("zt-city").value.trim(),
+      country: testSel.country, region: testSel.region, city: testSel.city,
       items: [{ id: "preview", qty: Math.max(1, Number(document.getElementById("zt-qty").value) || 1) }]
     };
     const box = document.getElementById("zt-result");
@@ -294,17 +294,59 @@ function openTest(container, ctx) {
   };
 }
 
+function bindZoneCombobox(scope, id, allZones, onPick, onType = null) {
+  const wrap = scope.querySelector(`[data-zone-search="${id}"]`);
+  const input = wrap?.querySelector(`#${id}`), list = wrap?.querySelector(`#${id}-list`);
+  if (!wrap || !input || !list) return;
+  let results = [], active = -1, debounce = null;
+  const close = () => { list.classList.add("hidden"); input.setAttribute("aria-expanded", "false"); active = -1; };
+  const paint = () => {
+    const q = input.value.trim();
+    results = searchZones(allZones.map((z) => ({ ...z, countryName: z.country })), q, 30);
+    if (!q) list.innerHTML = `<div class="zone-search-empty">ابدأ بكتابة اسم مدينة أو محافظة أو بلد، وسنقترح المناطق المطابقة.</div>`;
+    else if (!results.length) list.innerHTML = `<div class="zone-search-empty">لا منطقة مطابقة لـ«${escapeHtml(q)}». جرّب بلا همزات.</div>`;
+    else {
+      let idx = 0;
+      list.innerHTML = groupZones(results).map((g) => `
+        <div class="zone-search-group">${escapeHtml([g.country, g.region].filter(Boolean).join(" — "))}</div>
+        ${g.zones.map((z) => `<button type="button" class="zone-search-option" role="option" id="${id}-opt-${idx}" data-zone-idx="${idx++}" aria-selected="false">
+          <i data-lucide="map-pin"></i><span><strong>${escapeHtml(z.city || z.region || z.country)}</strong>
+          <small>${escapeHtml(zoneLabel(z))}${z.price === null || z.price === undefined ? " • غير مضبوطة السعر" : ""}</small></span></button>`).join("")}`).join("");
+      list.querySelectorAll("[data-zone-idx]").forEach((b) => b.addEventListener("pointerdown", (e) => {
+        e.preventDefault(); const z = results[Number(b.dataset.zoneIdx)]; input.value = zoneLabel(z); close(); onPick(z);
+      }));
+    }
+    list.classList.remove("hidden"); input.setAttribute("aria-expanded", "true"); refreshIcons(list);
+  };
+  input.addEventListener("focus", paint);
+  input.addEventListener("input", () => {
+    active = -1; paint();
+    if (onType) { clearTimeout(debounce); debounce = setTimeout(() => onType(input.value.trim()), 600); }
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return close();
+    if (!results.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); paint();
+      active = e.key === "ArrowDown" ? Math.min(results.length - 1, active + 1) : Math.max(0, active - 1);
+      list.querySelectorAll(".zone-search-option").forEach((o, i) => o.setAttribute("aria-selected", i === active ? "true" : "false"));
+      list.querySelector(`#${id}-opt-${active}`)?.scrollIntoView({ block: "nearest" });
+      input.setAttribute("aria-activedescendant", `${id}-opt-${active}`);
+    } else if (e.key === "Enter" && active >= 0) {
+      e.preventDefault(); const z = results[active]; input.value = zoneLabel(z); close(); onPick(z);
+    }
+  });
+  wrap.querySelector("[data-zone-clear]")?.addEventListener("click", () => { input.value = ""; close(); onPick(null); input.focus(); });
+  document.addEventListener("pointerdown", (e) => { if (!wrap.contains(e.target)) close(); }, { once: true });
+}
 function bind(container, ctx, filtered) {
   const rerender = () => paint(container, ctx);
   container.querySelector("#ship-reload")?.addEventListener("click", () => render(container, ctx));
-  let debounce = null;
-  container.querySelector("#ship-q")?.addEventListener("input", (e) => {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => { filters.q = e.target.value; page = 0; rerender();
-      const el = container.querySelector("#ship-q"); el?.focus(); el?.setSelectionRange(el.value.length, el.value.length); }, 250);
-  });
-  container.querySelector("#ship-country")?.addEventListener("change", (e) => { filters.country = e.target.value; filters.region = ""; page = 0; rerender(); });
-  container.querySelector("#ship-region")?.addEventListener("change", (e) => { filters.region = e.target.value; page = 0; rerender(); });
+  bindZoneCombobox(container, "ship-q", zones, async (z) => {
+    if (!z) { filters.q = ""; filters.country = ""; filters.region = ""; }
+    else { filters.q = z.city || z.region || z.country; filters.country = z.country; filters.region = z.region || ""; }
+    page = 0; rerender();
+  }, (q) => { filters.q = q; filters.country = ""; filters.region = ""; page = 0; });
   container.querySelector("#ship-state")?.addEventListener("change", (e) => { filters.state = e.target.value; page = 0; rerender(); });
   container.querySelector("#ship-prev")?.addEventListener("click", () => { page--; rerender(); });
   container.querySelector("#ship-next")?.addEventListener("click", () => { page++; rerender(); });

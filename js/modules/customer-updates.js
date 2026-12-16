@@ -295,7 +295,7 @@ function normalizeOrder(o) {
     uid: pick(o.userId, o.uid, o.customer?.uid, o.customerUid),
     status: pick(o.status, "pending"),
     paymentStatus: pick(o.paymentStatus, o.payment?.status, o.paymentState),
-    paymentMethod: pick(o.paymentMethodName, o.paymentMethod, o.payment?.method),
+    paymentMethod: pick(o.paymentMethodName, o.paymentMethod, o.payment?.method, o.paymentMode), paymentMode: pick(o.paymentMode), paypalTxn: pick(o.paypalCaptureId, o.paymentId, o.paypalOrderId),
     invoiceNumber: invoiceNumberOf(o, code, o.id),
     currency: currencyCodeOf(o),
     invoiceStatus: pick(o.invoiceStatus, o.invoice?.status),
@@ -322,7 +322,7 @@ function normalizeSubscription(o) {
     uid: pick(o.userId, o.uid, o.customer?.uid),
     status: pick(o.status, "pending_verification"),
     paymentStatus: pick(o.paymentStatus, o.payment?.status),
-    paymentMethod: pick(o.paymentMethodName, o.paymentMethod),
+    paymentMethod: pick(o.paymentMethodName, o.paymentMethod, o.paymentMode), paymentMode: pick(o.paymentMode), paypalTxn: pick(o.paypalCaptureId, o.paymentId, o.paypalOrderId),
     invoiceNumber: invoiceNumberOf(o, code, o.id),
     currency: currencyCodeOf(o),
     invoiceStatus: pick(o.invoiceStatus),
@@ -949,7 +949,8 @@ function renderDetail(detailEl, body, container, ctx) {
         <div class="info-tile"><small>العنوان</small><strong>${escapeHtml(entry.address || "—")}</strong></div>
         ${entry.kind !== "customer" ? `
           <div class="info-tile"><small>الإجمالي</small><strong class="text-brand">${formatCurrency(entry.total || 0, currencyLabel(entry.currency || currencyCodeOf(entry.raw || {})))}</strong></div>
-          <div class="info-tile"><small>حالة الدفع</small><strong>${payMeta ? `<span class="badge ${payMeta.cls}">${payMeta.label}</span>` : escapeHtml(entry.paymentMethod || "غير مسجلة")}</strong></div>
+          <div class="info-tile"><small>طريقة الدفع</small><strong>${escapeHtml(String(entry.paymentMode || entry.paymentMethod || "").toLowerCase().includes("paypal") ? "PayPal" : String(entry.paymentMode || "").toLowerCase().includes("cod") || String(entry.paymentMode || "").toLowerCase().includes("whatsapp") ? "الدفع عند الاستلام" : entry.paymentMethod || "غير مسجلة")}</strong>${entry.paypalTxn ? `<small class="ltr-text">رقم عملية PayPal: ${escapeHtml(entry.paypalTxn)}</small>` : ""}</div>
+          <div class="info-tile"><small>حالة الدفع</small><strong>${payMeta ? `<span class="badge ${payMeta.cls}">${payMeta.label}</span>` : escapeHtml(entry.paymentStatus || "قيد الانتظار")}</strong></div>
           <div class="info-tile"><small>الفاتورة</small><strong class="ltr-text">${escapeHtml(entry.invoiceNumber || "—")}</strong>${entry.invoiceStatus ? `<small>${escapeHtml(entry.invoiceStatus)}</small>` : ""}</div>
         ` : ""}
         ${entry.kind === "order" ? `<div class="info-tile"><small>عدد المنتجات</small><strong>${entry.itemsCount || 0}</strong></div>` : ""}

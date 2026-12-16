@@ -123,8 +123,9 @@ export function mergeSeedZones(saved) {
   return [...byId.values()];
 }
 
+import { normalizeArabic } from "./zone-search.js";
 export function filterZones(zones, { q = "", country = "", region = "", state = "" } = {}) {
-  const needle = String(q).trim().toLowerCase();
+  const needle = normalizeArabic(q);
   return (zones || []).filter((z) => {
     if (country && z.country !== country) return false;
     if (region && z.region !== region) return false;
@@ -132,7 +133,7 @@ export function filterZones(zones, { q = "", country = "", region = "", state = 
     if (state === "unconfigured" && isConfigured(z)) return false;
     if (state === "enabled" && !z.enabled) return false;
     if (state === "blocked" && !z.blocked) return false;
-    if (needle && !`${z.name} ${z.country} ${z.region} ${z.city}`.toLowerCase().includes(needle)) return false;
+    if (needle && !normalizeArabic(`${z.name} ${z.country} ${z.region} ${z.city}`).includes(needle)) return false;
     return true;
   });
 }

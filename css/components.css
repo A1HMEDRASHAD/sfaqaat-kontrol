@@ -922,3 +922,20 @@ textarea.form-control { min-height: 88px; resize: vertical; }
 .bulk-bar .btn { border-radius: var(--radius-pill); }
 .slim-card.is-selected { box-shadow: 0 0 0 2px var(--brand-500), var(--glass-shadow-lg); border-color: rgba(198,40,40,.45); }
 .book-select-box { width: 24px; height: 24px; flex-shrink: 0; accent-color: var(--brand-500); border-radius: 50%; cursor: pointer; }
+
+/* بحث منطقة الشحن الأنيق — هوية الدار الزجاجية */
+.zone-search{position:relative}
+.zone-search-input-wrap{position:relative}
+.zone-search-input-wrap>svg,.zone-search-input-wrap>i{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);width:19px;height:19px;color:var(--brand-500,#C62828);pointer-events:none}
+.zone-search-input{padding-inline-start:44px!important;padding-inline-end:42px!important;border-radius:18px!important;background:rgba(255,255,255,.86)!important;backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 8px 24px rgba(90,20,20,.07)}
+.zone-search-clear{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;border-radius:50%;background:var(--brand-soft,rgba(198,40,40,.1));color:var(--brand-600,#A51D24);cursor:pointer;font-size:18px;line-height:1}
+.zone-search-list{position:absolute;z-index:80;inset-inline:0;top:calc(100% + 8px);max-height:min(52vh,380px);overflow:auto;padding:8px;border-radius:22px;border:1px solid var(--glass-border,rgba(34,24,24,.08));background:rgba(255,252,248,.97);backdrop-filter:blur(20px) saturate(1.25);box-shadow:0 24px 60px rgba(70,18,18,.20)}
+.zone-search-group{padding:9px 12px 5px;color:var(--brand-600,#A51D24);font-size:.78rem;font-weight:800}
+.zone-search-option{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:9px 12px;border:0;border-radius:16px;background:transparent;color:inherit;text-align:start;cursor:pointer;font:inherit}
+.zone-search-option svg{width:18px;height:18px;color:var(--brand-500,#C62828);flex:none}
+.zone-search-option strong{display:block;line-height:1.45}
+.zone-search-option small{display:block;color:var(--text-muted,#7a6a58);line-height:1.5}
+.zone-search-option[aria-selected="true"],.zone-search-option:hover{background:linear-gradient(135deg,var(--brand-soft,rgba(198,40,40,.1)),rgba(255,255,255,.75));outline:1px solid var(--brand-border,rgba(198,40,40,.22))}
+.zone-search-empty{padding:22px 14px;text-align:center;color:var(--text-muted,#7a6a58);line-height:1.8}
+.zone-search-selected{display:flex;align-items:center;gap:8px;margin-top:9px;padding:10px 13px;border-radius:16px;background:var(--brand-soft,rgba(198,40,40,.1));border:1px solid var(--brand-border,rgba(198,40,40,.22));color:var(--brand-600,#A51D24);font-weight:700;line-height:1.6}
+@media(max-width:560px){.zone-search-list{max-height:46vh;border-radius:20px}.zone-search-option{min-height:56px}}
