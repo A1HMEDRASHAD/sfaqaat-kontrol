@@ -179,7 +179,7 @@ function renderBooksList(container, ctx) {
       </div>
     </div>
 
-    <div class="glass-card section-card" style="padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+    <div class="glass-card bulk-bar">
       <strong>المحدد: ${state.selectedIds.size}</strong>
       <button type="button" class="btn btn-ghost btn-sm" id="btn-select-all-books">تحديد الكل</button>
       <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-book-selection" ${state.selectedIds.size ? "" : "disabled"}>إلغاء التحديد</button>
@@ -198,8 +198,8 @@ function renderBooksList(container, ctx) {
         ${filtered.map((b) => {
           const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
           return `
-            <article class="glass-card slim-card" data-open-book="${escapeHtml(b.id)}" style="${state.selectedIds.has(b.id) ? "outline:2px solid var(--brand-500);outline-offset:2px;" : ""}">
-              <input type="checkbox" data-select-book="${escapeHtml(b.id)}" ${state.selectedIds.has(b.id) ? "checked" : ""} aria-label="تحديد الكتاب" style="width:22px;height:22px;flex-shrink:0;accent-color:var(--brand-500);" />
+            <article class="glass-card slim-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}">
+              <input type="checkbox" data-select-book="${escapeHtml(b.id)}" ${state.selectedIds.has(b.id) ? "checked" : ""} aria-label="تحديد الكتاب" class="book-select-box" />
               ${safeUrl(b.coverUrl) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" loading="lazy" />`
                 : `<div class="slim-thumb"><i data-lucide="book"></i></div>`
               }
