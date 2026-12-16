@@ -32,6 +32,7 @@ import {
  * عقد الجسر (ثابت، لا يُخترع غيره هنا إلا تنزيل PDF الاختياري):
  *   GET  /notifications/status | /notifications/templates | /notifications/log?limit=100
  *   PUT  /notifications/templates {templates} | /notifications/settings {settings}
+ *   GET/PUT /notifications/provider-config | POST /notifications/provider-config/test (للمطور فقط)
  *   POST /notifications/send | /notifications/retry | /notifications/test
  *   POST /notifications/event (notifyOrderEvent) | /invoices/email
  *
@@ -1302,6 +1303,249 @@ function renderTemplatesTab(body, container, ctx) {
 }
 
 /* ==========================================================================
+ * بطاقة إعداد مزودي واتساب والبريد — للمطور فقط
+ * الأسرار تُرسل للجسر مرة واحدة عند الحفظ وتُحفظ مشفرة في خادمه؛
+ * لا تعود للواجهة أبداً (فقط حالة ومصدر وآخر 4 مقنّعة)، ولا تُحفظ في
+ * المتصفح ولا تُكتب في سجل التدقيق (أسماء الحقول فقط).
+ * ======================================================================== */
+
+const PROVIDER_SECRET_LABELS = {
+  whatsappToken: "مفتاح WhatsApp API الرئيسي (توكن دائم)",
+  whatsappVerifyToken: "Verify Token للـWebhook (اختياري)",
+  whatsappAppSecret: "App Secret لتوقيع الـWebhook (اختياري)",
+  resendApiKey: "مفتاح Resend API",
+  brevoApiKey: "مفتاح Brevo API",
+  mailjetApiKey: "مفتاح Mailjet API Key",
+  mailjetSecretKey: "Mailjet Secret Key",
+  mailWebhookToken: "توكن Webhook البريد"
+};
+const EMAIL_PROVIDER_LABELS = {
+  auto: "تلقائي (أول مزود متاح، وتجاوز المستنفد)",
+  resend: "Resend", brevo: "Brevo", mailjet: "Mailjet", webhook: "Webhook بريد عام"
+};
+
+function providerSecretField(pc, field, hint) {
+  const st = pc?.secrets?.[field] || {};
+  const stateText = st.configured
+    ? `محفوظ ${st.source === "env" ? "من بيئة Worker" : "مشفراً في الجسر"} (${escapeHtml(st.masked || "••••")}) — اتركه فارغاً للإبقاء عليه`
+    : "غير محفوظ بعد";
+  return `
+    <div class="form-group">
+      <label class="form-label" for="cu-pc-secret-${field}">${escapeHtml(PROVIDER_SECRET_LABELS[field])}</label>
+      <input type="password" id="cu-pc-secret-${field}" class="form-control ltr-text"
+        autocomplete="off" autocapitalize="off" spellcheck="false"
+        placeholder="${escapeHtml(stateText)}" />
+      ${hint ? `<p class="form-hint">${escapeHtml(hint)}</p>` : ""}
+      ${st.configured && st.source === "saved" ? `
+        <label class="perm-check">
+          <input type="checkbox" id="cu-pc-clear-${field}" />
+          <span>مسح المحفوظ عند الحفظ</span>
+        </label>` : ""}
+    </div>`;
+}
+
+function renderProviderConfigCard() {
+  if (!isDeveloper()) return "";
+  const pc = state.status?.providerConfig || null;
+  if (!pc) {
+    return `
+    <section class="glass-card section-card">
+      <h4 class="section-title"><i data-lucide="key-round"></i><span>إعداد مزودي واتساب والبريد (للمطور فقط)</span></h4>
+      <p class="form-hint">تعذر جلب إعداد المزودين من الجسر الآن؛ حدّث الصفحة بعد التأكد من نشر أحدث جسر. لا تُدخل أي مفتاح قبل ظهور البطاقة كاملة.</p>
+    </section>`;
+  }
+  const w = pc.config?.whatsapp || {};
+  const e = pc.config?.email || {};
+  const enc = pc.encryption || {};
+  const usage = pc.effective?.email?.usage || null;
+  const switchField = (id, label, checked) => `
+    <div class="form-group">
+      <label class="perm-check">
+        <input type="checkbox" id="${id}" ${checked ? "checked" : ""} />
+        <span>${escapeHtml(label)}</span>
+      </label>
+    </div>`;
+  const textField = (id, label, value, hint = "", ltr = true) => `
+    <div class="form-group">
+      <label class="form-label" for="${id}">${escapeHtml(label)}</label>
+      <input type="text" id="${id}" class="form-control ${ltr ? "ltr-text" : ""}"
+        autocomplete="off" autocapitalize="off" spellcheck="false"
+        value="${escapeHtml(value || "")}" />
+      ${hint ? `<p class="form-hint">${escapeHtml(hint)}</p>` : ""}
+    </div>`;
+
+  return `
+    <section class="glass-card section-card" id="cu-provider-card">
+      <h4 class="section-title"><i data-lucide="key-round"></i><span>إعداد مزودي واتساب والبريد (للمطور فقط)</span></h4>
+      <p class="form-hint">بطاقة واحدة: الصق المفاتيح هنا مرة واحدة، تُحفظ مشفرة في خادم الجسر فقط ولا تعود للواجهة أبداً. عند اكتمال الإعداد يعمل الإرسال اليدوي والتلقائي فوراً، وتُعاد محاولة رسائل الطابور من تبويب السجل.</p>
+      ${enc.configured
+        ? `<div class="alert-box alert-success">تشفير الأسرار مهيأ في بيئة Worker${enc.secretsStored ? " وهناك أسرار محفوظة مشفرة" : ""}${enc.decryptOk === false ? " — لكن فك التشفير فشل: تغيّر سر التشفير غالباً، أعد لصق المفاتيح" : ""}.</div>`
+        : `<div class="alert-box alert-warning">قبل لصق أي مفتاح: أضف سر التشفير <span class="ltr-text">${escapeHtml(enc.envName || "PROVIDER_CONFIG_ENCRYPTION_KEY")}</span> (قيمة عشوائية 32 حرفاً فأكثر) في بيئة Worker في Cloudflare. بدونه يرفض الجسر حفظ الأسرار رفضاً صريحاً، ولا تُحفظ مكشوفة أبداً. الإعداد غير السري والمفاتيح التشغيلية يمكن حفظها الآن.</div>`}
+      ${pc.storage?.r2 === false ? `<div class="alert-box alert-warning">خزنة R2 الخاصة بالجسر غير مربوطة؛ لن يُحفظ الإعداد حتى تُربط.</div>` : ""}
+
+      <h5 class="cu-pc-subtitle"><i data-lucide="message-circle"></i> واتساب الأعمال الرسمي (Meta Cloud API)</h5>
+      <div class="cu-pc-grid">
+        ${switchField("cu-pc-wa-enabled", "تفعيل إرسال واتساب", w.enabled !== false)}
+        ${providerSecretField(pc, "whatsappToken", "التوكن الدائم من Meta Business (System User). يُحفظ مشفراً ولا يظهر مجدداً.")}
+        ${textField("cu-pc-wa-phone-id", "Phone Number ID", w.phoneNumberId, "معرّف رقم الهاتف في Meta، أرقام فقط.")}
+        ${textField("cu-pc-wa-waba-id", "WABA ID (معرّف حساب واتساب الأعمال)", w.wabaId, "يلزم لفحص القوالب في اختبار الاتصال.")}
+        ${textField("cu-pc-wa-template", "اسم قالب utility الافتراضي خارج نافذة 24 ساعة", w.templateName, "قالب معتمد من Meta؛ معاملاته: اسم العميل، رقم الطلب، الحالة.")}
+        ${textField("cu-pc-wa-template-lang", "لغة القالب", w.templateLang || "ar", "مثال ar أو ar_EG أو en_US.")}
+        ${switchField("cu-pc-wa-template-link", "القالب يحمل معاملاً رابعاً: رابط الفاتورة الموقّع", w.templateIncludesInvoiceLink === true)}
+        ${providerSecretField(pc, "whatsappVerifyToken", "اختياري: قيمة تختارها وتضعها نفسها في إعداد Webhook عند Meta.")}
+        ${providerSecretField(pc, "whatsappAppSecret", "اختياري موصى به: للتحقق من توقيع Webhook الوارد.")}
+      </div>
+      <details class="cu-pc-details">
+        <summary>قوالب utility لكل حدث (اختياري — الفارغ يستخدم الافتراضي)</summary>
+        <div class="cu-pc-grid">
+          ${TEMPLATE_KEYS.map((key) => textField(
+            `cu-pc-wa-tpl-${key}`, `${TEMPLATE_LABELS[key]} (${key})`, w.templates?.[key] || ""
+          )).join("")}
+        </div>
+      </details>
+      <p class="form-hint">رابط Webhook لضبطه عند Meta: <span class="ltr-text">${escapeHtml(pc.webhookUrl || "")}</span> — به تُحدَّث حالة التسليم وتُتتبع نافذة 24 ساعة: داخلها نص حر + مستند فاتورة، وخارجها قالب utility فقط.</p>
+      <p class="form-hint">أثر التعايش باختصار: ربط رقم الدار بـCloud API عبر «التعايش» (Coexistence) يبقي تطبيق واتساب الأعمال على الهاتف عاملاً مع الإرسال الرسمي من الجسر، لكن بعض مزايا التطبيق قد تتقيد (مثل الرسائل المؤقتة/المجموعات بحسب Meta) وتخضع الرسائل الرسمية لرسوم قوالب Meta خارج نافذة 24 ساعة. لا يُربط الرقم من هنا؛ الربط خطوة منفصلة عند Meta.</p>
+      <div class="cu-actions-row">
+        <button type="button" class="btn btn-ghost" data-cu-pc-test="whatsapp">
+          <i data-lucide="plug-zap"></i><span>اختبار اتصال واتساب (بلا إرسال)</span>
+        </button>
+      </div>
+      ${state.pcTest?.whatsapp ? `<div class="alert-box ${state.pcTest.whatsapp.ok ? "alert-success" : "alert-warning"}">${escapeHtml(state.pcTest.whatsapp.text)}</div>` : ""}
+
+      <h5 class="cu-pc-subtitle"><i data-lucide="mail"></i> مزود البريد القابل للتبديل</h5>
+      <div class="cu-pc-grid">
+        ${switchField("cu-pc-email-enabled", "تفعيل إرسال البريد (مفتاح إيقاف)", e.enabled !== false)}
+        <div class="form-group">
+          <label class="form-label" for="cu-pc-email-provider">المزود المستخدم</label>
+          <select id="cu-pc-email-provider" class="form-control">
+            ${Object.entries(EMAIL_PROVIDER_LABELS).map(([id, label]) =>
+              `<option value="${id}" ${e.provider === id ? "selected" : ""}>${escapeHtml(label)}</option>`).join("")}
+          </select>
+          <p class="form-hint">المتاح الآن: ${escapeHtml((pc.effective?.email?.available || []).join("، ") || "لا مزود بعد")}. عند نفاد الحصة أو 429 تُحفظ الرسالة في الطابور لإعادة المحاولة، وفي وضع «تلقائي» يُجرَّب المزود التالي.</p>
+        </div>
+        ${textField("cu-pc-email-from", "بريد المرسل", e.fromEmail, `الفارغ يعني ${OFFICIAL_SUPPORT_EMAIL} بقالب شعار الدار. يلزم توثيق النطاق عند المزود (SPF/DKIM).`)}
+        <div class="form-group">
+          <label class="form-label" for="cu-pc-email-daily">حد يومي (0 = افتراضي خطة المزود المجانية)</label>
+          <input type="number" id="cu-pc-email-daily" class="form-control ltr-text" min="0" step="1" value="${Number(e.dailyLimit || 0)}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="cu-pc-email-monthly">حد شهري (0 = افتراضي خطة المزود المجانية)</label>
+          <input type="number" id="cu-pc-email-monthly" class="form-control ltr-text" min="0" step="1" value="${Number(e.monthlyLimit || 0)}" />
+        </div>
+        ${providerSecretField(pc, "resendApiKey", "الخطة المجانية: 100 يومياً / 3000 شهرياً تقريباً.")}
+        ${providerSecretField(pc, "brevoApiKey", "الخطة المجانية: 300 يومياً تقريباً.")}
+        ${providerSecretField(pc, "mailjetApiKey", "الخطة المجانية: 200 يومياً / 6000 شهرياً تقريباً، مع Secret Key.")}
+        ${providerSecretField(pc, "mailjetSecretKey", "")}
+        ${textField("cu-pc-email-webhook-url", "رابط Webhook بريد عام (https، اختياري)", e.mailWebhookUrl)}
+        ${providerSecretField(pc, "mailWebhookToken", "")}
+      </div>
+      ${usage ? `<p class="form-hint">استهلاك البريد المسجل في الجسر: اليوم ${usage.dayCount}${usage.dailyLimit ? ` / ${usage.dailyLimit}` : ""}، هذا الشهر ${usage.monthCount}${usage.monthlyLimit ? ` / ${usage.monthlyLimit}` : ""}${usage.exhausted ? " — الحصة مستنفدة، الرسائل الجديدة في الطابور" : ""}.</p>` : ""}
+      <div class="cu-actions-row">
+        <button type="button" class="btn btn-ghost" data-cu-pc-test="email">
+          <i data-lucide="plug-zap"></i><span>اختبار اتصال البريد (بلا إرسال)</span>
+        </button>
+      </div>
+      ${state.pcTest?.email ? `<div class="alert-box ${state.pcTest.email.ok ? "alert-success" : "alert-warning"}">${escapeHtml(state.pcTest.email.text)}</div>` : ""}
+
+      <div class="cu-actions-row">
+        <button type="button" class="btn btn-primary" id="cu-pc-save">
+          <i data-lucide="lock"></i><span>حفظ إعداد المزودين مشفراً في الجسر</span>
+        </button>
+      </div>
+      ${pc.updatedAt ? `<p class="form-hint">آخر حفظ: ${escapeHtml(formatDateArabic(pc.updatedAt))}${pc.updatedBy ? ` بواسطة <span class="ltr-text">${escapeHtml(pc.updatedBy)}</span>` : ""}.</p>` : ""}
+    </section>`;
+}
+
+function bindProviderConfigCard(body, container, ctx) {
+  if (!isDeveloper()) return;
+  const val = (id) => body.querySelector(`#${id}`)?.value?.trim() || "";
+  const checked = (id) => body.querySelector(`#${id}`)?.checked === true;
+
+  body.querySelector("#cu-pc-save")?.addEventListener("click", async (ev) => {
+    const templates = {};
+    for (const key of TEMPLATE_KEYS) {
+      const name = val(`cu-pc-wa-tpl-${key}`);
+      if (name) templates[key] = name;
+    }
+    const config = {
+      whatsapp: {
+        enabled: checked("cu-pc-wa-enabled"),
+        phoneNumberId: val("cu-pc-wa-phone-id"),
+        wabaId: val("cu-pc-wa-waba-id"),
+        templateName: val("cu-pc-wa-template"),
+        templateLang: val("cu-pc-wa-template-lang") || "ar",
+        templates,
+        templateIncludesInvoiceLink: checked("cu-pc-wa-template-link")
+      },
+      email: {
+        enabled: checked("cu-pc-email-enabled"),
+        provider: val("cu-pc-email-provider") || "auto",
+        fromEmail: val("cu-pc-email-from"),
+        dailyLimit: Math.max(0, Math.floor(Number(val("cu-pc-email-daily")) || 0)),
+        monthlyLimit: Math.max(0, Math.floor(Number(val("cu-pc-email-monthly")) || 0)),
+        mailWebhookUrl: val("cu-pc-email-webhook-url")
+      }
+    };
+    const secrets = {};
+    const changedNames = [];
+    for (const field of Object.keys(PROVIDER_SECRET_LABELS)) {
+      const value = val(`cu-pc-secret-${field}`);
+      if (value) { secrets[field] = value; changedNames.push(field); }
+      else if (checked(`cu-pc-clear-${field}`)) { secrets[field] = null; changedNames.push(`${field}:clear`); }
+    }
+    const ok = await confirmAction({
+      title: "حفظ إعداد المزودين",
+      message: changedNames.length
+        ? `سيُحفظ الإعداد في خادم الجسر، والأسرار المُدخلة (${changedNames.join("، ")}) مشفرة ولا تعود للواجهة. متابعة؟`
+        : "سيُحفظ الإعداد غير السري ومفاتيح التشغيل في خادم الجسر. متابعة؟"
+    });
+    if (!ok) return;
+    ev.currentTarget.disabled = true;
+    try {
+      const data = await bridgeFetch("/notifications/provider-config", {
+        method: "PUT", body: { config, secrets }
+      });
+      if (state.status) {
+        state.status.providerConfig = data;
+        state.status.email = { ...(state.status.email || {}), configured: data.effective?.email?.configured, provider: data.effective?.email?.provider };
+        state.status.whatsapp = { ...(state.status.whatsapp || {}), configured: data.effective?.whatsapp?.configured };
+      }
+      // أسماء الحقول فقط في سجل التدقيق، بلا أي قيمة سرية أبداً
+      await logAudit("update_provider_config", "notifications", "provider-config",
+        `إعداد مزودين: واتساب ${config.whatsapp.enabled ? "مفعّل" : "موقوف"}، بريد ${config.email.enabled ? "مفعّل" : "موقوف"} (${config.email.provider})، حقول سرية: ${changedNames.join("، ") || "لا تغيير"}`);
+      showToast(data.message || "حُفظ إعداد المزودين مشفراً في الجسر.", "success", 6000);
+      renderSettingsTab(body, container, ctx); // إعادة رسم تمسح خانات الأسرار من الشاشة
+    } catch (err) {
+      showToast(err.message || "تعذر حفظ إعداد المزودين.", "danger", 8000);
+      ev.currentTarget.disabled = false;
+    }
+  });
+
+  body.querySelectorAll("[data-cu-pc-test]").forEach((btn) => btn.addEventListener("click", async () => {
+    const channel = btn.getAttribute("data-cu-pc-test");
+    btn.disabled = true;
+    try {
+      const data = await bridgeFetch("/notifications/provider-config/test", {
+        method: "POST", body: { channel }
+      });
+      const extra = [
+        data.displayPhoneNumber ? `الرقم: ${data.displayPhoneNumber}` : "",
+        data.verifiedName ? `الاسم الموثّق: ${data.verifiedName}` : "",
+        data.qualityRating ? `الجودة: ${data.qualityRating}` : "",
+        data.template ? `القالب ${data.template.name}: ${data.template.status}` : "",
+        data.provider ? `المزود: ${data.provider}` : ""
+      ].filter(Boolean).join(" — ");
+      state.pcTest = { ...(state.pcTest || {}), [channel]: { ok: true, text: `${data.message || "الاتصال سليم."}${extra ? ` (${extra})` : ""}` } };
+      await logAudit("test_provider_connection", "notifications", channel, `اختبار اتصال ${channel}: سليم`);
+    } catch (err) {
+      state.pcTest = { ...(state.pcTest || {}), [channel]: { ok: false, text: err.message || "فشل اختبار الاتصال." } };
+    } finally {
+      renderSettingsTab(body, container, ctx);
+    }
+  }));
+}
+
+/* ==========================================================================
  * تبويب الإعدادات التلقائية
  * ======================================================================== */
 
@@ -1366,6 +1610,8 @@ function renderSettingsTab(body, container, ctx) {
       ${state.status?.flags?.["kontrol.customer_updates"] === false ? `<div class="alert-box alert-warning">مفتاح المركز مطفأ: الوحدة مخفية عن غير المطور، وظهورها لك معاينة مطور فقط.</div>` : ""}
       ${(state.status?.flags?.["notifications.auto_email"] === false || state.status?.flags?.["notifications.auto_whatsapp"] === false) ? `<div class="alert-box alert-warning">قناة تلقائية مطفأة بمفتاحها: مصفوفة الأحداث أدناه نية إعداد فقط ولا تُرسل عبر القناة المطفأة، وبلا مزود تبقى الرسائل في الطابور دون ادعاء إرسال.</div>` : ""}
     </section>
+
+    ${renderProviderConfigCard()}
 
     <section class="glass-card section-card">
       <h4 class="section-title"><i data-lucide="grid-3x3"></i><span>مصفوفة الأحداث التلقائية × القنوات</span></h4>
@@ -1438,6 +1684,8 @@ function renderSettingsTab(body, container, ctx) {
       ev.currentTarget.disabled = false;
     }
   });
+
+  bindProviderConfigCard(body, container, ctx);
 
   body.querySelectorAll("[data-cu-test]").forEach((btn) => btn.addEventListener("click", async () => {
     if (!isDeveloper()) return;

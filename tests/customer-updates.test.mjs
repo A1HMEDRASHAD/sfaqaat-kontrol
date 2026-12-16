@@ -16,3 +16,19 @@ test("الجماعي مطفأ افتراضياً وحالته من مصدر وا
   assert.match(cu, /function bulkFlagOn\(\)/);
   assert.match(cu, /state\.status\?\.flags\?\.\["notifications\.bulk"\]/);
 });
+test("بطاقة إعداد المزودين للمطور فقط والأسرار لا تعود ولا تُسجل", () => {
+  assert.match(cu, /function renderProviderConfigCard\(\) \{\n  if \(!isDeveloper\(\)\) return "";/);
+  assert.match(cu, /إعداد مزودي واتساب والبريد \(للمطور فقط\)/);
+  assert.match(cu, /مفتاح WhatsApp API الرئيسي/);
+  assert.match(cu, /Phone Number ID/);
+  assert.match(cu, /WABA ID/);
+  assert.match(cu, /\/notifications\/provider-config/);
+  assert.match(cu, /\/notifications\/provider-config\/test/);
+  assert.match(cu, /type="password"/);
+  assert.match(cu, /PROVIDER_CONFIG_ENCRYPTION_KEY|envName/);
+  assert.match(cu, /التعايش/);
+  assert.match(cu, /Brevo/);
+  assert.match(cu, /Mailjet/);
+  // سجل التدقيق بأسماء الحقول فقط: لا قيمة سرية في logAudit
+  assert.doesNotMatch(cu, /logAudit\([^)]*secrets\[/);
+});
