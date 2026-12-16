@@ -5,10 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>صفقات كنترول</title>
   <meta name="theme-color" content="#C62828" />
+  <meta name="description" content="لوحة الإدارة والتحكم الذكية لدار صفقات كتابية: الكتب والطلبات والاشتراكات وتحديثات العملاء والإعدادات." />
+  <meta name="application-name" content="صفقات كنترول" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="صفقات كنترول" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
   <link rel="manifest" href="./manifest.json" />
   <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <style>
+    /* PWA: مؤشرا الاتصال والتحديث ومساعدة التثبيت (داخل index فقط) */
+    .pwa-pill{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:150;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:9px 16px;border-radius:999px;background:rgba(59,35,35,.94);color:#fff;font-size:.85rem;font-weight:700;box-shadow:0 14px 36px rgba(40,10,10,.3);white-space:nowrap}
+    .pwa-pill button{border:0;border-radius:999px;padding:6px 14px;background:#fff;color:#8E1414;font:inherit;font-weight:800;cursor:pointer}
+    .pwa-help-backdrop{position:fixed;inset:0;z-index:160;display:grid;place-items:center;padding:18px;background:rgba(40,14,14,.45);backdrop-filter:blur(8px)}
+    .pwa-help-card{background:#fff;border-radius:28px;padding:26px 24px;max-width:420px;width:100%;box-shadow:0 28px 70px rgba(40,10,10,.3)}
+    .pwa-help-card h3{margin:0 0 10px;color:#8E1414}
+    .pwa-help-card ol{margin:0 0 18px;padding-inline-start:22px;line-height:2;color:#5C4040}
+    .pwa-help-card button{width:100%;border:0;border-radius:999px;padding:12px;background:#C62828;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+  </style>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -77,12 +94,12 @@
             <i data-lucide="alert-triangle"></i>
           </div>
 
-          <button id="btn-open-search-overlay" class="banner-circle-btn" type="button" aria-label="بحث ذكي">
+          <button id="btn-open-search-overlay" class="banner-circle-btn" type="button" aria-label="بحث ذكي" title="بحث ذكي">
             <i data-lucide="search"></i>
           </button>
 
           <div class="account-menu-wrap">
-            <button id="btn-account-menu" class="banner-circle-btn" type="button" aria-label="الحساب">
+            <button id="btn-account-menu" class="banner-circle-btn" type="button" aria-label="الحساب" title="الحساب" aria-haspopup="true">
               <img id="user-avatar-img" class="banner-user-avatar hidden" alt="الحساب" />
               <i id="user-avatar-icon" data-lucide="user-round"></i>
             </button>
@@ -148,26 +165,36 @@
     </nav>
   </div>
 
-  <!-- نافذة البحث الذكي المنبثقة الاحترافية -->
-  <div id="search-overlay" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <!-- نافذة البحث الذكي: رأس واضح بزر إغلاق X بارز + حقل بحث مستقل + نتائج -->
+  <div id="search-overlay" class="modal-backdrop search-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="search-overlay-title">
     <div class="glass-card search-overlay-card">
+      <div class="search-overlay-head">
+        <span class="search-overlay-badge" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg></span>
+        <div class="search-overlay-heading">
+          <h3 id="search-overlay-title">البحث الذكي</h3>
+          <p>ابحث في الكتب والمؤلفين والفواتير والاشتراكات</p>
+        </div>
+        <button id="btn-close-search-overlay" class="search-close-btn" type="button" aria-label="إغلاق البحث" title="إغلاق"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
       <div class="search-overlay-bar">
-        <i data-lucide="search"></i>
+        <span class="search-overlay-field-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg></span>
         <input
           type="search"
           id="global-quick-search"
           class="search-overlay-input"
-          placeholder="اكتب حرفين للبحث الذكي في الكتب، المؤلفين، الفواتير، الاشتراكات..."
+          placeholder="اكتب حرفين على الأقل…"
+          aria-label="نص البحث"
           autocomplete="off"
+          enterkeyhint="search"
         />
-        <button id="btn-close-search-overlay" class="icon-only-btn" type="button" aria-label="إغلاق">
-          <i data-lucide="x"></i>
-        </button>
       </div>
-      <div id="global-search-results" class="search-overlay-results">
-        <div class="empty-state" style="padding:26px 12px;">
-          <i data-lucide="sparkles"></i>
-          <p>ابدأ بكتابة حرفين ليقترح عليك البحث الذكي النتائج فوراً</p>
+
+      <div id="global-search-results" class="search-overlay-results" aria-live="polite">
+        <div class="search-empty-state">
+          <span class="search-empty-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg></span>
+          <p>ابدأ بكتابة حرفين وستظهر النتائج فوراً</p>
         </div>
       </div>
     </div>
@@ -181,8 +208,7 @@
           <i id="modal-icon" data-lucide="layers"></i>
           <h3 id="modal-title"></h3>
         </div>
-        <button id="btn-modal-close" class="icon-only-btn" type="button" aria-label="إغلاق">
-          <i data-lucide="x"></i>
+        <button id="btn-modal-close" class="icon-only-btn" type="button" aria-label="إغلاق"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
       <div id="modal-body" class="modal-body"></div>
@@ -198,8 +224,7 @@
           <i id="submodal-icon" data-lucide="plus-circle"></i>
           <h3 id="submodal-title"></h3>
         </div>
-        <button id="btn-submodal-close" class="icon-only-btn" type="button" aria-label="إغلاق">
-          <i data-lucide="x"></i>
+        <button id="btn-submodal-close" class="icon-only-btn" type="button" aria-label="إغلاق"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
       <div id="submodal-body" class="modal-body"></div>
@@ -228,7 +253,111 @@
   <!-- منطقة تصدير وطباعة الفواتير الرسمية PDF -->
   <div id="print-invoice-area" class="print-only"></div>
 
+  <!-- PWA: انقطاع الاتصال / تحديث جاهز / مساعدة تثبيت iOS -->
+  <div id="pwa-offline-pill" class="pwa-pill hidden" role="status">لا اتصال بالإنترنت — البيانات الحية متوقفة مؤقتاً</div>
+  <div id="pwa-update-pill" class="pwa-pill hidden" role="status">
+    <span>تحديث جديد للكنترول جاهز</span>
+    <button id="btn-pwa-update" type="button">تحديث الآن</button>
+  </div>
+  <div id="pwa-install-help" class="pwa-help-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pwa-install-help-title">
+    <div class="pwa-help-card">
+      <h3 id="pwa-install-help-title">تثبيت صفقات كنترول على جهازك</h3>
+      <ol id="pwa-install-help-steps">
+        <li>افتح قائمة المتصفح أو زر المشاركة.</li>
+        <li>اختر «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</li>
+        <li>أكّد الإضافة، وسيفتح الكنترول كتطبيق بلمسة واحدة.</li>
+      </ol>
+      <button id="btn-pwa-install-help-close" type="button">فهمت</button>
+    </div>
+  </div>
+
+  <script>
+    /* PWA: تثبيت (Chrome/iOS) + تحديث Service Worker + مؤشر اتصال.
+       منطق موجّه التثبيت الأساسي في app.js؛ هنا ما لا يغطيه: iOS بلا
+       beforeinstallprompt، إخفاء بعد التثبيت، تأجيل الاقتراح 14 يوماً،
+       وزر تحديث عند جاهزية نسخة جديدة. */
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const banner = $("pwa-install-banner"), menuBtn = $("btn-install-pwa-menu");
+      const help = $("pwa-install-help");
+      const standalone = window.matchMedia("(display-mode: standalone)").matches
+        || window.navigator.standalone === true;
+      const DISMISS_KEY = "safaqat_ctrl_pwa_dismissed_at";
+      const dismissedRecently = () => {
+        try { return Date.now() - Number(localStorage.getItem(DISMISS_KEY) || 0) < 14 * 864e5; }
+        catch (_) { return false; }
+      };
+      const hideInstallUi = () => { banner?.classList.add("hidden"); menuBtn?.classList.add("hidden"); };
+      if (standalone) hideInstallUi();
+      // app.js يفحص sessionStorage قبل إظهار الشريط؛ زرع العلم قبل حدثه يحترم التأجيل الطويل
+      if (dismissedRecently()) { try { sessionStorage.setItem("safaqat_ctrl_pwa_dismissed", "1"); } catch (_) {} }
+      $("btn-pwa-dismiss")?.addEventListener("click", () => {
+        try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch (_) {}
+      });
+
+      let deferredPrompt = null;
+      window.addEventListener("beforeinstallprompt", (e) => { deferredPrompt = e; });
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent)
+        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (isIos && !standalone && !dismissedRecently()) {
+        banner?.classList.remove("hidden");
+        menuBtn?.classList.remove("hidden");
+      }
+      const maybeShowHelp = () => { if (!deferredPrompt && !standalone) help?.classList.remove("hidden"); };
+      $("btn-pwa-install-now")?.addEventListener("click", maybeShowHelp);
+      menuBtn?.addEventListener("click", maybeShowHelp);
+      $("btn-pwa-install-help-close")?.addEventListener("click", () => help?.classList.add("hidden"));
+      help?.addEventListener("click", (e) => { if (e.target === help) help.classList.add("hidden"); });
+      window.addEventListener("appinstalled", () => {
+        deferredPrompt = null;
+        hideInstallUi();
+        help?.classList.add("hidden");
+        try { localStorage.removeItem(DISMISS_KEY); } catch (_) {}
+      });
+
+      const offlinePill = $("pwa-offline-pill");
+      const paintOnline = () => offlinePill?.classList.toggle("hidden", navigator.onLine);
+      window.addEventListener("online", paintOnline);
+      window.addEventListener("offline", paintOnline);
+      paintOnline();
+
+      if ("serviceWorker" in navigator) {
+        let updateRequested = false, reloading = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (updateRequested && !reloading) { reloading = true; window.location.reload(); }
+        });
+        navigator.serviceWorker.register("./sw.js").then((reg) => {
+          const showUpdate = (worker) => {
+            if (!worker || !navigator.serviceWorker.controller) return;
+            $("pwa-update-pill")?.classList.remove("hidden");
+            $("btn-pwa-update").onclick = () => {
+              updateRequested = true;
+              $("pwa-update-pill")?.classList.add("hidden");
+              worker.postMessage({ type: "SKIP_WAITING" });
+            };
+          };
+          showUpdate(reg.waiting);
+          reg.addEventListener("updatefound", () => {
+            const installing = reg.installing;
+            installing?.addEventListener("statechange", () => {
+              if (installing.state === "installed") showUpdate(reg.waiting || installing);
+            });
+          });
+          let lastCheck = Date.now();
+          const checkForUpdate = () => {
+            if (Date.now() - lastCheck < 30 * 60e3) return;
+            lastCheck = Date.now();
+            reg.update().catch(() => {});
+          };
+          setInterval(checkForUpdate, 60 * 60e3);
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") checkForUpdate();
+          });
+        }).catch(() => {});
+      }
+    })();
+  </script>
   <script type="module" src="./js/app.js"></script>
-  <script type="module" src="./js/kontrol-assistant.js?v=20261216f"></script>
+  <script type="module" src="./js/kontrol-assistant.js?v=20261217a"></script>
 </body>
 </html>

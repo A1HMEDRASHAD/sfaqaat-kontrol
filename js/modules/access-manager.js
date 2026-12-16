@@ -1,7 +1,7 @@
 import { db, collection, getDocs } from "../core/firebase-client.js";
 import {
   PERMISSION_CATALOG, PERMISSION_TEMPLATES, templatePermissions,
-  expandLegacyPermissions, sanitizePermissions, normalizeEmail, adminDefaultPermissions
+  expandLegacyPermissions, normalizeEmail, adminDefaultPermissions
 } from "../core/catalog.js";
 import {
   isDeveloper, grantAccess, setAccessActive, revokeAccess, PRIMARY_DEV_EMAIL
@@ -200,7 +200,7 @@ function openGrantModal(account, container, ctx) {
         jobTitle: document.getElementById("acc-job").value,
         role,
         gender: document.getElementById("acc-gender").value,
-        permissions: sanitizePermissions(permissions)
+        permissions // خاماً: grantAccess تنقّي وتحفظ false سحباً صريحاً من افتراضي الإدارة
       });
       closeModal();
       showToast(`حُفظت صلاحيات ${email} (+${diff.added.length} / -${diff.removed.length}).`, "success");

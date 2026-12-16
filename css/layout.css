@@ -205,31 +205,37 @@
 }
 
 .banner-inner {
+  /* مقاس موحّد واحد لكل عناصر البانر: الشعار والبحث والحساب على خط وسط واحد */
+  --banner-action-size: 44px;
   max-width: 1160px;
   margin: 0 auto;
   padding: 10px 18px;
-  min-height: 66px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  line-height: 1;
 }
 
 .banner-logo-btn {
   background: none;
   border: none;
   padding: 0;
-  display: inline-flex;
+  margin: 0;
+  height: var(--banner-action-size);
+  display: flex;
   align-items: center;
+  justify-content: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  line-height: 0;
   cursor: pointer;
-  transition: transform var(--transition-fast);
 }
-
-.banner-logo-btn:hover { transform: scale(1.02); }
 
 .banner-logo-img {
   display: block;
-  height: 46px;
+  height: var(--banner-action-size);
   width: auto;
   max-width: 195px;
   object-fit: contain;
@@ -237,8 +243,9 @@
 }
 
 .banner-logo-mark {
-  width: 42px;
-  height: 42px;
+  width: var(--banner-action-size);
+  height: var(--banner-action-size);
+  flex: 0 0 var(--banner-action-size);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.2);
   border: 1px solid rgba(255, 255, 255, 0.34);
@@ -254,43 +261,100 @@
 .banner-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
+  height: var(--banner-action-size);
+  flex: 0 0 auto;
+  line-height: 0;
 }
 
+/* البحث والحساب: نفس المقاس والحد والحشو تماماً، بلا أي إزاحة عند المرور/اللمس */
 .banner-circle-btn {
   position: relative;
-  width: 42px;
-  height: 42px;
+  box-sizing: border-box;
+  width: var(--banner-action-size);
+  height: var(--banner-action-size);
+  flex: 0 0 var(--banner-action-size);
+  margin: 0;
+  padding: 0;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
   background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
   color: #fff;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
+  line-height: 0;
+  vertical-align: middle;
+  -webkit-appearance: none;
+  appearance: none;
+  overflow: hidden;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: background var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .banner-circle-btn:hover {
   background: rgba(255, 255, 255, 0.28);
-  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.48);
+}
+
+.banner-circle-btn:active { background: rgba(255, 255, 255, 0.34); }
+
+.banner-circle-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .banner-circle-btn i,
 .banner-circle-btn svg {
+  display: block;
   width: 20px;
   height: 20px;
+  flex: 0 0 20px;
+  margin: 0;
 }
 
+/* الصورة تملأ الدائرة كلها ولا تدفع الأيقونة أو تغيّر ارتفاع الزر */
 .banner-user-avatar {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
+  margin: 0;
   border-radius: 50%;
   object-fit: cover;
 }
 
-.account-menu-wrap { position: relative; }
+/*
+ * سبب «واحد طالع واحد نازل»: زر الحساب كان داخل div عادي، فأضاف خط الأساس
+ * وارتفاع سطر النص مسافة أسفل الزر وجعل الغلاف أطول من زر البحث المباشر.
+ * الغلاف الآن بنفس مقاس الزر تماماً ويوسّطه بـ flex، فلا مسافة خفية.
+ */
+.account-menu-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--banner-action-size);
+  height: var(--banner-action-size);
+  flex: 0 0 var(--banner-action-size);
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+}
+
+/* مؤشر الصيانة إن ظهر يأخذ نفس مقاس ومحاذاة زري البحث والحساب */
+.banner-actions .status-chip {
+  width: var(--banner-action-size);
+  height: var(--banner-action-size);
+  flex: 0 0 var(--banner-action-size);
+  margin: 0;
+  line-height: 0;
+}
+.banner-actions .status-chip i,
+.banner-actions .status-chip svg { display: block; width: 20px; height: 20px; }
 
 .account-popover {
   position: absolute;
@@ -540,8 +604,10 @@
 }
 
 @media (max-width: 720px) {
-  .banner-inner { padding: 9px 14px; min-height: 60px; }
-  .banner-logo-img { height: 38px; max-width: 155px; }
+  /* يبقى البحث والحساب 44×44 (هدف لمس مريح) ومتساويين حتى على الجوال */
+  .banner-inner { padding: 9px 14px; min-height: 62px; gap: 10px; }
+  .banner-actions { gap: 8px; }
+  .banner-logo-img { max-width: 148px; }
   .main-canvas { padding: 14px 14px 124px; }
   .entity-cards-list { grid-template-columns: 1fr; }
   .two-col-grid { grid-template-columns: 1fr; }

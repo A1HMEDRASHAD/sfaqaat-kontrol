@@ -29,8 +29,19 @@ import {
   attachSmartSearch,
   bindFormDraft,
   clearFormDraft,
-  formatCurrency
+  formatCurrency,
+  formatDateArabic
 } from "../core/ui.js";
+import {
+  ACCESSORY_FILTERS,
+  ACCESSORY_SORTS,
+  sanitizeAccessoryInput,
+  accessoryStatus,
+  discountPercent,
+  filterAccessories,
+  accessoryStats,
+  findDuplicateAccessory
+} from "../core/accessory-rules.js";
 
 const AVAILABILITY_MODES = {
   both: { label: "ورقي وإلكتروني", cls: "badge-success" },
@@ -51,7 +62,12 @@ let state = {
   accessories: [],
   searchQuery: "",
   categoryFilter: "all",
-  selectedIds: new Set()
+  selectedIds: new Set(),
+  accessoriesLoaded: false,
+  accSearchQuery: "",
+  accFilter: "all",
+  accSort: "newest",
+  accSelectedIds: new Set()
 };
 
 export async function render(container, ctx = {}) {
@@ -72,7 +88,7 @@ export async function render(container, ctx = {}) {
 }
 
 async function loadInitialData(force = false) {
-  if (!force && state.books.length > 0 && state.authors.length > 0) return;
+  if (!force && state.books.length > 0 && state.authors.length > 0 && state.accessoriesLoaded) return;
 
   const [booksSnap, authorsSnap, accSnap] = await Promise.all([
     getDocs(query(collection(db, "books"), orderBy("createdAt", "desc"), limit(PAGE_SIZE))).catch(() =>
@@ -94,6 +110,7 @@ async function loadInitialData(force = false) {
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 
+  state.accessoriesLoaded = true;
   AppStore.cache.books = state.books;
   AppStore.cache.authors = state.authors;
 }
@@ -1129,7 +1146,21 @@ async function handleDeleteBook(book, container, ctx) {
 
 /* ============================================================================
  * 4. الإكسسوارات الأدبية (بطاقة نحيفة ← صفحة مستقلة)
+ * بحث/فلترة حالة/فرز/تحديد جماعي/تبديل إظهار من القائمة، ومعاينة حية
+ * في النموذج، وسعر قبل الخصم وتصنيف وهاشتاج وتمييز — المنطق النقي في
+ * core/accessory-rules.js (مختبَر بالمحاكاة دون بيانات حية).
  * ========================================================================== */
+
+function accessoryBadges(item, currency) {
+  const st = accessoryStatus(item);
+  const pct = discountPercent(item);
+  return `
+    <span class="badge ${st.cls}">${st.label}</span>
+    ${item.isFeatured ? `<span class="badge badge-brand">مميز</span>` : ""}
+    <span class="badge badge-neutral">${formatCurrency(item.price || 0, currency)}</span>
+    ${pct ? `<span class="badge badge-gold">خصم ${pct}%</span>` : ""}
+  `;
+}
 
 function renderAccessoriesList(container, ctx) {
   const currency = AppStore.publicSettings.currency || "ر.س";
@@ -1140,78 +1171,302 @@ function renderAccessoriesList(container, ctx) {
     </button>
   `);
 
-  container.innerHTML = state.accessories.length === 0 ? `
-    <div class="glass-card empty-state">
-      <i data-lucide="sparkles"></i>
-      <p>لا توجد إكسسوارات أدبية مضافة حالياً.</p>
+  const stats = accessoryStats(state.accessories);
+  const filtered = filterAccessories(state.accessories, {
+    query: state.accSearchQuery,
+    filter: state.accFilter,
+    sort: state.accSort
+  });
+  const countFor = (key) => key === "all" ? stats.total : (stats[key] ?? 0);
+
+  container.innerHTML = `
+    <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input
+          type="search"
+          id="acc-smart-filter"
+          class="form-control"
+          style="flex:1;min-width:200px;"
+          placeholder="بحث بالاسم، الوصف، التصنيف، أو الهاشتاج..."
+          value="${escapeHtml(state.accSearchQuery)}"
+        />
+        <select id="acc-sort" class="form-control" style="width:auto;" aria-label="فرز الإكسسوارات">
+          ${ACCESSORY_SORTS.map((s) => `<option value="${s.key}" ${state.accSort === s.key ? "selected" : ""}>${s.label}</option>`).join("")}
+        </select>
+      </div>
+      <div class="filter-pills-row">
+        ${ACCESSORY_FILTERS.map((f) => `
+          <button type="button" class="filter-pill ${state.accFilter === f.key ? "active" : ""}" data-acc-pill="${f.key}">
+            ${f.label} (${countFor(f.key)})
+          </button>
+        `).join("")}
+      </div>
+      <small class="form-hint">إجمالي قيمة المخزون: ${formatCurrency(stats.inventoryValue, currency)} • الظاهر: ${stats.active} • المخفي: ${stats.hidden}</small>
     </div>
-  ` : `
-    <div class="entity-cards-list">
-      ${state.accessories.map((item) => `
-        <article class="glass-card slim-card" data-open-acc="${escapeHtml(item.id)}">
-          ${safeUrl(item.imageUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(item.imageUrl))}" alt="" />`
-            : `<div class="slim-thumb square"><i data-lucide="sparkles"></i></div>`
-          }
-          <div class="slim-body">
-            <div class="slim-title">${escapeHtml(item.title)}</div>
-            <div class="slim-sub">المخزون: ${safeNumber(item.stock)}</div>
-            <div class="slim-meta">
-              <span class="badge ${item.active !== false ? "badge-success" : "badge-danger"}">
-                ${item.active !== false ? "ظاهر" : "مخفي"}
-              </span>
-              <span class="badge badge-neutral">${formatCurrency(item.price || 0, currency)}</span>
+
+    <div class="glass-card bulk-bar">
+      <strong>المحدد: ${state.accSelectedIds.size}</strong>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-select-all-acc">تحديد الظاهر</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-acc-selection" ${state.accSelectedIds.size ? "" : "disabled"}>إلغاء التحديد</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-bulk-show-acc" ${state.accSelectedIds.size ? "" : "disabled"}>إظهار المحدد</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-bulk-hide-acc" ${state.accSelectedIds.size ? "" : "disabled"}>إخفاء المحدد</button>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-bulk-delete-acc" ${state.accSelectedIds.size ? "" : "disabled"}>حذف المحدد</button>
+    </div>
+
+    ${filtered.length === 0 ? `
+      <div class="glass-card empty-state">
+        <i data-lucide="sparkles"></i>
+        <p>${state.accessories.length === 0
+          ? "لا توجد إكسسوارات أدبية مضافة حالياً. اضغط «إكسسوار جديد» لإضافة أول منتج."
+          : "لا توجد إكسسوارات مطابقة للبحث أو الفلترة الحالية."}</p>
+        ${state.accessories.length > 0 ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-clear-acc-filters">مسح البحث والفلترة</button>` : ""}
+      </div>
+    ` : `
+      <div class="entity-cards-list">
+        ${filtered.map((item) => `
+          <article class="glass-card slim-card${state.accSelectedIds.has(item.id) ? " is-selected" : ""}" data-open-acc="${escapeHtml(item.id)}">
+            <input type="checkbox" data-select-acc="${escapeHtml(item.id)}" ${state.accSelectedIds.has(item.id) ? "checked" : ""} aria-label="تحديد الإكسسوار" class="book-select-box" />
+            ${safeUrl(item.imageUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(item.imageUrl))}" alt="" loading="lazy" />`
+              : `<div class="slim-thumb square"><i data-lucide="sparkles"></i></div>`
+            }
+            <div class="slim-body">
+              <div class="slim-title">${escapeHtml(item.title)}</div>
+              <div class="slim-sub">${escapeHtml(item.category || "بدون تصنيف")} • المخزون: ${safeNumber(item.stock)}</div>
+              <div class="slim-meta">${accessoryBadges(item, currency)}</div>
             </div>
-          </div>
-          <i data-lucide="chevron-left" class="slim-chevron"></i>
-        </article>
-      `).join("")}
-    </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-toggle-acc="${escapeHtml(item.id)}" title="${item.active !== false ? "إخفاء من المتجر" : "إظهار بالمتجر"}" aria-label="${item.active !== false ? "إخفاء" : "إظهار"}">
+              <i data-lucide="${item.active !== false ? "eye-off" : "eye"}"></i>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-edit-acc="${escapeHtml(item.id)}" title="تعديل" aria-label="تعديل">
+              <i data-lucide="pencil"></i>
+            </button>
+            <i data-lucide="chevron-left" class="slim-chevron"></i>
+          </article>
+        `).join("")}
+      </div>
+    `}
   `;
 
   document.getElementById("btn-add-acc-top")?.addEventListener("click", () => openAccessoryModal(null, container, ctx));
+
+  const searchInput = container.querySelector("#acc-smart-filter");
+  searchInput?.addEventListener("input", (e) => {
+    state.accSearchQuery = e.target.value;
+    renderAccessoriesList(container, ctx);
+    const next = container.querySelector("#acc-smart-filter");
+    if (next) {
+      next.focus();
+      next.setSelectionRange(next.value.length, next.value.length);
+    }
+  });
+  container.querySelector("#acc-sort")?.addEventListener("change", (e) => {
+    state.accSort = e.target.value;
+    renderAccessoriesList(container, ctx);
+  });
+  container.querySelectorAll("[data-acc-pill]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      state.accFilter = pill.getAttribute("data-acc-pill");
+      renderAccessoriesList(container, ctx);
+    });
+  });
+  container.querySelector("#btn-clear-acc-filters")?.addEventListener("click", () => {
+    state.accSearchQuery = "";
+    state.accFilter = "all";
+    renderAccessoriesList(container, ctx);
+  });
+
   container.querySelectorAll("[data-open-acc]").forEach((card) => {
     card.addEventListener("click", () => {
       state.selectedId = card.getAttribute("data-open-acc");
       renderCurrent(container, ctx);
     });
   });
+  container.querySelectorAll("[data-select-acc]").forEach((box) => {
+    box.addEventListener("click", (e) => e.stopPropagation());
+    box.addEventListener("change", () => {
+      const id = box.getAttribute("data-select-acc");
+      if (box.checked) state.accSelectedIds.add(id); else state.accSelectedIds.delete(id);
+      renderAccessoriesList(container, ctx);
+    });
+  });
+  container.querySelectorAll("[data-toggle-acc]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const item = state.accessories.find((a) => a.id === btn.getAttribute("data-toggle-acc"));
+      if (item) handleToggleAccessory(item, container, ctx);
+    });
+  });
+  container.querySelectorAll("[data-edit-acc]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const item = state.accessories.find((a) => a.id === btn.getAttribute("data-edit-acc"));
+      if (item) openAccessoryModal(item, container, ctx);
+    });
+  });
+
+  container.querySelector("#btn-select-all-acc")?.addEventListener("click", () => {
+    filtered.forEach((item) => state.accSelectedIds.add(item.id));
+    renderAccessoriesList(container, ctx);
+  });
+  container.querySelector("#btn-clear-acc-selection")?.addEventListener("click", () => {
+    state.accSelectedIds.clear();
+    renderAccessoriesList(container, ctx);
+  });
+  container.querySelector("#btn-bulk-show-acc")?.addEventListener("click", () => handleBulkAccessories(true, container, ctx));
+  container.querySelector("#btn-bulk-hide-acc")?.addEventListener("click", () => handleBulkAccessories(false, container, ctx));
+  container.querySelector("#btn-bulk-delete-acc")?.addEventListener("click", () => handleBulkDeleteAccessories(container, ctx));
+
   refreshIcons(container);
+}
+
+async function handleToggleAccessory(item, container, ctx) {
+  const next = item.active === false;
+  if (next && !safeUrl(item.imageUrl)) {
+    return showToast("لا يمكن إظهار إكسسوار بلا صورة منتج. عدّله وارفع صورة أولاً.", "warning");
+  }
+  const ok = await confirmAction({
+    title: next ? "إظهار الإكسسوار" : "إخفاء الإكسسوار",
+    message: `هل تريد ${next ? "إظهار" : "إخفاء"} «${item.title}» ${next ? "بالمتجر" : "من المتجر"}؟`
+  });
+  if (!ok) return;
+  try {
+    await updateDoc(doc(db, "accessories", item.id), { active: next, updatedAt: serverTimestamp() });
+    await logAudit("toggle_accessory", "accessory", item.id, `${next ? "إظهار" : "إخفاء"} إكسسوار ${item.title}`);
+    showToast("تم تحديث حالة الإكسسوار.", "success");
+    await loadInitialData(true);
+    renderCurrent(container, ctx);
+  } catch (err) {
+    showToast(err.message || "فشل تحديث حالة الإكسسوار.", "danger");
+  }
+}
+
+async function handleDeleteAccessory(item, container, ctx) {
+  const ok = await confirmAction({
+    title: "حذف الإكسسوار نهائياً",
+    message: `سيتم حذف «${item.title}» وصورته السحابية نهائياً. هل أنت متأكد؟`,
+    danger: true
+  });
+  if (!ok) return;
+  try {
+    if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
+    await deleteDoc(doc(db, "accessories", item.id));
+    await logAudit("delete_accessory", "accessory", item.id, `حذف إكسسوار ${item.title}`);
+    state.selectedId = null;
+    state.accSelectedIds.delete(item.id);
+    showToast("تم حذف الإكسسوار.", "success");
+    await loadInitialData(true);
+    renderCurrent(container, ctx);
+  } catch (err) {
+    showToast(err.message || "فشل حذف الإكسسوار.", "danger");
+  }
+}
+
+async function handleBulkAccessories(show, container, ctx) {
+  const items = state.accessories.filter((a) => state.accSelectedIds.has(a.id));
+  if (!items.length) return;
+  const noImage = show ? items.filter((a) => !safeUrl(a.imageUrl)) : [];
+  const ok = await confirmAction({
+    title: show ? "إظهار الإكسسوارات المحددة" : "إخفاء الإكسسوارات المحددة",
+    message: `هل تريد ${show ? "إظهار" : "إخفاء"} ${items.length} إكسسوار محدد؟`
+      + (noImage.length ? ` تنبيه: ${noImage.length} منها بلا صورة وسيُتخطى عند الإظهار.` : "")
+  });
+  if (!ok) return;
+  const targets = items.filter((a) => !noImage.includes(a));
+  const results = await Promise.allSettled(targets.map(async (item) => {
+    await updateDoc(doc(db, "accessories", item.id), { active: show, updatedAt: serverTimestamp() });
+    await logAudit("toggle_accessory", "accessory", item.id, `${show ? "إظهار" : "إخفاء"} جماعي ${item.title}`);
+  }));
+  const failed = results.filter((r) => r.status === "rejected").length + noImage.length;
+  state.accSelectedIds.clear();
+  showToast(
+    failed ? `تم مع تخطي/فشل ${failed} من ${items.length}.` : `تم ${show ? "إظهار" : "إخفاء"} ${items.length} إكسسوار.`,
+    failed ? "warning" : "success"
+  );
+  await loadInitialData(true);
+  renderCurrent(container, ctx);
+}
+
+async function handleBulkDeleteAccessories(container, ctx) {
+  const items = state.accessories.filter((a) => state.accSelectedIds.has(a.id));
+  if (!items.length) return;
+  const ok = await confirmAction({
+    title: "حذف الإكسسوارات المحددة نهائياً",
+    message: `سيتم حذف ${items.length} إكسسوار محدد وصورها السحابية نهائياً. هل أنت متأكد؟`,
+    danger: true
+  });
+  if (!ok) return;
+  const results = await Promise.allSettled(items.map(async (item) => {
+    if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
+    await deleteDoc(doc(db, "accessories", item.id));
+    await logAudit("delete_accessory", "accessory", item.id, `حذف جماعي إكسسوار ${item.title}`);
+  }));
+  const failed = results.filter((r) => r.status === "rejected").length;
+  state.accSelectedIds.clear();
+  showToast(failed ? `تم مع فشل ${failed} من ${items.length}.` : `تم حذف ${items.length} إكسسوار.`, failed ? "warning" : "success");
+  await loadInitialData(true);
+  renderCurrent(container, ctx);
 }
 
 function renderAccessoryDetailPage(container, item, ctx) {
   const currency = AppStore.publicSettings.currency || "ر.س";
+  const st = accessoryStatus(item);
+  const pct = discountPercent(item);
   ctx.setHeadingActions?.("");
   ctx.setContextualDock?.([
     { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
     { id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openAccessoryModal(item, container, ctx) },
     {
-      id: "del",
-      label: "حذف",
-      icon: "trash-2",
-      variant: "danger",
-      onClick: async () => {
-        const ok = await confirmAction({ title: "حذف الإكسسوار", message: `هل تريد حذف «${item.title}» نهائياً؟`, danger: true });
-        if (!ok) return;
-        if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
-        await deleteDoc(doc(db, "accessories", item.id));
-        state.selectedId = null;
-        showToast("تم حذف الإكسسوار.", "success");
-        await loadInitialData(true);
-        renderCurrent(container, ctx);
-      }
-    }
+      id: "toggle",
+      label: item.active !== false ? "إخفاء" : "إظهار",
+      icon: item.active !== false ? "eye-off" : "eye",
+      onClick: () => handleToggleAccessory(item, container, ctx)
+    },
+    { id: "del", label: "حذف", icon: "trash-2", variant: "danger", onClick: () => handleDeleteAccessory(item, container, ctx) }
   ]);
 
   container.innerHTML = `
     <section class="glass-card detail-hero-card">
-      ${safeUrl(item.imageUrl) ? `<img class="detail-cover-lg" style="height:120px;" src="${escapeHtml(safeUrl(item.imageUrl))}" alt="" />`
+      ${safeUrl(item.imageUrl) ? `<img class="detail-cover-lg" style="height:120px;" src="${escapeHtml(safeUrl(item.imageUrl))}" alt="${escapeHtml(item.title)}" />`
         : `<div class="slim-thumb square" style="width:96px;height:96px;"><i data-lucide="sparkles"></i></div>`
       }
-      <div style="flex:1;">
-        <h3>${escapeHtml(item.title)}</h3>
-        <div class="text-brand" style="font-size:1.25rem;font-weight:800;margin:6px 0;">${formatCurrency(item.price || 0, currency)}</div>
-        <p class="text-muted">${escapeHtml(item.description || "لا يوجد وصف.")}</p>
+      <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">${accessoryBadges(item, currency)}</div>
+        <h3 style="font-size:1.4rem;">${escapeHtml(item.title)}</h3>
+        <div class="text-muted">التصنيف: <strong>${escapeHtml(item.category || "بدون تصنيف")}</strong></div>
+        <div class="text-brand" style="font-size:1.25rem;font-weight:800;">
+          ${formatCurrency(item.price || 0, currency)}
+          ${pct ? `<small class="text-muted" style="text-decoration:line-through;font-weight:400;">${formatCurrency(item.oldPrice, currency)}</small>` : ""}
+        </div>
       </div>
+    </section>
+
+    <div class="detail-info-grid">
+      <div class="info-tile">
+        <small>الحالة</small>
+        <strong>${st.label}</strong>
+      </div>
+      <div class="info-tile">
+        <small>المخزون</small>
+        <strong>${safeNumber(item.stock)} قطعة</strong>
+      </div>
+      <div class="info-tile">
+        <small>قيمة المخزون</small>
+        <strong>${formatCurrency(safeNumber(item.price) * safeNumber(item.stock), currency)}</strong>
+      </div>
+      <div class="info-tile">
+        <small>أُضيف في</small>
+        <strong>${escapeHtml(formatDateArabic(item.createdAt))}</strong>
+      </div>
+    </div>
+
+    <section class="glass-card section-card">
+      <h4 class="section-title" style="margin-bottom:8px;"><i data-lucide="align-right"></i><span>وصف المنتج والهاشتاجات</span></h4>
+      <p style="white-space:pre-line;color:var(--text-secondary);">${escapeHtml(item.description || "لا يوجد وصف.")}</p>
+      ${(item.tags || []).length > 0 ? `
+        <div class="tags-chips-box" style="margin-top:12px;">
+          ${item.tags.map((t) => `<span class="tag-chip"># ${escapeHtml(t)}</span>`).join("")}
+        </div>
+      ` : ""}
     </section>
   `;
   refreshIcons(container);
@@ -1219,90 +1474,216 @@ function renderAccessoryDetailPage(container, item, ctx) {
 
 function openAccessoryModal(item, container, ctx) {
   const isEdit = Boolean(item);
+  const currency = AppStore.publicSettings.currency || "ر.س";
+  const draftKey = isEdit ? `accessory_edit_${item.id}` : "accessory_new";
   let imageUrl = item?.imageUrl || "";
   let imageKey = item?.imageKey || "";
+  const knownCategories = [...new Set(state.accessories.map((a) => a.category).filter(Boolean))];
 
   openModal({
     title: isEdit ? `تعديل: ${item.title}` : "إضافة إكسسوار أدبي",
     icon: "sparkles",
     bodyHtml: `
-      <div class="form-grid">
+      <div id="acc-form" class="form-grid">
         <div class="form-group full-span">
           <label class="form-label">الاسم *</label>
-          <input type="text" id="acc-title" class="form-control" value="${escapeHtml(item?.title || "")}" />
+          <input type="text" id="acc-title" class="form-control" value="${escapeHtml(item?.title || "")}" placeholder="مثال: فاصل كتاب معدني" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">التصنيف</label>
+          <input type="text" id="acc-category" class="form-control" list="acc-category-list" value="${escapeHtml(item?.category || "")}" placeholder="مثال: فواصل كتب" />
+          <datalist id="acc-category-list">
+            ${knownCategories.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("")}
+          </datalist>
         </div>
         <div class="form-group">
           <label class="form-label">السعر *</label>
-          <input type="number" step="0.01" min="0" id="acc-price" class="form-control" value="${safeNumber(item?.price, 0)}" />
+          <input type="number" step="0.01" min="0" id="acc-price" class="form-control" value="${item?.price == null ? "" : safeNumber(item.price)}" placeholder="0.00" />
         </div>
         <div class="form-group">
-          <label class="form-label">المخزون</label>
-          <input type="number" min="0" id="acc-stock" class="form-control" value="${safeNumber(item?.stock, 20)}" />
+          <label class="form-label">السعر قبل الخصم (اختياري)</label>
+          <input type="number" step="0.01" min="0" id="acc-old-price" class="form-control" value="${item?.oldPrice == null ? "" : safeNumber(item.oldPrice)}" placeholder="اتركه فارغاً بلا خصم" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">المخزون الفعلي *</label>
+          <input type="number" step="1" min="0" id="acc-stock" class="form-control" value="${item?.stock == null ? "" : safeNumber(item.stock)}" placeholder="العدد المتاح للبيع" />
+          <small class="form-hint">لا قيمة افتراضية؛ 0 يعني نفد المخزون.</small>
         </div>
         <div class="form-group full-span">
           <label class="form-label">الوصف</label>
-          <textarea id="acc-desc" class="form-control">${escapeHtml(item?.description || "")}</textarea>
+          <textarea id="acc-desc" class="form-control" placeholder="وصف يظهر في صفحة المنتج بالمتجر...">${escapeHtml(item?.description || "")}</textarea>
         </div>
         <div class="form-group full-span">
-          <label class="form-label">صورة المنتج</label>
-          <input type="file" id="acc-img-file" accept="image/*" class="form-control" />
-          <small id="acc-img-st" class="form-hint">${safeUrl(imageUrl) ? "الصورة الحالية مرفوعة." : ""}</small>
+          <label class="form-label">الهاشتاجات (مفصولة بفاصلة)</label>
+          <input type="text" id="acc-tags" class="form-control" value="${escapeHtml((item?.tags || []).join("، "))}" placeholder="مثال: فاصل، هدية، قراءة" />
         </div>
         <div class="form-group full-span">
-          <label class="check-pill"><input type="checkbox" id="acc-active" ${item?.active !== false ? "checked" : ""} /><span>إظهار بالمتجر</span></label>
+          <label class="form-label">صورة المنتج ${item?.active !== false ? "*" : ""}</label>
+          <div class="upload-box">
+            <div class="upload-preview-row">
+              <img id="acc-img-prev" class="upload-thumb ${safeUrl(imageUrl) ? "" : "hidden"}" src="${escapeHtml(safeUrl(imageUrl))}" alt="" />
+              <input type="file" id="acc-img-file" accept="image/*" class="form-control" style="flex:1;" />
+              <button type="button" class="btn btn-ghost btn-sm ${safeUrl(imageUrl) ? "" : "hidden"}" id="btn-acc-img-remove">إزالة الصورة</button>
+            </div>
+            <div id="acc-img-prog-wrap" class="hidden">
+              <div class="progress-track"><div id="acc-img-prog" class="progress-fill"></div></div>
+              <small id="acc-img-prog-txt" class="form-hint"></small>
+            </div>
+            <small id="acc-img-st" class="form-hint">${safeUrl(imageUrl) ? "الصورة الحالية مرفوعة؛ اختيار ملف جديد يستبدلها." : "الإظهار بالمتجر يشترط صورة واضحة."}</small>
+          </div>
+        </div>
+        <div class="form-group full-span">
+          <div class="check-grid">
+            <label class="check-pill"><input type="checkbox" id="acc-active" ${item?.active !== false ? "checked" : ""} /><span>إظهار بالمتجر</span></label>
+            <label class="check-pill"><input type="checkbox" id="acc-featured" ${item?.isFeatured ? "checked" : ""} /><span>منتج مميز</span></label>
+          </div>
+        </div>
+        <div class="form-group full-span">
+          <label class="form-label">معاينة حية كما تظهر بالمتجر</label>
+          <article class="glass-card slim-card" style="cursor:default;" aria-live="polite">
+            <img id="acc-preview-img" class="slim-thumb square ${safeUrl(imageUrl) ? "" : "hidden"}" src="${escapeHtml(safeUrl(imageUrl))}" alt="" />
+            <div id="acc-preview-icon" class="slim-thumb square ${safeUrl(imageUrl) ? "hidden" : ""}"><i data-lucide="sparkles"></i></div>
+            <div class="slim-body">
+              <div class="slim-title" id="acc-preview-title">${escapeHtml(item?.title || "اسم الإكسسوار")}</div>
+              <div class="slim-sub" id="acc-preview-sub"></div>
+              <div class="slim-meta" id="acc-preview-badges"></div>
+            </div>
+          </article>
         </div>
       </div>
     `,
     footerHtml: `
       <button type="button" class="btn btn-ghost" id="btn-acc-cancel">إلغاء</button>
-      <button type="button" class="btn btn-primary" id="btn-acc-save">حفظ</button>
+      <button type="button" class="btn btn-primary" id="btn-acc-save">
+        <i data-lucide="save"></i>
+        <span>${isEdit ? "حفظ التعديلات" : "إضافة الإكسسوار"}</span>
+      </button>
     `
   });
+
+  const formEl = document.getElementById("acc-form");
+  bindFormDraft(draftKey, formEl);
+
+  const readForm = () => ({
+    title: document.getElementById("acc-title").value,
+    category: document.getElementById("acc-category").value,
+    price: document.getElementById("acc-price").value,
+    oldPrice: document.getElementById("acc-old-price").value,
+    stock: document.getElementById("acc-stock").value,
+    description: document.getElementById("acc-desc").value,
+    tags: document.getElementById("acc-tags").value,
+    imageUrl: safeUrl(imageUrl),
+    imageKey,
+    active: document.getElementById("acc-active").checked,
+    isFeatured: document.getElementById("acc-featured").checked
+  });
+
+  const renderPreview = () => {
+    const raw = readForm();
+    const draft = {
+      title: raw.title.trim() || "اسم الإكسسوار",
+      category: raw.category.trim(),
+      price: safeNumber(raw.price),
+      oldPrice: raw.oldPrice === "" ? null : safeNumber(raw.oldPrice),
+      stock: safeNumber(raw.stock),
+      active: raw.active,
+      isFeatured: raw.isFeatured
+    };
+    document.getElementById("acc-preview-title").textContent = draft.title;
+    document.getElementById("acc-preview-sub").textContent =
+      `${draft.category || "بدون تصنيف"} • المخزون: ${draft.stock}`;
+    document.getElementById("acc-preview-badges").innerHTML = accessoryBadges(draft, currency);
+    const prevImg = document.getElementById("acc-preview-img");
+    prevImg.src = safeUrl(imageUrl);
+    prevImg.classList.toggle("hidden", !safeUrl(imageUrl));
+    document.getElementById("acc-preview-icon").classList.toggle("hidden", Boolean(safeUrl(imageUrl)));
+  };
+  formEl.addEventListener("input", renderPreview);
+  formEl.addEventListener("change", renderPreview);
+  renderPreview();
+  refreshIcons(formEl);
 
   document.getElementById("acc-img-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const st = document.getElementById("acc-img-st");
-    st.textContent = "جاري الرفع...";
+    const wrap = document.getElementById("acc-img-prog-wrap");
+    const fill = document.getElementById("acc-img-prog");
+    const txt = document.getElementById("acc-img-prog-txt");
+    wrap.classList.remove("hidden");
+    st.textContent = "جاري رفع الصورة...";
     try {
-      const res = await uploadToBridge(file, "public/accessories");
+      const ext = (file.name.match(/\.[a-z0-9]+$/i) || [".jpg"])[0].toLowerCase();
+      const res = await uploadToBridge(file, "public/accessories", {
+        replaceKey: item?.id ? `public/accessories/${item.id}${ext}` : "",
+        onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
+      });
+      if (imageKey && imageKey !== item?.imageKey && imageKey !== res.key) deleteFromBridge(imageKey).catch(() => {});
       imageUrl = safeUrl(res.url);
       imageKey = res.key;
+      const prev = document.getElementById("acc-img-prev");
+      prev.src = safeUrl(imageUrl);
+      prev.classList.remove("hidden");
+      document.getElementById("btn-acc-img-remove").classList.remove("hidden");
       st.textContent = "تم رفع الصورة.";
+      txt.textContent = "";
+      renderPreview();
     } catch (err) {
       st.textContent = err.message;
+      showToast(err.message, "danger");
     }
   });
 
+  document.getElementById("btn-acc-img-remove").onclick = () => {
+    imageUrl = "";
+    imageKey = "";
+    document.getElementById("acc-img-prev").classList.add("hidden");
+    document.getElementById("btn-acc-img-remove").classList.add("hidden");
+    document.getElementById("acc-img-st").textContent = "ستُحذف الصورة عند الحفظ؛ الإظهار بالمتجر يحتاج صورة.";
+    renderPreview();
+  };
+
   document.getElementById("btn-acc-cancel").onclick = closeModal;
   document.getElementById("btn-acc-save").onclick = async () => {
-    const title = document.getElementById("acc-title").value.trim();
-    if (!title) return showToast("أدخل اسم الإكسسوار.", "warning");
-    const price = safeNumber(document.getElementById("acc-price").value, NaN);
-    const stock = safeNumber(document.getElementById("acc-stock").value, NaN);
-    if (!Number.isFinite(price) || price <= 0) return showToast("سعر الإكسسوار يجب أن يكون موجباً.", "warning");
-    if (!Number.isInteger(stock) || stock < 0) return showToast("مخزون الإكسسوار يجب أن يكون عدداً صحيحاً غير سالب.", "warning");
+    const checked = sanitizeAccessoryInput(readForm());
+    if (!checked.ok) return showToast(checked.error, "warning");
 
-    const payload = {
-      title,
-      price,
-      stock,
-      description: document.getElementById("acc-desc").value.trim(),
-      imageUrl: safeUrl(imageUrl),
-      imageKey,
-      active: document.getElementById("acc-active").checked,
-      updatedAt: serverTimestamp()
-    };
-
-    if (isEdit) await updateDoc(doc(db, "accessories", item.id), payload);
-    else {
-      const ref = await addDoc(collection(db, "accessories"), { ...payload, createdAt: serverTimestamp() });
-      state.selectedId = ref.id;
+    const duplicate = findDuplicateAccessory(state.accessories, checked.value.title, item?.id || "");
+    if (duplicate) {
+      const proceed = await confirmAction({
+        title: "اسم مكرر",
+        message: `يوجد إكسسوار آخر بالاسم نفسه «${duplicate.title}». هل تريد الحفظ رغم التكرار؟`
+      });
+      if (!proceed) return;
     }
 
-    closeModal();
-    showToast("تم حفظ الإكسسوار.", "success");
-    await loadInitialData(true);
-    renderCurrent(container, ctx);
+    const btnSave = document.getElementById("btn-acc-save");
+    btnSave.disabled = true;
+    try {
+      if (isEdit) {
+        await updateDoc(doc(db, "accessories", item.id), { ...checked.value, updatedAt: serverTimestamp() });
+        // بعد نجاح الحفظ فقط: احذف الصورة السابقة إن استُبدلت أو أُزيلت.
+        if (item.imageKey && item.imageKey !== checked.value.imageKey) {
+          await deleteFromBridge(item.imageKey).catch(() => {});
+        }
+        await logAudit("update_accessory", "accessory", item.id, `تعديل إكسسوار ${checked.value.title}`);
+      } else {
+        const ref = await addDoc(collection(db, "accessories"), {
+          ...checked.value,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        state.selectedId = ref.id;
+        await logAudit("create_accessory", "accessory", ref.id, `إضافة إكسسوار ${checked.value.title}`);
+      }
+      clearFormDraft(draftKey);
+      closeModal();
+      showToast("تم حفظ الإكسسوار.", "success");
+      await loadInitialData(true);
+      renderCurrent(container, ctx);
+    } catch (err) {
+      btnSave.disabled = false;
+      showToast(err.message || "فشل حفظ الإكسسوار.", "danger");
+    }
   };
 }

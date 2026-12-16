@@ -1,20 +1,60 @@
 {
-  "name": "صفقات كنترول",
+  "name": "صفقات كنترول — إدارة دار صفقات كتابية",
   "short_name": "صفقات كنترول",
-  "description": "لوحة الإدارة والتحكم الذكية لدار صفقات كتابية",
-  "start_url": "./index.html",
+  "description": "لوحة الإدارة والتحكم الذكية لدار صفقات كتابية: الكتب والطلبات والاشتراكات وتحديثات العملاء والإعدادات.",
+  "id": "./index.html",
+  "start_url": "./index.html?source=pwa",
+  "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
   "background_color": "#FAF7F5",
   "theme_color": "#C62828",
   "dir": "rtl",
   "lang": "ar",
+  "categories": ["business", "productivity"],
+  "launch_handler": { "client_mode": "focus-existing" },
   "icons": [
+    { "src": "./assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./assets/icon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./assets/icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./assets/icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
     {
-      "src": "./assets/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "name": "نظرة عامة",
+      "short_name": "الرئيسية",
+      "description": "مؤشرات الأداء وآخر العمليات",
+      "url": "./index.html?source=pwa-shortcut",
+      "icons": [{ "src": "./assets/icon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" }]
+    },
+    {
+      "name": "الطلبات والفواتير",
+      "short_name": "الطلبات",
+      "description": "متابعة الطلبات والفواتير وحالاتها",
+      "url": "./index.html?view=orders&source=pwa-shortcut",
+      "icons": [{ "src": "./assets/icon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" }]
+    },
+    {
+      "name": "الاشتراكات والباقات",
+      "short_name": "الاشتراكات",
+      "description": "إدارة اشتراكات القرّاء وباقات VIP",
+      "url": "./index.html?view=subscriptions&source=pwa-shortcut",
+      "icons": [{ "src": "./assets/icon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" }]
+    },
+    {
+      "name": "تحديثات العملاء",
+      "short_name": "التحديثات",
+      "description": "مركز إشعارات الطلبات والشحن والاشتراكات للعملاء",
+      "url": "./index.html?view=customer-updates&source=pwa-shortcut",
+      "icons": [{ "src": "./assets/icon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" }]
+    },
+    {
+      "name": "مساعد الكنترول مي / راوي",
+      "short_name": "المساعد",
+      "description": "اسأل مساعد الكنترول عن أي إعداد أو مكان في اللوحة",
+      "url": "./index.html?assistant=1&source=pwa-shortcut",
+      "icons": [{ "src": "./assets/icon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" }]
     }
   ]
 }

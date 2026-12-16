@@ -218,11 +218,13 @@ export const PERMISSION_CATALOG = [
   { module: "accounting", label: "المحاسبة", actions: [
     A("view", "عرض القيود"), A("create_entry", "إنشاء قيد"),
     A("edit_entry", "تعديل/حذف قيد"), A("view_reports", "التقارير ومستحقات المؤلفين"),
-    A("close_period", "إقفال فترة"), A("export", "تصدير")
+    A("close_period", "إقفال فترة"), A("export", "تصدير"),
+    A("manage_accounts", "إدارة شجرة الحسابات")
   ]},
   { module: "employees", label: "الموظفون", actions: [
     A("view", "عرض"), A("create", "إنشاء"), A("edit", "تعديل"),
-    A("deactivate", "إنهاء/تعطيل"), A("pay_salary", "صرف راتب")
+    A("deactivate", "إنهاء/تعطيل"), A("pay_salary", "صرف راتب"),
+    A("export", "تصدير بيانات وسجل رواتب")
   ]},
   { module: "attendance", label: "الحضور والإجازات", actions: [
     A("view", "عرض"), A("record", "تسجيل حضور/غياب"), A("request_leave", "طلب إجازة"),
