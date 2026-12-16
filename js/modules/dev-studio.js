@@ -938,6 +938,13 @@ function bindStorageReleasesTab(container, ctx) {
         createdAt: serverTimestamp()
       });
       await savePublicSettings({ appLinks: { directApkUrl: url, directApkEnabled: true } });
+      // استبدال لا تراكم: احذف ملفات APK للإصدارات السابقة من R2
+      for (const rel of state.releases || []) {
+        if (rel.apkKey && rel.apkKey !== apkKey) {
+          await deleteFromBridge(rel.apkKey).catch(() => {});
+          await setDoc(doc(db, "app_releases", rel.id), { apkKey: "", active: false }, { merge: true }).catch(() => {});
+        }
+      }
       closeModal();
       showToast(`تم نشر v${versionName}.`, "success");
       await loadTabData();

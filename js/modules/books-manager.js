@@ -774,10 +774,12 @@ function openBookWizardModal(book, container, ctx) {
     const txt = document.getElementById("bk-cover-prog-txt");
     wrap.classList.remove("hidden");
     try {
+      const ext = (file.name.match(/\.[a-z0-9]+$/i) || [".jpg"])[0].toLowerCase();
       const res = await uploadToBridge(file, "public/covers", {
+        replaceKey: book?.id ? `public/covers/${book.id}-front${ext}` : "",
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
       });
-      if (coverKey && coverKey !== book?.coverKey) deleteFromBridge(coverKey).catch(() => {});
+      if (coverKey && coverKey !== book?.coverKey && coverKey !== res.key) deleteFromBridge(coverKey).catch(() => {});
       coverUrl = safeUrl(res.url);
       coverKey = res.key;
       const prev = document.getElementById("bk-cover-prev");
@@ -798,10 +800,12 @@ function openBookWizardModal(book, container, ctx) {
     const txt = document.getElementById("bk-back-prog-txt");
     wrap.classList.remove("hidden");
     try {
+      const ext = (file.name.match(/\.[a-z0-9]+$/i) || [".jpg"])[0].toLowerCase();
       const res = await uploadToBridge(file, "public/covers", {
+        replaceKey: book?.id ? `public/covers/${book.id}-back${ext}` : "",
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
       });
-      if (backCoverKey && backCoverKey !== book?.backCoverKey) deleteFromBridge(backCoverKey).catch(() => {});
+      if (backCoverKey && backCoverKey !== book?.backCoverKey && backCoverKey !== res.key) deleteFromBridge(backCoverKey).catch(() => {});
       backCoverUrl = safeUrl(res.url);
       backCoverKey = res.key;
       const prev = document.getElementById("bk-back-prev");
@@ -822,11 +826,13 @@ function openBookWizardModal(book, container, ctx) {
     const txt = document.getElementById("bk-ebook-prog-txt");
     wrap.classList.remove("hidden");
     try {
+      const ext = (file.name.match(/\.[a-z0-9]+$/i) || [".pdf"])[0].toLowerCase();
       const res = await uploadToBridge(file, "books", {
         bookId: book?.id || `bk_${Date.now()}`,
+        replaceKey: book?.id ? `books/${book.id}${ext}` : "",
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `جاري رفع الكتاب... ${p}%`; }
       });
-      if (ebookKey && ebookKey !== book?.ebookKey) deleteFromBridge(ebookKey).catch(() => {});
+      if (ebookKey && ebookKey !== book?.ebookKey && ebookKey !== res.key) deleteFromBridge(ebookKey).catch(() => {});
       ebookKey = res.key;
       ebookUrl = safeUrl(res.url);
       document.getElementById("bk-ebook-txt").textContent = `تم الرفع بنجاح: ${res.key}`;
@@ -943,6 +949,11 @@ function openBookWizardModal(book, container, ctx) {
     try {
       if (isEdit) {
         await updateDoc(doc(db, "books", book.id), payload);
+        // بعد نجاح الحفظ فقط: احذف النسخ السابقة إن تغيّر مفتاحها،
+        // حتى لا تتراكم أغلفة/ملفات قديمة في R2.
+        for (const [oldKey, newKey] of [[book.coverKey, coverKey], [book.backCoverKey, backCoverKey], [book.ebookKey, ebookKey]]) {
+          if (oldKey && oldKey !== newKey) await deleteFromBridge(oldKey).catch(() => {});
+        }
         await logAudit("update_book", "book", book.id, `تعديل كتاب ${title}`);
       } else {
         const ref = await addDoc(collection(db, "books"), {
