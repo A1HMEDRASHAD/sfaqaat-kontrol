@@ -40,11 +40,29 @@ export const KB = [
   { route: "distribution", title: "نقاط التوزيع", perm: "events", syn: "مكتبه موزع نقطه بيع خريطه مدينه", how: "من «المبيعات ← نقاط التوزيع» تدير المكتبات المعتمدة ومواقعها." },
   { route: "settings", title: "الإعدادات", perm: null, admin: true, syn: "واتساب رقم تواصل صفحات رسميه اقسام المتجر اظهار قسم اخفاء قسم هويه", how: "من «النظام ← الإعدادات»: رقم الواتساب والأقسام الظاهرة في المتجر والصفحات الرسمية." },
   { route: "team", title: "الفريق والدعم", perm: "support", syn: "تذكره دعم رد عميل تقييم تعليق رقابه سجل نشاط", how: "من «النظام ← الفريق والدعم»: تذاكر الدعم والتقييمات وسجل الرقابة." },
-  { route: "internal", title: "النظام الداخلي", perm: "employees.view", syn: "مخزون محاسبه موظف راتب جرد قيود دخل مصروف توظيف تعيين حضور غياب اجازه مهام تقارير", how: "من «النظام ← النظام الداخلي»: المخزون والمحاسبة والموظفون، كل وحدة بمفتاحها وصلاحيتها." },
+  { route: "internal", title: "النظام الداخلي", perm: "employees.view", syn: "مخزون محاسبه موظف راتب رواتب جرد قيود دخل مصروف توظيف تعيين حضور غياب اجازه مهام تقارير", how: "من «النظام ← النظام الداخلي»: المخزون والمحاسبة والموظفون، كل وحدة بمفتاحها وصلاحيتها." },
   { route: "features", title: "مفاتيح الميزات", perm: null, devOnly: true, syn: "ميزه مفتاح اخفاء اظهار تشغيل ايقاف وحده", how: "من «النظام ← الميزات» تبدّل أي ميزة كبيرة بضغطة زر، للمطور وحده." },
   { route: "access", title: "الصلاحيات", perm: null, devOnly: true, syn: "صلاحيه منح موظف دخول بريد ايقاف سحب دور مدير", how: "من «النظام ← الصلاحيات» تمنح الدخول بالبريد بصلاحية لكل فعل مع إيقاف فوري، للمطور وحده." },
-  { route: "dev-studio", title: "استوديو المطور", perm: null, devOnly: true, syn: "هويه الوان شعار زجاجي فهرسه خزنه ملفات r2 apk تطبيق نشر نسخه", how: "من «النظام ← استوديو المطور»: الهوية والألوان والفهرسة وخزنة الملفات ونشر APK." }
+  { route: "dev-studio", title: "استوديو المطور", perm: null, devOnly: true, syn: "هويه الوان شعار زجاجي فهرسه خزنه ملفات r2 apk تطبيق نشر نسخه", how: "من «النظام ← استوديو المطور»: الهوية والألوان والفهرسة وخزنة الملفات ونشر APK." },
+  { route: "settings-center", title: "الإعدادات والمساعد", perm: null, syn: "مساعد عبارات اقتباسات مي راوي شخصيه معاينه رابط صوره مشاركه og assistant", how: "من «النظام ← الإعدادات والمساعد»: المساعد والعبارات، واختيار مساعدك مي أو راوي، وصورة معاينة الرابط للمطور وحده." }
 ];
+
+/** معرفة المتجر العام مدمجة مع معرفة الكنترول، ومفلترة بالصلاحية نفسها.
+ * قاعدة صارمة: الزائر العام يُوجَّه إلى المتجر فقط، ولا يُوجَّه أبداً إلى الكنترول. */
+export const STORE_KB = [
+  { scope: "store", route: null, storePath: "/", title: "المتجر العام وتصفح الكتب", perm: null, syn: "زائر متجر موقع عام تصفح كتب ورقي رقمي مكتبة شراء سلة", how: "الزائر يتصفح ويشتري من المتجر العام https://safaqatkitabiya.com فقط؛ لا يُوجَّه الزائر أبداً إلى الكنترول." },
+  { scope: "store", route: null, storePath: "/", title: "حساب العميل وتسجيل الدخول بالمتجر", perm: null, syn: "حساب عميل تسجيل دخول زائر بريد موثق شراء حسابي", how: "الشراء في المتجر يتطلب حساباً موثقاً؛ الزائر يسجل ويدخل من المتجر العام https://safaqatkitabiya.com ، ولا علاقة له بالكنترول." },
+  { scope: "store", route: null, storePath: "/", title: "طلبات العميل والفاتورة بالمتجر", perm: "orders", syn: "عميل طلب فاتوره تتبع شحن توصيل زائر اشترى", how: "العميل يتابع طلبه وفاتورته من حسابه في المتجر العام، وتصله التحديثات بالبريد والواتساب؛ إدارة الطلب داخلياً من «المبيعات ← الطلبات» للموظف المصرح فقط." },
+  { scope: "store", route: null, storePath: "/", title: "اشتراك صاد وتطبيق القراءة", perm: "subscriptions", syn: "صاد تطبيق قراءه اشتراك vip زائر عميل رقمي", how: "الزائر يشترك ويقرأ عبر المتجر العام وتطبيق «صاد»؛ اعتماد الاشتراك داخلياً من «المبيعات ← الاشتراكات» للموظف المصرح فقط، ولا يُوجَّه الزائر إلى الكنترول." },
+  { scope: "store", route: null, storePath: "/", title: "المؤلفون والعبارات بالمتجر", perm: "authors", syn: "مؤلف كاتب عبارات اقتباسات مقتطف زائر متجر", how: "الزائر يرى المؤلفين والعبارات المتداولة في المتجر العام؛ نشر مقتطف موثق داخلياً من «النظام ← الإعدادات والمساعد» للمصرح فقط." },
+  { scope: "store", route: null, storePath: "/", title: "الدعم والتواصل للزائر", perm: "support", syn: "دعم تواصل واتساب زائر عميل مساعده متجر", how: "الزائر يتواصل عبر قنوات المتجر العام الرسمية وواتساب الدعم المنشور فيه؛ لا يُعطى الزائر رابط الكنترول أبداً." }
+];
+export const ALL_KB = [...KB, ...STORE_KB];
+export const PUBLIC_GUARD_REPLY = "الزائر العام يُوجَّه إلى المتجر العام https://safaqatkitabiya.com فقط، ولا يُوجَّه أبداً إلى الكنترول أو لوحة الإدارة.";
+export function directsPublicToKontrol(question) {
+  const q = normalizeAr(question);
+  return /(زاير|زائر|عميل|جمهور|الناس|العام)/.test(q) && /(كنترول|لوحه التحكم|الاداره)/.test(q);
+}
 
 export function entryAllowed(e, access, can) {
   if (!access || access.role === "denied" || access.role === "guest") return false;
@@ -68,11 +86,11 @@ function score(qTokens, e) {
 /** أفضل مدخل مسموح + هل وُجد تطابق ممنوع (دون تسميته). */
 export function matchKnowledge(question, access, can) {
   const qt = tokens(question);
-  const ranked = KB.map((e) => ({ e, s: score(qt, e) })).filter((x) => x.s > 0)
+  const ranked = ALL_KB.map((e) => ({ e, s: score(qt, e) })).filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s);
   const allowed = ranked.find((x) => entryAllowed(x.e, access, can));
   return { best: allowed?.e || null, bestScore: allowed?.s || 0,
-           forbiddenHit: Boolean(ranked[0] && !entryAllowed(ranked[0].e, access, can) && ranked[0].s >= 3) };
+           forbiddenHit: Boolean(!allowed && ranked[0] && !entryAllowed(ranked[0].e, access, can) && ranked[0].s >= 1) };
 }
 
 const ON_WORDS = "شغل فعل اظهر افتح ولع شغلي فعلي اظهري";
@@ -97,23 +115,28 @@ export function wantsNavigation(question) {
 }
 
 /** تحية بحسب الدور والجنس من بيانات التوظيف/المنح. */
-export function greeting(access) {
+export function greeting(access, persona = "mai") {
   const f = access?.gender === "female";
   const name = String(access?.displayName || "").split(" ")[0];
   let title;
   if (access?.role === "developer") title = f ? "يا مطوّرة" : "يا مطوّر";
   else if (access?.role === "admin") title = access?.gender ? (f ? "يا مديرة" : "يا مدير") : "يا إدارة الدار";
   else title = access?.gender ? (f ? "يا موظفة" : "يا موظف") : "يا زميلنا في الدار";
-  return `كيف حالك ${title}${name ? ` ${name}` : ""}؟ أنا مساعد الكنترول، اسألني عن أي إعداد بأي صيغة وأدلّك عليه وأنفّذ ضمن صلاحيتك.`;
+  const who = persona === "rawi" ? "راوي" : "مي";
+  return `كيف حالك ${title}${name ? ` ${name}` : ""}؟ أنا ${who}، مساعدك في الكنترول والمتجر، اسألني عن أي إعداد بأي صيغة وأدلّك عليه وأنفّذ ضمن صلاحيتك.`;
 }
 
 /** سياق النموذج: المسموح فقط، بلا أي ذكر لما خارج الصلاحية. */
-export function aiContext(access, can) {
-  const lines = KB.filter((e) => entryAllowed(e, access, can))
-    .map((e) => `- ${e.title}: ${e.how}`);
+export function aiContext(access, can, persona = "mai") {
+  const allowed = ALL_KB.filter((e) => entryAllowed(e, access, can));
+  const kontrol = allowed.filter((e) => e.scope !== "store").map((e) => `- ${e.title}: ${e.how}`);
+  const store = allowed.filter((e) => e.scope === "store").map((e) => `- ${e.title}: ${e.how}`);
+  const who = persona === "rawi" ? "راوي" : "مي";
   return [
-    "أنت مساعد كنترول دار صفقات كتابية الداخلي. أجب بالعربية باختصار ودلّ على مكان الإعداد وخطواته.",
-    `دور السائل: ${access?.roleLabel || access?.role || ""}. لا تذكر ولا تؤكد وجود أي قسم أو إعداد غير مذكور في القائمة التالية، وإن سُئلت عنه قل: هذا خارج صلاحيتك الحالية، راجع الإدارة.`,
-    "الأقسام المتاحة للسائل:", ...lines
-  ].join("\n").slice(0, 3500);
+    `أنت ${who}، مساعد كنترول دار صفقات كتابية الداخلي، ومعرفتك مدمجة: الكنترول والمتجر العام معاً. أجب بالعربية باختصار ودلّ على مكان الإعداد وخطواته.`,
+    "قاعدة صارمة: لا توجّه الزائر العام أو العميل أبداً إلى الكنترول أو لوحة الإدارة؛ الزائر يُوجَّه إلى المتجر العام https://safaqatkitabiya.com فقط.",
+    `دور السائل: ${access?.roleLabel || access?.role || ""}. لا تذكر ولا تؤكد وجود أي قسم أو إعداد غير مذكور في القائمتين التاليتين، وإن سُئلت عنه قل: هذا خارج صلاحيتك الحالية، راجع الإدارة.`,
+    "أقسام الكنترول المتاحة للسائل:", ...kontrol,
+    "معرفة المتجر العام المتاحة للسائل:", ...store
+  ].join("\n").slice(0, 4500);
 }

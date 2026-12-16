@@ -3,7 +3,8 @@ import { auth, onAuthStateChanged, getFreshIdToken } from "./core/firebase-clien
 import { getAccessState, can, isDeveloper, logAudit } from "./core/permissions.js";
 import { FEATURE_CATALOG } from "./core/catalog.js";
 import { setFeatureFlag, flag } from "./core/features.js";
-import { matchKnowledge, featureIntent, wantsNavigation, greeting, aiContext } from "./core/kontrol-assistant-brain.js";
+import { matchKnowledge, featureIntent, wantsNavigation, greeting, aiContext, directsPublicToKontrol, PUBLIC_GUARD_REPLY } from "./core/kontrol-assistant-brain.js";
+import { PERSONAS, getAssistantPersona, loadAssistantPersona, setAssistantPersona } from "./core/assistant-persona.js";
 
 const style = document.createElement("style");
 style.textContent = `
@@ -19,16 +20,22 @@ style.textContent = `
 .ka-act{align-self:flex-start;border:1px solid rgba(198,40,40,.4);background:#FFF5F5;color:#8E1414;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer;font-family:inherit}
 .ka-form{display:flex;gap:8px;padding:12px;background:#fff;border-top:1px solid rgba(0,0,0,.06)}
 .ka-form input{flex:1;min-width:0;border:1px solid rgba(0,0,0,.12);border-radius:999px;padding:11px 16px;font-family:inherit}
+.ka-persona{display:flex;gap:8px;padding:10px 14px;background:#fff;border-bottom:1px solid rgba(0,0,0,.06)}.ka-persona button{flex:1;border:1px solid rgba(198,40,40,.35);background:#FFF5F5;color:#8E1414;border-radius:999px;padding:8px;font-weight:800;cursor:pointer;font-family:inherit}.ka-persona button.on{background:#C62828;color:#fff}
 .ka-form button{border:0;border-radius:999px;padding:11px 18px;background:#C62828;color:#fff;font-weight:800;cursor:pointer;font-family:inherit}`;
 document.head.append(style);
 const btn = document.createElement("button");
-btn.className = "ka-btn"; btn.innerHTML = "✦ مساعد الكنترول";
+btn.className = "ka-btn";
+let persona = getAssistantPersona();
+function paintPersona() { const p = PERSONAS[persona]; btn.innerHTML = `✦ ${p.name} · مساعد الكنترول`; const h = panel.querySelector("#ka-title"); if (h) h.textContent = `${p.label} — مساعد الكنترول والمتجر`; panel.querySelectorAll("[data-ka-persona]").forEach((b) => b.classList.toggle("on", b.getAttribute("data-ka-persona") === persona)); }
 const panel = document.createElement("section");
 panel.className = "ka-panel"; panel.dir = "rtl";
-panel.innerHTML = `<div class="ka-head"><b>مساعد الكنترول الذكي</b><small id="ka-sub"></small></div>
+panel.innerHTML = `<div class="ka-head"><b id="ka-title">مساعد الكنترول الذكي</b><small id="ka-sub"></small></div><div class="ka-persona" role="radiogroup" aria-label="اختيار المساعد"><button type="button" data-ka-persona="mai">مي</button><button type="button" data-ka-persona="rawi">راوي</button></div>
 <div class="ka-msgs" id="ka-msgs"></div>
 <form class="ka-form" id="ka-form"><input id="ka-input" placeholder="اسأل بأي صيغة: كيف أضيف كتاب؟ وين الرواتب؟" autocomplete="off"><button>اسأل</button></form>`;
 document.body.append(btn, panel);
+paintPersona();
+panel.querySelectorAll("[data-ka-persona]").forEach((b) => { b.onclick = async () => { persona = await setAssistantPersona(b.getAttribute("data-ka-persona")); paintPersona(); add(`تمام، أنا ${PERSONAS[persona].name} من الآن، وحُفظ اختيارك لحسابك.`); }; });
+window.addEventListener("kontrol-assistant-persona", (e) => { if (e.detail?.persona) { persona = e.detail.persona; paintPersona(); } });
 const msgs = panel.querySelector("#ka-msgs");
 let greeted = false;
 
@@ -48,7 +55,7 @@ const ROUTE_GROUP = {
   home: "home", books: "content", categories: "content", authors: "content",
   accessories: "content", contracts: "content", orders: "sales",
   subscriptions: "sales", "customer-updates": "sales", coupons: "sales",
-  events: "sales", distribution: "sales", settings: "system", team: "system",
+  events: "sales", distribution: "sales", settings: "system", "settings-center": "system", team: "system",
   internal: "system", features: "system", access: "system", "dev-studio": "system"
 };
 function navigate(route) {
@@ -68,7 +75,7 @@ async function askAi(question, access) {
     const r = await fetch("https://api.safaqatkitabiya.com/ai/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ message: question, mode: "kontrol", context: aiContext(access, can) })
+      body: JSON.stringify({ message: question, mode: "kontrol", persona, context: aiContext(access, can, persona) })
     });
     const d = await r.json().catch(() => null);
     return r.ok ? (d?.reply || d?.text || "") : "";
@@ -78,6 +85,7 @@ async function askAi(question, access) {
 async function handle(question) {
   const access = getAccessState();
   add(question, "me");
+  if (directsPublicToKontrol(question)) { add(PUBLIC_GUARD_REPLY); return; }
   // تبديل ميزة: للمطور وحده، وبزر تأكيد
   const fi = featureIntent(question, FEATURE_CATALOG);
   if (fi) {
@@ -95,10 +103,14 @@ async function handle(question) {
   if (!best && forbiddenHit) { add("هذا خارج صلاحيتك الحالية، راجع الإدارة."); return; }
   if (best) {
     add(best.how);
-    actionBtn(`خذني إلى «${best.title}»`, async () => {
-      if (!navigate(best.route)) add("افتحها من الشريط السفلي: " + best.title);
-      else { panel.classList.remove("open"); }
-    });
+    if (best.scope === "store" || !best.route) {
+      actionBtn("افتح المتجر العام", async () => { window.open("https://safaqatkitabiya.com" + (best.storePath || "/"), "_blank", "noopener"); });
+    } else {
+      actionBtn(`خذني إلى «${best.title}»`, async () => {
+        if (!navigate(best.route)) add("افتحها من الشريط السفلي: " + best.title);
+        else { panel.classList.remove("open"); }
+      });
+    }
     if (!wantsNavigation(question)) {
       const ai = await askAi(question, access);
       if (ai && ai.length > 20) add(ai);
@@ -115,7 +127,7 @@ btn.onclick = () => {
     greeted = true;
     const access = getAccessState();
     panel.querySelector("#ka-sub").textContent = access.roleLabel || "";
-    add(greeting(access));
+    add(greeting(access, persona));
   }
   panel.querySelector("#ka-input").focus();
 };
@@ -132,6 +144,6 @@ function refreshAssistantVisibility() {
   btn.style.display = ok && (isDeveloper() || flag("kontrol.assistant")) ? "inline-flex" : "none";
   if (!auth.currentUser) { panel.classList.remove("open"); greeted = false; msgs.innerHTML = ""; }
 }
-onAuthStateChanged(auth, refreshAssistantVisibility);
+onAuthStateChanged(auth, async (user) => { if (user) { persona = await loadAssistantPersona().catch(() => persona); paintPersona(); } refreshAssistantVisibility(); });
 // الصلاحيات والمفاتيح تُحسم بعد حدث الدخول؛ حدث التطبيق يعيد التقييم
 window.addEventListener("kontrol-access-ready", refreshAssistantVisibility);

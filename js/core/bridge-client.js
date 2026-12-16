@@ -91,6 +91,15 @@ export async function fetchFeaturesViaBridge() {
   return await authorizedFetch("/admin/features", { method: "GET" });
 }
 
+/** حفظ صورة معاينة الرابط (OG) عند الجسر: POST /settings/preview بتوكن المطور. */
+export async function saveLinkPreviewViaBridge({ ogImageUrl, ogImageKey = "" } = {}) {
+  return await authorizedFetch("/settings/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ogImageUrl, ogImageKey, url: ogImageUrl, key: ogImageKey })
+  });
+}
+
 export async function deleteFromBridge(key) {
   if (!key) return;
   return await authorizedFetch("/delete", {

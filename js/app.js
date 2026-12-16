@@ -45,6 +45,7 @@ import * as InternalSystem from "./modules/internal-system.js";
 import * as FeaturesManager from "./modules/features-manager.js";
 import * as AccessManager from "./modules/access-manager.js";
 import * as CustomerUpdates from "./modules/customer-updates.js";
+import * as SettingsCenter from "./modules/settings-center.js";
 import { kontrolFeatureVisible } from "./core/features.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
@@ -214,6 +215,14 @@ const DOCK_GROUPS = [
         allowed: () => isAdminOrDev(),
         module: EventsDistribution,
         defaultCtx: { initialTab: "settings" }
+      },
+      {
+        id: "settings-center",
+        label: "الإعدادات والمساعد",
+        subtitle: "المساعد والعبارات، اختيار مي أو راوي، وصورة معاينة الرابط",
+        icon: "sparkles",
+        allowed: () => true,
+        module: SettingsCenter
       },
       {
         id: "team",

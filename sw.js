@@ -1,4 +1,4 @@
-const CACHE_NAME = "safaqat-control-v5";
+const CACHE_NAME = "safaqat-control-v6";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
