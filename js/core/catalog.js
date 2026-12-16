@@ -591,3 +591,32 @@ export function paymentToggleError(flags, settings, key, on) {
   return anyEffective ? "" :
     "لا يمكن إطفاء آخر وسيلة دفع فعّالة؛ فعّل الوسيلة الأخرى واكمل تهيئتها أولاً.";
 }
+
+/* ============================================================================
+ * 7. نظام الباقات المؤسسي: تجربة/ترقية/تجديد/إلغاء/حدود
+ * ========================================================================== */
+export const PACKAGE_TIERS = { basic: "أساسية", plus: "بلس", premium: "مميزة", family: "عائلية" };
+export function validatePackage(p) {
+  const e = [], d = p || {};
+  if (!String(d.name || "").trim()) e.push("اسم الباقة إلزامي.");
+  if (!Number.isInteger(d.durationDays) || d.durationDays < 1) e.push("المدة أيام صحيحة موجبة.");
+  if (!(Number(d.price) > 0)) e.push("السعر موجب.");
+  if (d.trialDays && (!Number.isInteger(d.trialDays) || d.trialDays < 0 || d.trialDays > 90)) e.push("التجربة 0–90 يوماً.");
+  if (d.maxDevices && (d.maxDevices < 1 || d.maxDevices > 20)) e.push("الأجهزة 1–20.");
+  if (d.maxDownloads && d.maxDownloads < 0) e.push("حد التنزيل لا يكون سالباً.");
+  return e;
+}
+/** تاريخ انتهاء التجديد: يتراكم فوق المتبقي لا يضيع. */
+export function renewalExpiry(currentExpiresAt, days, now = Date.now()) {
+  const cur = currentExpiresAt ? new Date(currentExpiresAt).getTime() : 0;
+  return new Date(Math.max(now, cur || 0) + days * 864e5).toISOString();
+}
+/** رصيد الترقية النسبي من الباقة الحالية. */
+export function upgradeCredit(current, target, now = Date.now()) {
+  if (!current?.expiresAt || !current?.price || !current?.durationDays) return 0;
+  const left = Math.max(0, (new Date(current.expiresAt).getTime() - now) / 864e5);
+  return Math.min(Number(target?.price || 0), Math.round((Number(current.price) * left / current.durationDays) * 100) / 100);
+}
+export function trialEligible(subscription, pkg) {
+  return Number(pkg?.trialDays) > 0 && !subscription?.trialUsedAt && subscription?.status !== "active";
+}

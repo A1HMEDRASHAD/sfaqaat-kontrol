@@ -323,7 +323,9 @@ async function handleApproveSubOrder(ord, container, ctx) {
   });
   if (!ok) return;
 
-  const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+  const prevSub = state.subscriptions?.find((x) => x.email === email);
+  const prevExpiry = prevSub?.expiresAt ? new Date(prevSub.expiresAt).getTime() : 0;
+  const expiresAt = new Date(Math.max(Date.now(), prevExpiry || 0) + days * 24 * 60 * 60 * 1000).toISOString();
 
   await setDoc(doc(db, "subscriptions", email), {
     email,
@@ -334,6 +336,9 @@ async function handleApproveSubOrder(ord, container, ctx) {
     expiresAt,
     source: "site_transfer",
     ticketCode: ord.ticketCode || "",
+    kind: ord.kind || "purchase",
+    trialUsedAt: ord.kind === "trial" ? new Date().toISOString() : (prevSub?.trialUsedAt || null),
+    autoRenew: ord.autoRenew !== false, cancelAtPeriodEnd: false,
     note: `تفعيل من طلب الموقع ${ord.ticketCode || ord.id}`,
     updatedAt: serverTimestamp(),
     createdAt: serverTimestamp()
@@ -676,6 +681,16 @@ function openPackageModal(pkg, container, ctx) {
           <label class="form-label">حد الأجهزة</label>
           <input type="number" min="1" max="20" id="pk-dev" class="form-control" value="${safeNumber(pkg?.maxDevices, 5)}" />
         </div>
+        <div class="form-group"><label class="form-label">أيام التجربة المجانية (0 = بلا)</label>
+          <input type="number" min="0" max="90" id="pk-trial" class="form-control" value="${safeNumber(pkg?.trialDays, 0)}" /></div>
+        <div class="form-group"><label class="form-label">حد التنزيل دون اتصال (0 = بلا حد)</label>
+          <input type="number" min="0" id="pk-downloads" class="form-control" value="${safeNumber(pkg?.maxDownloads, 0)}" /></div>
+        <div class="form-group"><label class="form-label">فترة السماح بعد الانتهاء (أيام)</label>
+          <input type="number" min="0" max="30" id="pk-grace" class="form-control" value="${safeNumber(pkg?.graceDays, 0)}" /></div>
+        <div class="form-group"><label class="form-label">ترتيب العرض</label>
+          <input type="number" id="pk-sort" class="form-control" value="${safeNumber(pkg?.sortOrder, 0)}" /></div>
+        <div class="form-group"><label class="form-label">المستوى</label>
+          <select id="pk-tier" class="form-control">${["basic","plus","premium","family"].map(t=>`<option value="${t}" ${pkg?.tier===t?"selected":""}>${{basic:"أساسية",plus:"بلس",premium:"مميزة",family:"عائلية"}[t]}</option>`).join("")}</select></div>
         <div class="form-group full-span">
           <label class="form-label">وصف تسويقي قصير (يظهر بإعلانات الباقات داخل صفحات الكتب)</label>
           <input type="text" id="pk-badge" class="form-control" value="${escapeHtml(pkg?.promoTagline || "")}" placeholder="مثال: وفر 40% واقرأ كل الروايات بلا حدود!" />
@@ -688,6 +703,9 @@ function openPackageModal(pkg, container, ctx) {
           <div class="check-grid">
             <label class="check-pill"><input type="checkbox" id="pk-active" ${pkg?.active !== false ? "checked" : ""} /><span>إظهار الباقة للمستخدمين</span></label>
             <label class="check-pill"><input type="checkbox" id="pk-popular" ${pkg?.isPopular ? "checked" : ""} /><span>تمييزها كـ «الأكثر طلباً»</span></label>
+            <label class="check-pill"><input type="checkbox" id="pk-autorenew" ${pkg?.autoRenew !== false ? "checked" : ""} /><span>تجديد تلقائي متاح</span></label>
+            <label class="check-pill"><input type="checkbox" id="pk-upgrade" ${pkg?.upgradeable !== false ? "checked" : ""} /><span>قابلة للترقية إليها</span></label>
+            <label class="check-pill"><input type="checkbox" id="pk-cancel" ${pkg?.cancellable !== false ? "checked" : ""} /><span>إلغاء عند نهاية الفترة متاح</span></label>
           </div>
         </div>
       </div>
@@ -724,6 +742,14 @@ function openPackageModal(pkg, container, ctx) {
       maxDevices,
       promoTagline: document.getElementById("pk-badge").value.trim(),
       features,
+      trialDays: safeNumber(document.getElementById("pk-trial").value, 0),
+      maxDownloads: safeNumber(document.getElementById("pk-downloads").value, 0),
+      graceDays: safeNumber(document.getElementById("pk-grace").value, 0),
+      sortOrder: safeNumber(document.getElementById("pk-sort").value, 0),
+      tier: document.getElementById("pk-tier").value,
+      autoRenew: document.getElementById("pk-autorenew").checked,
+      upgradeable: document.getElementById("pk-upgrade").checked,
+      cancellable: document.getElementById("pk-cancel").checked,
       active: document.getElementById("pk-active").checked,
       isPopular: document.getElementById("pk-popular").checked,
       updatedAt: serverTimestamp()
