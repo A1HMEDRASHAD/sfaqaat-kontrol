@@ -50,7 +50,8 @@ let state = {
   authors: [],
   accessories: [],
   searchQuery: "",
-  categoryFilter: "all"
+  categoryFilter: "all",
+  selectedIds: new Set()
 };
 
 export async function render(container, ctx = {}) {
@@ -178,6 +179,15 @@ function renderBooksList(container, ctx) {
       </div>
     </div>
 
+    <div class="glass-card section-card" style="padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+      <strong>المحدد: ${state.selectedIds.size}</strong>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-select-all-books">تحديد الكل</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-book-selection" ${state.selectedIds.size ? "" : "disabled"}>إلغاء التحديد</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-bulk-publish-books" ${state.selectedIds.size ? "" : "disabled"}>نشر المحدد</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-bulk-hide-books" ${state.selectedIds.size ? "" : "disabled"}>إخفاء المحدد</button>
+      <button type="button" class="btn btn-danger btn-sm" id="btn-bulk-delete-books" ${state.selectedIds.size ? "" : "disabled"}>حذف المحدد</button>
+    </div>
+
     ${filtered.length === 0 ? `
       <div class="glass-card empty-state">
         <i data-lucide="book-open"></i>
@@ -188,7 +198,8 @@ function renderBooksList(container, ctx) {
         ${filtered.map((b) => {
           const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
           return `
-            <article class="glass-card slim-card" data-open-book="${escapeHtml(b.id)}">
+            <article class="glass-card slim-card" data-open-book="${escapeHtml(b.id)}" style="${state.selectedIds.has(b.id) ? "outline:2px solid var(--brand-500);outline-offset:2px;" : ""}">
+              <input type="checkbox" data-select-book="${escapeHtml(b.id)}" ${state.selectedIds.has(b.id) ? "checked" : ""} aria-label="تحديد الكتاب" style="width:22px;height:22px;flex-shrink:0;accent-color:var(--brand-500);" />
               ${safeUrl(b.coverUrl) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" loading="lazy" />`
                 : `<div class="slim-thumb"><i data-lucide="book"></i></div>`
               }
@@ -246,6 +257,26 @@ function renderBooksList(container, ctx) {
       renderCurrent(container, ctx);
     });
   });
+
+  container.querySelectorAll("[data-select-book]").forEach((box) => {
+    box.addEventListener("click", (e) => e.stopPropagation());
+    box.addEventListener("change", () => {
+      const id = box.getAttribute("data-select-book");
+      if (box.checked) state.selectedIds.add(id); else state.selectedIds.delete(id);
+      renderBooksList(container, ctx);
+    });
+  });
+  container.querySelector("#btn-select-all-books")?.addEventListener("click", () => {
+    filtered.forEach((b) => state.selectedIds.add(b.id));
+    renderBooksList(container, ctx);
+  });
+  container.querySelector("#btn-clear-book-selection")?.addEventListener("click", () => {
+    state.selectedIds.clear();
+    renderBooksList(container, ctx);
+  });
+  container.querySelector("#btn-bulk-publish-books")?.addEventListener("click", () => handleBulkBooks(true, container, ctx));
+  container.querySelector("#btn-bulk-hide-books")?.addEventListener("click", () => handleBulkBooks(false, container, ctx));
+  container.querySelector("#btn-bulk-delete-books")?.addEventListener("click", () => handleBulkDeleteBooks(container, ctx));
 
   container.querySelector("#btn-load-more-books")?.addEventListener("click", () => loadMoreBooks(container, ctx));
   refreshIcons(container);
@@ -1008,6 +1039,48 @@ function openQuickAuthorSubModal(prefillName, onCreated) {
     showToast(`تم إنشاء المؤلف «${name}».`, "success");
     onCreated({ id: ref.id, ...docData });
   };
+}
+
+async function handleBulkBooks(publish, container, ctx) {
+  const books = state.books.filter((b) => state.selectedIds.has(b.id));
+  if (!books.length) return;
+  const ok = await confirmAction({
+    title: publish ? "نشر الكتب المحددة" : "إخفاء الكتب المحددة",
+    message: `هل تريد ${publish ? "نشر" : "إخفاء"} ${books.length} كتاب محدد؟`
+  });
+  if (!ok) return;
+  const results = await Promise.allSettled(books.map(async (book) => {
+    await updateDoc(doc(db, "books", book.id), { published: publish, updatedAt: serverTimestamp() });
+    await logAudit("toggle_book", "book", book.id, `${publish ? "نشر" : "إخفاء"} جماعي ${book.title}`);
+  }));
+  const failed = results.filter((r) => r.status === "rejected").length;
+  state.selectedIds.clear();
+  showToast(failed ? `تم مع فشل ${failed} من ${books.length}.` : `تم ${publish ? "نشر" : "إخفاء"} ${books.length} كتاب.`, failed ? "warning" : "success");
+  await loadInitialData(true);
+  renderCurrent(container, ctx);
+}
+
+async function handleBulkDeleteBooks(container, ctx) {
+  const books = state.books.filter((b) => state.selectedIds.has(b.id));
+  if (!books.length) return;
+  const ok = await confirmAction({
+    title: "حذف الكتب المحددة نهائياً",
+    message: `سيتم حذف ${books.length} كتاب محدد وجميع ملفاتها السحابية. هل أنت متأكد؟`,
+    danger: true
+  });
+  if (!ok) return;
+  const results = await Promise.allSettled(books.map(async (book) => {
+    if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
+    if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
+    if (book.ebookKey) await deleteFromBridge(book.ebookKey).catch(() => {});
+    await deleteDoc(doc(db, "books", book.id));
+    await logAudit("delete_book", "book", book.id, `حذف جماعي كتاب ${book.title}`);
+  }));
+  const failed = results.filter((r) => r.status === "rejected").length;
+  state.selectedIds.clear();
+  showToast(failed ? `تم مع فشل ${failed} من ${books.length}.` : `تم حذف ${books.length} كتاب.`, failed ? "warning" : "success");
+  await loadInitialData(true);
+  renderCurrent(container, ctx);
 }
 
 async function handleToggleBook(book, container, ctx) {
