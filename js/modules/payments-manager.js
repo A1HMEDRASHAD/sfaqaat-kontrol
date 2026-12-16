@@ -1,8 +1,10 @@
-import { PAYMENT_PROVIDERS, PAYPAL_CURRENCIES, paymentMethodsState, paymentToggleError, onlinePaymentMissing } from "../core/catalog.js";
+import { PAYMENT_PROVIDERS, PAYPAL_CURRENCIES, paymentMethodsState, paymentToggleError, onlinePaymentMissing, summarizeBridgePaymentsConfig } from "../core/catalog.js";
+import { fetchBridgePaymentsConfig } from "../core/bridge-client.js";
 import { setFeatureFlag } from "../core/features.js";
 import { logAudit } from "../core/permissions.js";
 import { AppStore, savePaymentSettings } from "../core/store.js";
 import { escapeHtml, showToast, confirmAction } from "../core/ui.js";
+import { currencyManagerHtml, bindCurrencyManager } from "./currency-manager.js";
 
 /**
  * قسم «الدفع» في إعدادات المطور (استوديو المطور): الدفع عند الاستلام
@@ -99,7 +101,7 @@ export function paymentsTabHtml() {
             ${PAYPAL_CURRENCIES.map((c) =>
               `<option value="${c}" ${s.currency === c ? "selected" : ""}>${c}</option>`).join("")}
           </select>
-          <span class="form-hint">PayPal لا يحصّل بالجنيه/الريال؛ تحويل سعر المتجر إلى عملة التحصيل يتم خادمياً في الجسر بسعر يقرره أحمد.</span>
+          <span class="form-hint">عملة التحصيل وسعر التحويل يُداران من «إدارة عملة المتجر» أسفل هذه الصفحة (مصدر الحقيقة خادمي في الجسر)؛ هذا الاختيار تهيئة عامة مرافقة فقط.</span>
         </div>
         <div class="form-group">
           <label class="form-label">نطاق التطبيق</label>
@@ -133,6 +135,15 @@ export function paymentsTabHtml() {
       </div>
     </section>
 
+    <section class="glass-card section-card" style="margin-bottom:14px;">
+      <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="server-cog"></i><span>إعدادات الجسر للمطور (سعر التحويل والشحن)</span></h3>
+      <div id="bridge-payments-config">
+        <p class="form-hint">جارٍ قراءة حالة الجسر…</p>
+      </div>
+    </section>
+
+    ${currencyManagerHtml()}
+
     <section class="glass-card section-card">
       <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="list-checks"></i><span>خطوات التفعيل عند قرار أحمد</span></h3>
       <ol class="payment-steps">
@@ -148,6 +159,26 @@ export function paymentsTabHtml() {
 }
 
 export function bindPaymentsTab(container, ctx, rerender) {
+  bindCurrencyManager(container, rerender);
+  // حالة الجسر الحقيقية للمطور: سعر التحويل والشحن قيمتان صريحتان
+  // وطريقة تغييرهما، بلا أي سر. فشل القراءة يُعرض بصدق ولا يخفي شيئاً.
+  const bridgeBox = container.querySelector("#bridge-payments-config");
+  if (bridgeBox) {
+    fetchBridgePaymentsConfig().then((data) => {
+      const rows = summarizeBridgePaymentsConfig(data);
+      bridgeBox.innerHTML = `
+        <div class="detail-info-grid">
+          ${rows.map((r) => `
+            <div class="info-tile"><small>${escapeHtml(r.label)}</small><strong>${escapeHtml(r.value)}</strong></div>
+          `).join("")}
+        </div>
+        <div class="alert-box alert-info" style="margin-top:12px;">${escapeHtml(data.howToChange || "")}</div>
+      `;
+    }).catch((err) => {
+      bridgeBox.innerHTML = `<div class="alert-box alert-warning">تعذرت قراءة إعدادات الجسر: ${escapeHtml(err?.message || "خطأ غير معروف")} — هذه البطاقة للمطور فقط، وسعر التحويل والشحن يبقيان في بيئة الجسر.</div>`;
+    });
+  }
+
   container.querySelectorAll("[data-payment-key]").forEach((input) => {
     input.addEventListener("change", async () => {
       const key = input.getAttribute("data-payment-key");

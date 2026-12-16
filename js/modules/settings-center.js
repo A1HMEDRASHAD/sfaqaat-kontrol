@@ -3,6 +3,7 @@
 import { db, auth, doc, setDoc, serverTimestamp } from "../core/firebase-client.js";
 import { uploadToBridge, saveLinkPreviewViaBridge } from "../core/bridge-client.js";
 import { isAdminOrDev, isDeveloper, logAudit } from "../core/permissions.js";
+import { currencyManagerHtml, bindCurrencyManager } from "./currency-manager.js";
 import { AppStore } from "../core/store.js";
 import { escapeHtml, safeUrl, refreshIcons, showToast } from "../core/ui.js";
 import { assistantQuotesHtml, bindAssistantQuotesSettings } from "../kontrol-ai.js";
@@ -38,6 +39,7 @@ export async function render(container, ctx = {}) {
         <small id="link-preview-status" class="form-hint">${og ? "الصورة الحالية معروضة أعلاه." : "لا صورة معاينة محفوظة بعد."}</small>
       </section>` : ""}
     </div>
+    ${currencyManagerHtml()}
     ${isDeveloper() ? assistantQuotesHtml() : ""}
   `;
   refreshIcons(container);
@@ -57,6 +59,7 @@ export async function render(container, ctx = {}) {
     });
   });
 
+  bindCurrencyManager(container, () => render(container, ctx));
   if (isDeveloper()) bindAssistantQuotesSettings(container);
 
   if (isDeveloper()) {

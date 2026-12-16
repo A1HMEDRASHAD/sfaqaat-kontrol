@@ -463,8 +463,9 @@ function renderAdminSettings() {
         <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="message-circle"></i><span>المبيعات والواتساب والاشتراكات</span></h3>
         <div class="form-grid">
           <div class="form-group">
-            <label class="form-label">العملة المعتمدة</label>
-            <input type="text" id="set-curr" class="form-control" value="${escapeHtml(s.currency || "ر.س")}" />
+            <label class="form-label">العملة المعتمدة (من إدارة العملة)</label>
+            <input type="text" id="set-curr" class="form-control" value="${escapeHtml(s.currency || "ج.م")}" readonly />
+            <span class="form-hint">تُغيَّر من الإعدادات ← إدارة عملة المتجر.</span>
           </div>
           <div class="form-group">
             <label class="form-label">واتساب المبيعات والطلبات</label>
@@ -566,7 +567,7 @@ function bindAdminSettings(container, ctx) {
     const waSup = container.querySelector("#set-wa-sup").value.trim();
 
     await savePublicSettings({
-      currency: container.querySelector("#set-curr").value.trim() || "ر.س",
+      currency: AppStore.publicSettings.currency || "ج.م", // مصدر الحقيقة إعداد عملة الجسر
       salesWhatsapp: waSales ? normalizeWhatsAppNumber(waSales) : "",
       supportWhatsapp: waSup ? normalizeWhatsAppNumber(waSup) : "",
       siteSubscriptionSalesEnabled: container.querySelector("#set-sub-sales").checked,

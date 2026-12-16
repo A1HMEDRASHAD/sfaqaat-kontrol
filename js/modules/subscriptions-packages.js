@@ -9,6 +9,7 @@ import {
   deleteDoc,
   serverTimestamp
 } from "../core/firebase-client.js";
+import { orderCurrencySymbol } from "../core/currency.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { can, logAudit } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
@@ -215,7 +216,7 @@ function renderSubOrdersList() {
                 <div class="slim-meta">
                   <span class="badge ${st.cls}">${st.label}</span>
                   <span class="badge badge-neutral">${escapeHtml(o.packageName || "باقة")}</span>
-                  <span class="badge badge-brand">${formatCurrency(o.total || 0, currency)}</span>
+                  <span class="badge badge-brand">${formatCurrency(o.total || 0, orderCurrencySymbol(o, currency))}</span>
                 </div>
               </div>
               <i data-lucide="chevron-left" class="slim-chevron"></i>
@@ -228,7 +229,7 @@ function renderSubOrdersList() {
 }
 
 function renderSubOrderDetail(container, ord, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = orderCurrencySymbol(ord, AppStore.publicSettings.currency || "ج.م");
   const st = SUB_ORDER_STATUS[ord.status] || { label: ord.status || "جديد", cls: "badge-neutral" };
   const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
   const waDigits = normalizeWhatsAppNumber(ord.customerPhone || "");
@@ -964,7 +965,7 @@ function openBankModal(bank, container, ctx) {
 }
 
 function buildSubOrderInvoicePdf(ord) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = orderCurrencySymbol(ord, AppStore.publicSettings.currency || "ج.م");
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
   const brandColor = safeColor(AppStore.branding.primaryColor);
   const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");

@@ -6,6 +6,7 @@ import {
   orderBy,
   limit
 } from "../core/firebase-client.js";
+import { orderCurrencySymbol } from "../core/currency.js";
 import { can, isDeveloper } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
 import {
@@ -191,7 +192,7 @@ export async function render(container, ctx) {
                     <div class="slim-sub">${escapeHtml(o.customer?.name || o.userEmail || "عميل")} • ${formatDateArabic(o.createdAt)}</div>
                     <div class="slim-meta">
                       <span class="badge ${st.cls}">${st.label}</span>
-                      <span class="badge badge-neutral">${formatCurrency(o.total || 0, currency)}</span>
+                      <span class="badge badge-neutral">${formatCurrency(o.total || 0, orderCurrencySymbol(o, currency))}</span>
                     </div>
                   </div>
                   <i data-lucide="chevron-left" class="slim-chevron"></i>

@@ -10,7 +10,8 @@ import {
   serverTimestamp
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
-import { logAudit } from "../core/permissions.js";
+import { logAudit, can } from "../core/permissions.js";
+import { COUPON_SCOPES, sanitizeCouponInput } from "../core/coupon-rules.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -25,18 +26,15 @@ import {
   formatCurrency
 } from "../core/ui.js";
 
-const SCOPE_LABELS = {
-  all: "خصم عام على سلة المتجر",
-  specific_books: "خصم على كتاب / كتب محددة",
-  packages: "خصم على باقات الاشتراك"
-};
+const SCOPE_LABELS = COUPON_SCOPES;
 
 let state = {
   tab: "coupons", // coupons | bundles
   selectedId: null,
   coupons: [],
   bundles: [],
-  books: []
+  books: [],
+  categories: []
 };
 
 export async function render(container, ctx = {}) {
@@ -45,10 +43,11 @@ export async function render(container, ctx = {}) {
 }
 
 async function loadData() {
-  const [cSnap, bSnap, booksSnap] = await Promise.all([
+  const [cSnap, bSnap, booksSnap, catSnap] = await Promise.all([
     getDocs(collection(db, "coupons")).catch(() => ({ docs: [] })),
     getDocs(collection(db, "bundles")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "books")).catch(() => ({ docs: [] }))
+    getDocs(collection(db, "books")).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "categories")).catch(() => ({ docs: [] }))
   ]);
 
   state.coupons = cSnap.docs
@@ -62,6 +61,24 @@ async function loadData() {
   state.books = booksSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (a.title || "").localeCompare(b.title || "", "ar"));
+
+  state.categories = catSnap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (a.order || 999) - (b.order || 999) || (a.name || "").localeCompare(b.name || "", "ar"));
+  // احتياط: إن خلت وثائق الفئات، تُشتق الفئات/الفروع من الكتب نفسها
+  if (!state.categories.length) {
+    const byCat = new Map();
+    for (const b of state.books) {
+      if (!b.categoryId || !b.category) continue;
+      if (!byCat.has(b.categoryId)) byCat.set(b.categoryId, { id: b.categoryId, name: b.category, branches: [] });
+      const cat = byCat.get(b.categoryId);
+      const branchName = b.branchName || b.branch || "";
+      if (b.branchId && branchName && !cat.branches.some((x) => x.id === b.branchId)) {
+        cat.branches.push({ id: b.branchId, name: branchName });
+      }
+    }
+    state.categories = [...byCat.values()];
+  }
 }
 
 function renderCurrent(container, ctx) {
@@ -81,10 +98,12 @@ function renderCurrent(container, ctx) {
 }
 
 function renderList(container, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   ctx.setHeadingActions?.(
     state.tab === "coupons"
-      ? `<button type="button" class="btn btn-primary btn-sm" id="btn-add-cp-top"><i data-lucide="plus-circle"></i><span>كوبون جديد</span></button>`
+      ? (can("coupons.create")
+        ? `<button type="button" class="btn btn-primary btn-sm" id="btn-add-cp-top"><i data-lucide="plus-circle"></i><span>كوبون جديد</span></button>`
+        : "")
       : `<button type="button" class="btn btn-primary btn-sm" id="btn-add-bnd-top"><i data-lucide="gift"></i><span>باكج جديد</span></button>`
   );
 
@@ -132,7 +151,8 @@ function renderCouponsCards(currency) {
       ${state.coupons.map((c) => {
         const valText = c.type === "percent" ? `${c.value}%` : formatCurrency(c.value || 0, currency);
         const expired = c.expiresAt && Date.parse(c.expiresAt) <= Date.now();
-        const active = c.active !== false && !expired;
+        const notStarted = c.startsAt && Date.parse(c.startsAt) > Date.now();
+        const active = c.active !== false && !expired && !notStarted;
         return `
           <article class="glass-card slim-card" data-open-cb="${escapeHtml(c.code)}">
             <div class="slim-thumb square"><i data-lucide="ticket-percent"></i></div>
@@ -140,9 +160,10 @@ function renderCouponsCards(currency) {
               <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(c.code)}</div>
               <div class="slim-sub">${escapeHtml(SCOPE_LABELS[c.scope] || SCOPE_LABELS.all)}</div>
               <div class="slim-meta">
-                <span class="badge ${active ? "badge-success" : "badge-danger"}">${active ? "فعّال" : "موقوف / منتهي"}</span>
+                <span class="badge ${active ? "badge-success" : "badge-danger"}">${active ? "فعّال" : notStarted ? "لم يبدأ بعد" : "موقوف / منتهي"}</span>
                 <span class="badge badge-brand">${escapeHtml(valText)}</span>
                 ${c.autoApply ? `<span class="badge badge-info">تلقائي للجميع</span>` : ""}
+                ${c.currency && c.currency !== AppStore.publicSettings.currencyCode ? `<span class="badge badge-warning">بعملة ${escapeHtml(c.currency)} — لا يسري على طلبات ${escapeHtml(AppStore.publicSettings.currencyCode || "")}</span>` : ""}
               </div>
             </div>
             <i data-lucide="chevron-left" class="slim-chevron"></i>
@@ -154,14 +175,34 @@ function renderCouponsCards(currency) {
 }
 
 function renderCouponDetail(container, c, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const valText = c.type === "percent" ? `${c.value}%` : formatCurrency(c.value || 0, currency);
 
   ctx.setHeadingActions?.("");
-  ctx.setContextualDock?.([
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
-    { id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openCouponModal(c, container, ctx) },
-    {
+  const dock = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } }
+  ];
+  if (can("coupons.edit")) {
+    dock.push({ id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openCouponModal(c, container, ctx) });
+  }
+  if (can("coupons.deactivate")) {
+    dock.push({
+      id: "toggle-active",
+      label: c.active === false ? "تفعيل" : "إيقاف",
+      icon: c.active === false ? "play-circle" : "pause-circle",
+      variant: "ghost",
+      onClick: async () => {
+        const next = c.active === false;
+        await updateDoc(doc(db, "coupons", c.code), { active: next, updatedAt: serverTimestamp() });
+        await logAudit(next ? "activate_coupon" : "deactivate_coupon", "coupon", c.code,
+          `${next ? "تفعيل" : "إيقاف"} كوبون ${c.code}`);
+        showToast(next ? "تم تفعيل الكوبون." : "تم إيقاف الكوبون فوراً.", "success");
+        await loadData();
+        renderCurrent(container, ctx);
+      }
+    });
+  }
+  if (can("coupons.deactivate")) dock.push({
       id: "del",
       label: "حذف",
       icon: "trash-2",
@@ -176,8 +217,8 @@ function renderCouponDetail(container, c, ctx) {
         await loadData();
         renderCurrent(container, ctx);
       }
-    }
-  ]);
+    });
+  ctx.setContextualDock?.(dock);
 
   container.innerHTML = `
     <section class="glass-card section-card">
@@ -190,7 +231,12 @@ function renderCouponDetail(container, c, ctx) {
         <div class="info-tile"><small>النطاق</small><strong>${escapeHtml(SCOPE_LABELS[c.scope] || SCOPE_LABELS.all)}</strong></div>
         <div class="info-tile"><small>التفعيل التلقائي</small><strong>${c.autoApply ? "مفعّل تلقائياً لجميع العملاء" : "يدوي بإدخال الرمز"}</strong></div>
         <div class="info-tile"><small>الاستخدام</small><strong>${safeNumber(c.usedCount)} / ${safeNumber(c.maxUses) > 0 ? safeNumber(c.maxUses) : "مفتوح"}</strong></div>
+        <div class="info-tile"><small>سقف الخصم</small><strong>${safeNumber(c.maxDiscount) > 0 ? formatCurrency(c.maxDiscount, currency) : "بلا سقف"}</strong></div>
+        <div class="info-tile"><small>حد كل عميل</small><strong>${c.perCustomerLimit === 0 ? "بلا حد" : `${safeNumber(c.perCustomerLimit, 1)} مرة`}</strong></div>
+        <div class="info-tile"><small>الحد الأدنى للطلب</small><strong>${safeNumber(c.minOrder) > 0 ? formatCurrency(c.minOrder, currency) : "بدون حد"}</strong></div>
+        <div class="info-tile"><small>بداية الصلاحية</small><strong>${c.startsAt ? formatDateArabic(c.startsAt) : "فوراً"}</strong></div>
         <div class="info-tile"><small>الانتهاء</small><strong>${c.expiresAt ? formatDateArabic(c.expiresAt) : "مفتوح"}</strong></div>
+        <div class="info-tile"><small>الجمع مع كوبون آخر</small><strong>غير مسموح — كوبون واحد لكل طلب</strong></div>
       </div>
       ${c.autoApply && c.autoMessage ? `
         <div class="switch-row" style="margin-top:12px;">
@@ -205,7 +251,12 @@ function renderCouponDetail(container, c, ctx) {
 function openCouponModal(coupon, container, ctx) {
   const isEdit = Boolean(coupon);
   const selectedIds = new Set(coupon?.targetBookIds || []);
-  const expiresVal = coupon?.expiresAt ? coupon.expiresAt.slice(0, 10) : "";
+  const selectedCatIds = new Set(coupon?.categoryIds || []);
+  const selectedBranchIds = new Set(coupon?.branchIds || []);
+  const expiresVal = coupon?.expiresAt ? String(coupon.expiresAt).slice(0, 10) : "";
+  const startsVal = coupon?.startsAt ? String(coupon.startsAt).slice(0, 10) : "";
+  const allBranches = state.categories.flatMap((cat) =>
+    (Array.isArray(cat.branches) ? cat.branches : []).map((b) => ({ ...b, categoryName: cat.name })));
 
   openModal({
     title: isEdit ? `تعديل كوبون: ${coupon.code}` : "إنشاء كوبون خصم أو عرض تلقائي",
@@ -233,6 +284,8 @@ function openCouponModal(coupon, container, ctx) {
           <select id="cp-scope" class="form-control">
             <option value="all" ${(coupon?.scope || "all") === "all" ? "selected" : ""}>سلة المتجر بالكامل (الكتب والباكجات)</option>
             <option value="specific_books" ${coupon?.scope === "specific_books" ? "selected" : ""}>كتاب أو كتب محددة فقط</option>
+            <option value="categories" ${coupon?.scope === "categories" ? "selected" : ""}>فئات محددة فقط</option>
+            <option value="branches" ${coupon?.scope === "branches" ? "selected" : ""}>فروع محددة فقط</option>
             <option value="packages" ${coupon?.scope === "packages" ? "selected" : ""}>باقات الاشتراك الرقمي</option>
           </select>
         </div>
@@ -243,6 +296,20 @@ function openCouponModal(coupon, container, ctx) {
         <div class="form-group">
           <label class="form-label">الحد الأقصى للاستخدام (0 = مفتوح)</label>
           <input type="number" min="0" id="cp-max" class="form-control" value="${safeNumber(coupon?.maxUses, 0)}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">سقف الخصم (0 = بلا سقف)</label>
+          <input type="number" min="0" step="0.01" id="cp-max-discount" class="form-control" value="${safeNumber(coupon?.maxDiscount, 0)}" />
+          <span class="form-hint">أقصى مبلغ خصم مهما بلغت النسبة/القيمة.</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">حد الاستخدام لكل عميل (0 = بلا حد)</label>
+          <input type="number" min="0" max="100" id="cp-per-customer" class="form-control" value="${coupon?.perCustomerLimit === undefined ? 1 : safeNumber(coupon.perCustomerLimit, 1)}" />
+          <span class="form-hint">الافتراضي مرة واحدة لكل حساب؛ يفرضه الجسر خادمياً.</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label">بداية الصلاحية (اختياري)</label>
+          <input type="date" id="cp-starts" class="form-control ltr-text" value="${escapeHtml(startsVal)}" />
         </div>
         <div class="form-group">
           <label class="form-label">تاريخ الانتهاء (اختياري)</label>
@@ -283,6 +350,30 @@ function openCouponModal(coupon, container, ctx) {
             `).join("")}
           </div>
         </div>
+
+        <div id="cp-cats-box" class="form-group full-span ${coupon?.scope === "categories" ? "" : "hidden"}">
+          <label class="form-label">اختر الفئة أو الفئات المشمولة:</label>
+          <div class="check-grid" style="max-height:190px;overflow-y:auto;">
+            ${state.categories.map((cat) => `
+              <label class="check-pill">
+                <input type="checkbox" class="cp-cat-cb" value="${escapeHtml(cat.id)}" ${selectedCatIds.has(cat.id) ? "checked" : ""} />
+                <span>${escapeHtml(cat.name || cat.id)}</span>
+              </label>
+            `).join("") || `<span class="form-hint">لا فئات مسجلة بعد في إدارة الفئات.</span>`}
+          </div>
+        </div>
+
+        <div id="cp-branches-box" class="form-group full-span ${coupon?.scope === "branches" ? "" : "hidden"}">
+          <label class="form-label">اختر الفرع أو الفروع المشمولة:</label>
+          <div class="check-grid" style="max-height:190px;overflow-y:auto;">
+            ${allBranches.map((br) => `
+              <label class="check-pill">
+                <input type="checkbox" class="cp-branch-cb" value="${escapeHtml(br.id)}" ${selectedBranchIds.has(br.id) ? "checked" : ""} />
+                <span>${escapeHtml(br.name || br.id)}${br.categoryName ? ` — ${escapeHtml(br.categoryName)}` : ""}</span>
+              </label>
+            `).join("") || `<span class="form-hint">لا فروع مسجلة بعد في إدارة الفئات.</span>`}
+          </div>
+        </div>
       </div>
     `,
     footerHtml: `
@@ -293,7 +384,13 @@ function openCouponModal(coupon, container, ctx) {
 
   const scopeEl = document.getElementById("cp-scope");
   const booksBox = document.getElementById("cp-books-box");
-  scopeEl.addEventListener("change", () => booksBox.classList.toggle("hidden", scopeEl.value !== "specific_books"));
+  const catsBox = document.getElementById("cp-cats-box");
+  const branchesBox = document.getElementById("cp-branches-box");
+  scopeEl.addEventListener("change", () => {
+    booksBox.classList.toggle("hidden", scopeEl.value !== "specific_books");
+    catsBox.classList.toggle("hidden", scopeEl.value !== "categories");
+    branchesBox.classList.toggle("hidden", scopeEl.value !== "branches");
+  });
 
   const autoEl = document.getElementById("cp-auto");
   const autoMsgWrap = document.getElementById("cp-auto-msg-wrap");
@@ -308,49 +405,46 @@ function openCouponModal(coupon, container, ctx) {
 
   document.getElementById("btn-cp-cancel").onclick = closeModal;
   document.getElementById("btn-cp-save").onclick = async () => {
-    const code = document.getElementById("cp-code").value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
-    const type = document.getElementById("cp-type").value;
-    const value = safeNumber(document.getElementById("cp-value").value, NaN);
-    const minOrder = safeNumber(document.getElementById("cp-min").value, NaN);
-    const maxUses = safeNumber(document.getElementById("cp-max").value, NaN);
-    if (!code || code.length < 3) return showToast("أدخل رمز كوبون صحيحاً (3 أحرف على الأقل).", "warning");
-    if (type !== "percent" && type !== "fixed") return showToast("نوع خصم غير صالح.", "warning");
-    if (!Number.isFinite(value) || value <= 0) return showToast("قيمة الخصم يجب أن تكون موجبة.", "warning");
-    if (type === "percent" && value > 100) return showToast("خصم النسبة المئوية لا يتجاوز 100%.", "warning");
-    if (!["all", "specific_books", "packages"].includes(scopeEl.value)) return showToast("نطاق كوبون غير صالح.", "warning");
-    if (!Number.isFinite(minOrder) || minOrder < 0) return showToast("الحد الأدنى للطلب لا يكون سالباً.", "warning");
-    if (!Number.isInteger(maxUses) || maxUses < 0) return showToast("الحد الأقصى للاستخدام عدد صحيح غير سالب (0 = مفتوح).", "warning");
-
-    const targetBookIds = scopeEl.value === "specific_books"
-      ? Array.from(document.querySelectorAll(".cp-book-cb:checked")).map((x) => x.value)
-      : [];
-    if (scopeEl.value === "specific_books" && targetBookIds.length === 0) {
-      return showToast("اختر كتاباً واحداً على الأقل.", "warning");
-    }
-
+    if (isEdit && !can("coupons.edit")) return showToast("يلزم صلاحية coupons.edit لتعديل الكوبون.", "warning");
+    if (!isEdit && !can("coupons.create")) return showToast("يلزم صلاحية coupons.create لإنشاء كوبون.", "warning");
+    const starts = document.getElementById("cp-starts").value;
     const exp = document.getElementById("cp-exp").value;
-    await setDoc(doc(db, "coupons", code), {
-      code,
-      type,
-      value,
+    const checked = (sel) => Array.from(document.querySelectorAll(sel)).map((x) => x.value);
+    const sanitized = sanitizeCouponInput({
+      code: document.getElementById("cp-code").value,
+      type: document.getElementById("cp-type").value,
+      value: document.getElementById("cp-value").value,
       scope: scopeEl.value,
-      targetBookIds,
-      minOrder,
-      maxUses,
-      usedCount: safeNumber(coupon?.usedCount),
+      targetBookIds: checked(".cp-book-cb:checked"),
+      categoryIds: checked(".cp-cat-cb:checked"),
+      branchIds: checked(".cp-branch-cb:checked"),
+      minOrder: document.getElementById("cp-min").value,
+      maxUses: document.getElementById("cp-max").value,
+      maxDiscount: document.getElementById("cp-max-discount").value,
+      perCustomerLimit: document.getElementById("cp-per-customer").value,
+      startsAt: starts ? new Date(`${starts}T00:00:00`).toISOString() : null,
       expiresAt: exp ? new Date(`${exp}T23:59:59`).toISOString() : null,
       active: document.getElementById("cp-active").checked,
       autoApply: autoEl.checked,
-      autoMessage: document.getElementById("cp-auto-msg").value.trim(),
+      autoMessage: document.getElementById("cp-auto-msg").value,
+      // مبالغ النموذج بعملة المتجر الحالية؛ الوسم صريح لا ضمني
+      currency: AppStore.publicSettings.currencyCode || "EGP"
+    });
+    if (!sanitized.ok) return showToast(sanitized.error, "warning");
+    const data = sanitized.value;
+    await setDoc(doc(db, "coupons", data.code), {
+      ...data,
+      usedCount: safeNumber(coupon?.usedCount),
       updatedAt: serverTimestamp(),
       ...(isEdit ? {} : { createdAt: serverTimestamp() })
     }, { merge: true });
 
-    await logAudit("save_coupon", "coupon", code, `حفظ كوبون ${code}`);
+    await logAudit("save_coupon", "coupon", data.code,
+      `حفظ كوبون ${data.code} (نطاق ${data.scope}، سقف ${data.maxDiscount || "بلا سقف"}، حد عميل ${data.perCustomerLimit})`);
     closeModal();
     showToast("تم حفظ الكوبون.", "success");
     await loadData();
-    state.selectedId = code;
+    state.selectedId = data.code;
     renderCurrent(container, ctx);
   };
 }
@@ -385,7 +479,7 @@ function renderBundlesCards(currency) {
 }
 
 function renderBundleDetail(container, bnd, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const titles = (bnd.bookIds || []).map((id) => state.books.find((b) => b.id === id)?.title).filter(Boolean);
 
   ctx.setHeadingActions?.("");

@@ -18,7 +18,11 @@ async function authorizedFetch(path, options = {}) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.ok === false) {
-    throw new Error(data.message || `فشل الاتصال بالجسر السحابي (${response.status})`);
+    const err = new Error(data.message || data.errors?.join("؛ ") ||
+      `فشل الاتصال بالجسر السحابي (${response.status})`);
+    err.status = response.status;
+    err.data = data;
+    throw err;
   }
   return data;
 }
@@ -83,6 +87,52 @@ export async function toggleFeatureViaBridge(key, on) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ key, on: on === true })
+  });
+}
+
+/**
+ * إعدادات الدفع/الشحن من الجسر للمطور فقط (GET /admin/payments/config):
+ * حالة وقيم غير سرية (سعر التحويل، رسم الشحن) وطريقة تغييرها في بيئة
+ * الجسر. لا سر يعود من الجسر أبداً.
+ */
+export async function fetchBridgePaymentsConfig() {
+  return await authorizedFetch("/admin/payments/config", { method: "GET" });
+}
+
+/** إعداد العملة من مصدر الحقيقة الخادمي (GET /admin/currency). */
+export async function fetchCurrencyConfig() {
+  return await authorizedFetch("/admin/currency", { method: "GET" });
+}
+
+/** عملة المتجر العامة بلا صلاحية (GET /currency) لعرض الكنترول الصحيح. */
+export async function fetchPublicCurrency() {
+  const res = await fetch(`${BRIDGE_BASE_URL}/currency`, { cache: "no-store" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) throw new Error(data.message || "تعذرت قراءة عملة المتجر.");
+  return data.currency;
+}
+
+/** معاينة عملة بلا أي كتابة (POST /admin/currency/preview). */
+export async function previewCurrency(request) {
+  return await authorizedFetch("/admin/currency/preview", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request)
+  });
+}
+
+/** تطبيق مؤكد بهاش المعاينة (POST /admin/currency/apply). */
+export async function applyCurrency(request) {
+  return await authorizedFetch("/admin/currency/apply", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request)
+  });
+}
+
+/** تراجع بضغطة من النسخة الاحتياطية (POST /admin/currency/rollback). */
+export async function rollbackCurrency(backupId) {
+  return await authorizedFetch("/admin/currency/rollback", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ backupId, confirm: true })
   });
 }
 

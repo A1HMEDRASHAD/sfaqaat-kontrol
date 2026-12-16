@@ -1,5 +1,5 @@
 import { safeUrl, safeNumber, safeColor } from "./ui.js";
-import { fetchFeaturesViaBridge } from "./bridge-client.js";
+import { fetchFeaturesViaBridge, fetchPublicCurrency } from "./bridge-client.js";
 import { defaultFeatureFlags, normalizeFeatureFlags, DEFAULT_PAYMENT_SETTINGS, sanitizePaymentSettings } from "./catalog.js";
 import {
   db,
@@ -79,7 +79,9 @@ export const DEFAULT_BRANDING = {
 };
 
 export const DEFAULT_PUBLIC_SETTINGS = {
-  currency: "ر.س",
+  // رمز عرض فقط؛ مصدر الحقيقة إعداد عملة الجسر ويُفرض فوقه عند التحميل
+  currency: "ج.م",
+  currencyCode: "EGP",
   salesWhatsapp: "",
   supportWhatsapp: "",
   siteSubscriptionSalesEnabled: true,
@@ -138,6 +140,8 @@ export const AppStore = {
   featuresMeta: { updatedBy: "", updatedAt: null },
   // تهيئة الدفع العامة (settings/payments): بلا أسرار، السرّ في الجسر وحده
   paymentSettings: structuredClone(DEFAULT_PAYMENT_SETTINGS),
+  // إعداد عملة الجسر (مصدر الحقيقة)؛ null حتى يصل
+  currencyConfig: null,
   tagsIndex: [],
   categories: [],
   cache: {
@@ -189,7 +193,7 @@ function persistBootCache() {
 }
 
 export async function loadGlobalSettings() {
-  const [pubSnap, lblSnap, runSnap, brdSnap, featSnap, paySnap, bridgeFeatures] = await Promise.all([
+  const [pubSnap, lblSnap, runSnap, brdSnap, featSnap, paySnap, bridgeFeatures, bridgeCurrency] = await Promise.all([
     getDoc(doc(db, "settings", "public")).catch(() => null),
     getDoc(doc(db, "settings", "labels")).catch(() => null),
     getDoc(doc(db, "settings", "runtime")).catch(() => null),
@@ -198,7 +202,9 @@ export async function loadGlobalSettings() {
     getDoc(doc(db, "settings", "payments")).catch(() => null),
     // مصدر الحقيقة للمفاتيح هو الجسر (R2 الخاص به)؛ قراءة Firestore
     // المباشرة قد تمنعها القواعد الحية أو تكون نسخة قديمة غير مُزامنة.
-    fetchFeaturesViaBridge().catch(() => null)
+    fetchFeaturesViaBridge().catch(() => null),
+    // عملة المتجر من الجسر مباشرة: تنعكس فوراً ولا يغلبها رمز قديم في Firestore
+    fetchPublicCurrency().catch(() => null)
   ]);
 
   if (paySnap?.exists()) {
@@ -223,6 +229,11 @@ export async function loadGlobalSettings() {
   if (pubSnap?.exists()) {
     AppStore.publicSettings = deepMerge(structuredClone(DEFAULT_PUBLIC_SETTINGS), pubSnap.data());
   }
+  if (bridgeCurrency?.baseCurrency) {
+    AppStore.currencyConfig = bridgeCurrency;
+    AppStore.publicSettings.currency = bridgeCurrency.baseSymbol;
+    AppStore.publicSettings.currencyCode = bridgeCurrency.baseCurrency;
+  }
   if (lblSnap?.exists()) {
     AppStore.labels = deepMerge({ ...DEFAULT_LABELS }, lblSnap.data());
   }
@@ -243,7 +254,13 @@ export async function loadGlobalSettings() {
 }
 
 export async function savePublicSettings(partial) {
-  AppStore.publicSettings = deepMerge(AppStore.publicSettings, partial);
+  // العملة لا تُحرر من حقول حرة: إعداد الجسر يغلب أي رمز قادم من شاشة قديمة
+  const clean = { ...(partial || {}) };
+  if (AppStore.currencyConfig?.baseCurrency) {
+    clean.currency = AppStore.currencyConfig.baseSymbol;
+    clean.currencyCode = AppStore.currencyConfig.baseCurrency;
+  }
+  AppStore.publicSettings = deepMerge(AppStore.publicSettings, clean);
   await setDoc(doc(db, "settings", "public"), {
     ...AppStore.publicSettings,
     updatedAt: serverTimestamp()

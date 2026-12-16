@@ -374,8 +374,9 @@ function renderSettingsSection() {
           </div>
 
           <div class="form-group">
-            <label class="form-label">العملة المعتمدة</label>
-            <input type="text" id="set-currency" class="form-control" value="${escapeHtml(s.currency || "ر.س")}" placeholder="ر.س / ج.م / $" />
+            <label class="form-label">العملة المعتمدة (من إدارة العملة)</label>
+            <input type="text" id="set-currency" class="form-control" value="${escapeHtml(s.currency || "ج.م")}" readonly />
+            <span class="form-hint">تُغيَّر من الإعدادات ← إدارة عملة المتجر، وتنعكس فوراً في كل مكان.</span>
           </div>
 
           <div class="form-group">
@@ -579,7 +580,7 @@ function bindSettingsSection(container) {
     await savePublicSettings({
       logoUrl: safeUrl(pendingLogoUrl),
       logoKey: pendingLogoKey,
-      currency: container.querySelector("#set-currency").value.trim() || "ر.س",
+      currency: AppStore.publicSettings.currency || "ج.م", // مصدر الحقيقة إعداد عملة الجسر
       salesWhatsapp: salesRaw ? normalizeWhatsAppNumber(salesRaw) : "",
       supportWhatsapp: supportRaw ? normalizeWhatsAppNumber(supportRaw) : "",
       announcementBar: {

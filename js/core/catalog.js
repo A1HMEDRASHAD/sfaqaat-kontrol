@@ -244,7 +244,9 @@ export const PERMISSION_CATALOG = [
     A("alerts_test", "إرسال اختبار تنبيه داخلي")
   ]},
   { module: "settings", label: "إعدادات التشغيل", actions: [
-    A("view", "عرض"), A("edit", "تعديل الواتساب والأقسام والصفحات")
+    A("view", "عرض"), A("edit", "تعديل الواتساب والأقسام والصفحات"),
+    A("currency", "إدارة عملة المتجر وأسعار التحويل"),
+    A("currency_apply", "تطبيق تحويل العملة جماعياً والتراجع")
   ]},
   { module: "files", label: "الملفات (R2)", actions: [
     A("upload_public", "رفع صور عامة"), A("delete", "حذف ملفات")
@@ -632,4 +634,39 @@ export function upgradeCredit(current, target, now = Date.now()) {
 }
 export function trialEligible(subscription, pkg) {
   return Number(pkg?.trialDays) > 0 && !subscription?.trialUsedAt && subscription?.status !== "active";
+}
+
+/**
+ * صفوف عرض إعدادات الدفع/الشحن كما يرجعها الجسر للمطور فقط
+ * (GET /admin/payments/config): حالة وقيم غير سرية فقط، لا أسرار أبداً.
+ * سعر التحويل والشحن قيمتان صريحتان لا رقمان مخفيان.
+ */
+export function summarizeBridgePaymentsConfig(data) {
+  const d = data && typeof data === "object" ? data : {};
+  const yesNo = (v) => (v ? "مهيأ" : "غير مهيأ");
+  return [
+    { label: "مفتاح الدفع الإلكتروني (payments.online)", value: d.online ? "مفعّل" : "مطفأ — لا دفع عام حتى قرار أحمد" },
+    { label: "بيئة PayPal في الجسر", value: d.mode === "live" ? "حية Live" : "تجربة Sandbox" },
+    { label: "تهيئة PayPal كاملة في الجسر", value: yesNo(d.configured) },
+    { label: "PayPal Client ID في بيئة الجسر", value: yesNo(d.clientIdConfigured) },
+    { label: "PayPal Secret في بيئة الجسر", value: yesNo(d.clientSecretConfigured) },
+    { label: "سر حساب خدمة Firebase في الجسر", value: yesNo(d.serviceAccountConfigured) },
+    { label: "عملة المتجر الأساسية (من إدارة العملة)",
+      value: d.storeCurrency ? `${d.storeCurrency}` : "EGP" },
+    { label: "عملة تحصيل PayPal",
+      value: d.paypalCurrency || d.currency?.methods?.paypal?.currency || "USD" },
+    {
+      label: "سعر تحويل PayPal (إعداد الكنترول يغلب؛ البيئة ابتدائية فقط)",
+      value: d.fxConfigured && Number(d.fxRate ?? d.egpPerUsd) > 0
+        ? `${Number(d.fxRate ?? d.egpPerUsd)} ${d.storeCurrency || "EGP"} مقابل وحدة ${d.paypalCurrency || "USD"}` +
+          `${d.fxSource ? ` — ${d.fxSource}` : ""}${d.fxDate ? ` (${d.fxDate})` : ""}`
+        : "غير مضبوط — لا دفع إلكتروني بدونه ولا تخمين"
+    },
+    {
+      label: "رسم الشحن الثابت (بعملة المتجر)",
+      value: d.shippingConfigured
+        ? `${Number(d.shippingFlat ?? d.shippingFlatEgp) || 0} ${d.shippingCurrency || d.storeCurrency || "EGP"} للطلب الورقي`
+        : "غير مضبوط — الشحن 0 صراحة حتى يضبطه المطور"
+    }
+  ];
 }

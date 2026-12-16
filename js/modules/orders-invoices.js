@@ -11,6 +11,7 @@ import {
   startAfter,
   serverTimestamp
 } from "../core/firebase-client.js";
+import { orderCurrencySymbol } from "../core/currency.js";
 import { isAdminOrDev, can, logAudit } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
 import {
@@ -160,7 +161,7 @@ function renderOrdersList(container, ctx) {
                 <div class="slim-sub">${escapeHtml(o.customer?.name || "عميل")} • ${itemsCount} منتج • ${formatDateArabic(o.createdAt)}</div>
                 <div class="slim-meta">
                   <span class="badge ${st.cls}">${st.label}</span>
-                  <span class="badge badge-neutral">${formatCurrency(o.total || 0, currency)}</span>
+                  <span class="badge badge-neutral">${formatCurrency(o.total || 0, orderCurrencySymbol(o, currency))}</span>
                   ${o.couponCode ? `<span class="badge badge-brand">${escapeHtml(o.couponCode)}</span>` : ""}
                 </div>
               </div>
@@ -215,7 +216,7 @@ function renderOrdersList(container, ctx) {
 }
 
 function renderOrderDetailPage(container, order, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = orderCurrencySymbol(order, AppStore.publicSettings.currency || "ج.م");
   const invCode = cleanInvoiceCode(order);
   const st = getStatusMeta(order.status);
   const waDigits = normalizeWhatsAppNumber(order.customer?.phone || "");
@@ -373,7 +374,7 @@ function renderOrderDetailPage(container, order, ctx) {
  * قالب الفاتورة الرسمية PDF بتصميم مؤسسي أنيق مع رابط موقع قابل للضغط
  */
 export function buildInstitutionalInvoicePdf(order) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = orderCurrencySymbol(order, AppStore.publicSettings.currency || "ج.م");
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
   const logoUrl = AppStore.branding.logoUrl || "";
   const brandColor = safeColor(AppStore.branding.primaryColor);
