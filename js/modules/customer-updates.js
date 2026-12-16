@@ -542,9 +542,9 @@ export async function render(container, ctx = {}) {
 
 function visibleTabs() {
   const tabs = [{ key: "send", label: "الإرسال", icon: "send" }];
-  if (can("notifications.templates") || isAdminOrDev()) tabs.push({ key: "templates", label: "القوالب", icon: "layout-template" });
-  if (can("notifications.settings") || isAdminOrDev()) tabs.push({ key: "settings", label: "الإعدادات التلقائية", icon: "settings-2" });
-  if (can("notifications.log") || isAdminOrDev()) tabs.push({ key: "log", label: "السجل والإحصاءات", icon: "scroll-text" });
+  if (can("notifications.templates")) tabs.push({ key: "templates", label: "القوالب", icon: "layout-template" });
+  if (can("notifications.settings")) tabs.push({ key: "settings", label: "الإعدادات التلقائية", icon: "settings-2" });
+  if (can("notifications.log")) tabs.push({ key: "log", label: "السجل والإحصاءات", icon: "scroll-text" });
   return tabs;
 }
 
@@ -737,7 +737,7 @@ function renderDetail(detailEl, body, container, ctx) {
   const waDigits = normalizeWhatsAppNumber(entry.phone || "");
   const prefs = prefsOf(entry);
   const canEditPrefs = Boolean(entry.uid) &&
-    (can("notifications.settings") || canSendChannel("email") || canSendChannel("whatsapp") || isAdminOrDev());
+    (can("notifications.settings") || canSendChannel("email") || canSendChannel("whatsapp"));
   const vars = templateVars(entry);
   const unknown = unknownVars(`${state.composer.subject}\n${state.composer.body}`, vars);
   const bulkTargets = [...state.bulkKeys]
@@ -1144,7 +1144,7 @@ function bindDetailActions(detailEl, body, container, ctx, entry) {
  * ======================================================================== */
 
 function renderTemplatesTab(body, container, ctx) {
-  const editable = can("notifications.templates") || isAdminOrDev();
+  const editable = can("notifications.templates");
   if (!state.tplDraft || state.tplDraft.key !== state.tplEditKey) {
     const t = state.templates?.[state.tplEditKey] || FALLBACK_TEMPLATES[state.tplEditKey];
     state.tplDraft = { key: state.tplEditKey, label: t.label, subject: t.subject, body: t.body };
@@ -1263,7 +1263,7 @@ function settingsDraft() {
 }
 
 function renderSettingsTab(body, container, ctx) {
-  const editable = can("notifications.settings") || isAdminOrDev();
+  const editable = can("notifications.settings");
   const draft = settingsDraft();
   const emailCfg = state.status?.email || {};
   const waCfg = state.status?.whatsapp || {};

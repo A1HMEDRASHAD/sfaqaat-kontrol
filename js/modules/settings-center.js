@@ -21,7 +21,7 @@ export async function render(container, ctx = {}) {
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px" role="radiogroup" aria-label="اختيار مساعد الكنترول">
           ${Object.values(PERSONAS).map((p) => `
             <button type="button" class="btn ${persona === p.id ? "btn-primary" : "btn-ghost"}" data-persona="${p.id}" role="radio" aria-checked="${persona === p.id}">
-              ${escapeHtml(p.label)}
+              <img src="${p.avatar}" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover;object-position:top;vertical-align:middle;margin-inline-end:8px">${escapeHtml(p.label)}
             </button>`).join("")}
         </div>
         <p id="persona-msg" style="margin-top:10px">مساعدك الحالي: <strong>${escapeHtml(PERSONAS[persona].name)}</strong></p>
@@ -38,7 +38,7 @@ export async function render(container, ctx = {}) {
         <small id="link-preview-status" class="form-hint">${og ? "الصورة الحالية معروضة أعلاه." : "لا صورة معاينة محفوظة بعد."}</small>
       </section>` : ""}
     </div>
-    ${isAdminOrDev() ? assistantQuotesHtml() : ""}
+    ${isDeveloper() ? assistantQuotesHtml() : ""}
   `;
   refreshIcons(container);
 
@@ -57,7 +57,7 @@ export async function render(container, ctx = {}) {
     });
   });
 
-  if (isAdminOrDev()) bindAssistantQuotesSettings(container);
+  if (isDeveloper()) bindAssistantQuotesSettings(container);
 
   if (isDeveloper()) {
     container.querySelector("#link-preview-file")?.addEventListener("change", async (e) => {

@@ -11,7 +11,7 @@ import {
   serverTimestamp
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
-import { isAdminOrDev, logAudit } from "../core/permissions.js";
+import { isDeveloper, logAudit } from "../core/permissions.js";
 import { AppStore, savePublicSettings } from "../core/store.js";
 import {
   refreshIcons,
@@ -48,7 +48,7 @@ let state = {
 
 export async function render(container, ctx = {}) {
   if (ctx.initialTab) state.tab = ctx.initialTab;
-  if (!isAdminOrDev() && (state.tab === "settings" || state.tab === "pages")) {
+  if (!isDeveloper() && (state.tab === "settings" || state.tab === "pages")) {
     state.tab = "events";
   }
   await loadData();
@@ -69,7 +69,7 @@ async function loadData() {
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (a.country || "").localeCompare(b.country || "", "ar"));
 
-  if (isAdminOrDev()) {
+  if (isDeveloper()) {
     const entries = await Promise.all(
       OFFICIAL_PAGES.map(async (p) => {
         const snap = await getDoc(doc(db, "pages", p.id)).catch(() => null);
@@ -97,7 +97,7 @@ function renderCurrent(container, ctx) {
 }
 
 function renderMain(container, ctx) {
-  const admin = isAdminOrDev();
+  const admin = isDeveloper();
   const topBtn =
     state.tab === "events"
       ? `<button type="button" class="btn btn-primary btn-sm" id="btn-add-ev-top"><i data-lucide="calendar-plus"></i><span>فعالية جديدة</span></button>`

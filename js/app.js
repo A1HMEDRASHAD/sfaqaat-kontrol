@@ -196,7 +196,7 @@ const DOCK_GROUPS = [
         label: "نقاط التوزيع",
         subtitle: "المكتبات المعتمدة والدول والخرائط",
         icon: "store",
-        allowed: () => can("events") || isAdminOrDev(),
+        allowed: () => can("events"),
         module: EventsDistribution,
         defaultCtx: { initialTab: "distribution" }
       }
@@ -210,9 +210,9 @@ const DOCK_GROUPS = [
       {
         id: "settings",
         label: "الإعدادات",
-        subtitle: "الواتساب، الأقسام، والصفحات الرسمية",
+        subtitle: "الواتساب، الأقسام، والصفحات الرسمية — للمطور فقط",
         icon: "settings-2",
-        allowed: () => isAdminOrDev(),
+        allowed: () => isDeveloper(),
         module: EventsDistribution,
         defaultCtx: { initialTab: "settings" }
       },
