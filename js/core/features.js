@@ -1,4 +1,4 @@
-import { db, doc, setDoc, serverTimestamp } from "./firebase-client.js";
+import { toggleFeatureViaBridge } from "./bridge-client.js";
 import { AppStore } from "./store.js";
 import { featureMeta, resolveFlag } from "./catalog.js";
 import { isDeveloper, getAccessState, logAudit } from "./permissions.js";
@@ -37,16 +37,15 @@ export async function setFeatureFlag(key, on) {
       updatedAt: new Date().toISOString()
     }
   };
-  await setDoc(doc(db, "settings", "features"), {
-    version: 1,
-    flags: next,
-    updatedBy: actor.email,
-    updatedAt: serverTimestamp()
-  }, { merge: true });
+  // الكتابة عبر الجسر لا مباشرة في Firestore (القواعد الحية ترفض المباشرة).
+  // تُرسل خريطة المفاتيح كاملة حتى لا تُطمس مفاتيح أخرى، والجسر يتحقق من
+  // كل مفتاح مقابل سجله ويفرض إطفاء الشراء كضيف مهما أُرسل.
+  await toggleFeatureViaBridge(key, on === true, next);
   AppStore.features = next;
   AppStore.featuresMeta = { updatedBy: actor.email, updatedAt: new Date() };
+  // الجسر يكتب سجل التدقيق خادمياً؛ فشل سجل الواجهة لا يُفشل تبديلاً نجح.
   await logAudit(on ? "feature_on" : "feature_off", "feature", key,
-    `${on ? "إظهار" : "إخفاء"} ميزة «${meta.label}» (${key})`);
+    `${on ? "إظهار" : "إخفاء"} ميزة «${meta.label}» (${key})`).catch(() => {});
   return next[key];
 }
 

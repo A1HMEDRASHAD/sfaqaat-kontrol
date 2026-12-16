@@ -364,7 +364,7 @@ function renderBookDetailPage(container, book, ctx) {
         <strong>${book.oldPaperPrice ? formatCurrency(book.oldPaperPrice, currency) : "—"}</strong>
       </div>
       <div class="info-tile">
-        <small>المخزون الورقي</small>
+        <small>المخزون الورقي المعلن بحقل الكتاب</small>
         <strong>${safeNumber(book.paperStock)} نسخة</strong>
       </div>
       <div class="info-tile">
@@ -511,8 +511,9 @@ function openBookWizardModal(book, container, ctx) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">المخزون الورقي</label>
-          <input type="number" min="0" id="bk-stock" class="form-control" value="${safeNumber(book?.paperStock, 50)}" />
+          <label class="form-label">المخزون الورقي المعلن</label>
+          <input type="number" min="0" id="bk-stock" class="form-control" value="${safeNumber(book?.paperStock, 0)}" />
+          <small class="form-hint">أدخل العدد الفعلي المتاح للبيع؛ لا قيمة افتراضية. الجرد الداخلي الدقيق من وحدة المخزون.</small>
         </div>
 
         <div class="form-group">

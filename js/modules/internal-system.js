@@ -134,13 +134,18 @@ function downloadCsv(filename, rows) {
 function inventoryRows() {
   const byId = new Map(state.items.map((i) => [i.id, i]));
   return state.books
-    .filter((b) => b.published !== false)
+    // مخزون ورقي فقط: الكتاب الإلكتروني وحده لا نسخ ورقية له أصلاً.
+    .filter((b) => b.published !== false && b.availability !== "ebook_only")
     .map((b) => {
       const item = byId.get(b.id);
       return {
         book: b,
         item: item || null,
-        onHand: item ? safeNumber(item.onHand) : safeNumber(b.paperStock),
+        // النسخ الحقيقية من سجل الجرد فقط. قيمة paperStock بحقل الكتاب
+        // «معلنة» لا مجرودة (أغلبها 50 افتراضية زُرعت عند استيراد المدونة)
+        // فلا تدخل أي إجمالي حتى يُنشأ سجل جرد فعلي للكتاب.
+        onHand: item ? safeNumber(item.onHand) : 0,
+        declaredStock: safeNumber(b.paperStock),
         reserved: item ? safeNumber(item.reserved) : 0,
         reorderLevel: item ? safeNumber(item.reorderLevel) : 0,
         initialized: Boolean(item)
@@ -157,19 +162,28 @@ function renderInventory() {
     return !q || `${r.book.title || ""} ${r.book.authorName || ""}`.toLowerCase().includes(q);
   });
   const all = inventoryRows();
-  const lowCount = all.filter((r) => isLowStock(r)).length;
-  const uninitCount = all.filter((r) => !r.initialized).length;
+  const counted = all.filter((r) => r.initialized);
+  const lowCount = counted.filter((r) => isLowStock(r)).length;
+  const uninitCount = all.length - counted.length;
+  const declaredUncounted = all.filter((r) => !r.initialized)
+    .reduce((s, r) => s + r.declaredStock, 0);
 
   return `
     <div class="stat-grid">
-      <div class="info-tile"><small>كتب ورقية</small><strong>${all.length}</strong></div>
-      <div class="info-tile"><small>إجمالي النسخ</small><strong>${all.reduce((s, r) => s + r.onHand, 0)}</strong></div>
-      <div class="info-tile"><small>قارب النفاد</small><strong>${lowCount}</strong></div>
-      <div class="info-tile"><small>بلا سجل مخزون</small><strong>${uninitCount}</strong></div>
+      <div class="info-tile"><small>كتب ورقية منشورة</small><strong>${all.length}</strong></div>
+      <div class="info-tile"><small>إجمالي النسخ المجرودة</small><strong>${counted.reduce((s, r) => s + r.onHand, 0)}</strong></div>
+      <div class="info-tile"><small>قارب النفاد (من المجرود)</small><strong>${lowCount}</strong></div>
+      <div class="info-tile"><small>بلا سجل جرد</small><strong>${uninitCount}</strong></div>
     </div>
+    ${uninitCount > 0 ? `<div class="alert-box alert-warning" style="margin-bottom:12px;">
+      ${uninitCount} كتاباً بلا سجل جرد بعد، فلا تُحسب نسخها في الإجمالي.
+      مجموع «المخزون المعلن» بحقولها ${declaredUncounted} نسخة، وأغلبه قيمة
+      افتراضية (50 لكل كتاب) زُرعت عند استيراد المدونة وليست جرداً فعلياً؛
+      الرقم الحقيقي يظهر بعد إدخال الجرد بحركة مخزون لكل كتاب.
+    </div>` : ""}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
       ${can("inventory.adjust") && uninitCount > 0
-        ? `<button type="button" class="btn btn-primary btn-sm" id="btn-inv-init"><i data-lucide="database-zap"></i><span>تهيئة المخزون من الكتب (${uninitCount})</span></button>` : ""}
+        ? `<button type="button" class="btn btn-primary btn-sm" id="btn-inv-init"><i data-lucide="database-zap"></i><span>إنشاء سجلات جرد فارغة (${uninitCount})</span></button>` : ""}
       ${can("inventory.export")
         ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-inv-export"><i data-lucide="download"></i><span>تصدير CSV</span></button>` : ""}
     </div>
@@ -187,10 +201,12 @@ function renderInventory() {
         <tbody>
           ${rows.map((r) => `
             <tr>
-              <td><strong>${escapeHtml(r.book.title || "كتاب")}</strong><br><small class="text-muted">${escapeHtml(r.book.authorName || "")}${r.initialized ? "" : " • من حقل الكتاب"}</small></td>
-              <td>${r.onHand} ${isLowStock(r) ? `<span class="badge badge-danger">منخفض</span>` : ""}</td>
-              <td>${r.reserved}</td>
-              <td>${availableQty(r)}</td>
+              <td><strong>${escapeHtml(r.book.title || "كتاب")}</strong><br><small class="text-muted">${escapeHtml(r.book.authorName || "")}${r.initialized ? "" : " • بلا جرد"}</small></td>
+              <td>${r.initialized
+                ? `${r.onHand} ${isLowStock(r) ? `<span class="badge badge-danger">منخفض</span>` : ""}`
+                : `—<br><small class="text-muted">معلن بالكتاب: ${r.declaredStock} (غير مجرود)</small>`}</td>
+              <td>${r.initialized ? r.reserved : "—"}</td>
+              <td>${r.initialized ? availableQty(r) : "—"}</td>
               <td>${r.reorderLevel || "—"}</td>
               <td>
                 ${can("inventory.receive") || can("inventory.adjust")
@@ -220,8 +236,8 @@ function bindInventory(container, ctx) {
   container.querySelector("#btn-inv-init")?.addEventListener("click", async () => {
     const missing = inventoryRows().filter((r) => !r.initialized);
     const ok = await confirmAction({
-      title: "تهيئة المخزون",
-      message: `إنشاء سجل مخزون لـ ${missing.length} كتاباً من حقل مخزون الكتاب الحالي؟ لا يُمس أي سجل موجود.`
+      title: "إنشاء سجلات جرد فارغة",
+      message: `إنشاء سجل جرد يبدأ من صفر لـ ${missing.length} كتاباً؟ لا تُنسخ قيمة «المخزون المعلن» بحقل الكتاب (أغلبها 50 افتراضية من الاستيراد) ولا يُمس أي سجل موجود؛ أدخل الجرد الفعلي بعدها بحركة استلام لكل كتاب.`
     });
     if (!ok) return;
     try {
@@ -229,13 +245,13 @@ function bindInventory(container, ctx) {
       for (const r of missing) {
         batch.set(doc(db, "inventory_items", r.book.id), {
           bookId: r.book.id, bookTitle: r.book.title || "", authorName: r.book.authorName || "",
-          onHand: safeNumber(r.book.paperStock), reserved: 0, reorderLevel: 5,
+          onHand: 0, reserved: 0, reorderLevel: 5,
           location: "", costPrice: 0, updatedAt: serverTimestamp()
         });
       }
       await batch.commit();
-      await logAudit("init_inventory", "inventory", "", `تهيئة مخزون ${missing.length} كتاباً من حقل الكتاب`);
-      showToast("هُيّئ المخزون.", "success");
+      await logAudit("init_inventory", "inventory", "", `إنشاء سجلات جرد فارغة لـ ${missing.length} كتاباً (تبدأ من صفر)`);
+      showToast("أُنشئت سجلات الجرد الفارغة؛ أدخل الجرد الفعلي بحركات الاستلام.", "success");
       await loadTab();
       renderMain(container, ctx);
     } catch (err) {
@@ -245,8 +261,8 @@ function bindInventory(container, ctx) {
 
   container.querySelector("#btn-inv-export")?.addEventListener("click", () => {
     downloadCsv("inventory.csv", [
-      ["الكتاب", "المؤلف", "المتوفر", "محجوز", "قابل للبيع", "حد التنبيه"],
-      ...inventoryRows().map((r) => [r.book.title || "", r.book.authorName || "", r.onHand, r.reserved, availableQty(r), r.reorderLevel])
+      ["الكتاب", "المؤلف", "حالة الجرد", "المتوفر المجرود", "محجوز", "قابل للبيع", "حد التنبيه", "المخزون المعلن بحقل الكتاب (غير مجرود)"],
+      ...inventoryRows().map((r) => [r.book.title || "", r.book.authorName || "", r.initialized ? "مجرود" : "بلا جرد", r.initialized ? r.onHand : "", r.initialized ? r.reserved : "", r.initialized ? availableQty(r) : "", r.reorderLevel, r.declaredStock])
     ]);
   });
 
@@ -287,7 +303,9 @@ function openMovementModal(row, container, ctx) {
     title: `حركة مخزون: ${row.book.title || "كتاب"}`,
     icon: "package",
     bodyHtml: `
-      <p class="form-hint" style="margin-bottom:10px;">المتوفر حالياً ${row.onHand} نسخة${row.initialized ? "" : " (من حقل الكتاب؛ الحركة تنشئ سجل المخزون)"}.</p>
+      <p class="form-hint" style="margin-bottom:10px;">${row.initialized
+        ? `المتوفر المجرود حالياً ${row.onHand} نسخة.`
+        : `لا سجل جرد لهذا الكتاب بعد؛ تبدأ الحركة من صفر. «المخزون المعلن» بحقل الكتاب ${row.declaredStock} نسخة (غالباً افتراضي من الاستيراد) ولا يُعتمد جرداً.`}</p>
       <div class="form-grid">
         <div class="form-group">
           <label class="form-label">نوع الحركة</label>
