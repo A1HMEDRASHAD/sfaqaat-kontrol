@@ -455,9 +455,6 @@ function bindBrandingTab(container, ctx) {
         iconKey: draft.extIconKey
       }
     });
-    for (const [oldK, newK] of [[b.logoKey, draft.logoKey], [b.ogImageKey, draft.ogImageKey], [b.faviconKey, draft.faviconKey], [b.appIconKey, draft.appIconKey], [b.externalSubCenter?.iconKey, draft.extIconKey]]) {
-      if (oldK && oldK !== newK) await deleteFromBridge(oldK).catch(() => {});
-    }
     await logAudit("update_branding", "settings", "branding", "تحديث الهوية البصرية والألوان");
     showToast("تم حفظ واعتماد الهوية البصرية بنجاح.", "success");
   });
@@ -692,8 +689,9 @@ function renderAccountsRuntimeTab() {
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">الحد الافتراضي للأجهزة</label>
+            <label class="form-label">الحد العام لأجهزة SAAD</label>
             <input type="number" min="1" max="20" id="rt-dev-max" class="form-control" value="${safeNumber(rt.defaultMaxDevices, 5)}" />
+            <small class="form-hint">يسري على من لا حد خاصاً له ولا حد لباقته، ويُقترح للباقات الجديدة. حد الباقة في «الاشتراكات والباقات»، وحد المشترك من تعديل اشتراكه؛ الجسر يفرضه عند القراءة الكاملة.</small>
           </div>
         </div>
       </section>

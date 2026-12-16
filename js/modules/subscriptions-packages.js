@@ -2,16 +2,20 @@ import {
   db,
   collection,
   doc,
+  getDoc,
   getDocs,
   setDoc,
   addDoc,
   updateDoc,
   deleteDoc,
+  query,
+  where,
+  deleteField,
   serverTimestamp
 } from "../core/firebase-client.js";
-import { orderCurrencySymbol } from "../core/currency.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
-import { can, logAudit } from "../core/permissions.js";
+import { logAudit, getAccessState } from "../core/permissions.js";
+import { validDeviceLimit, resolveDeviceLimit, classifyDevices } from "../core/catalog.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -37,6 +41,27 @@ const SUB_ORDER_STATUS = {
   activated: { label: "تم التفعيل", cls: "badge-success" },
   rejected: { label: "مرفوض", cls: "badge-danger" }
 };
+
+/** الحد العام من settings/runtime (يضبطه المطور في استوديو التشغيل). */
+function globalDeviceLimit() {
+  return validDeviceLimit(AppStore.runtimeSettings.defaultMaxDevices) ?? 5;
+}
+/** حد الباقة الفعّال: حدها المضبوط، وإلا العام. */
+function packageDeviceLimit(pkg) {
+  return validDeviceLimit(pkg?.maxDevices) ?? globalDeviceLimit();
+}
+/** حد المشترك الفعّال: تجاوزه الخاص ← باقته الحالية ← لقطته القديمة ← العام. */
+function subscriberDeviceLimit(sub) {
+  const pkg = state.packages.find((p) => p.id === sub?.packageId) || null;
+  return resolveDeviceLimit(sub, pkg, AppStore.runtimeSettings);
+}
+function subscriberLimitSource(sub) {
+  if (validDeviceLimit(sub?.maxDevicesOverride)) return "تجاوز خاص بهذا المشترك";
+  if (validDeviceLimit(sub?.maxDevices)) return "حد خاص بالاشتراك";
+  const pkg = state.packages.find((p) => p.id === sub?.packageId);
+  if (validDeviceLimit(pkg?.maxDevices)) return `من باقة «${pkg.name}»`;
+  return "الحد العام";
+}
 
 let state = {
   tab: "orders", // orders | active | packages | banks
@@ -216,7 +241,7 @@ function renderSubOrdersList() {
                 <div class="slim-meta">
                   <span class="badge ${st.cls}">${st.label}</span>
                   <span class="badge badge-neutral">${escapeHtml(o.packageName || "باقة")}</span>
-                  <span class="badge badge-brand">${formatCurrency(o.total || 0, orderCurrencySymbol(o, currency))}</span>
+                  <span class="badge badge-brand">${formatCurrency(o.total || 0, currency)}</span>
                 </div>
               </div>
               <i data-lucide="chevron-left" class="slim-chevron"></i>
@@ -229,7 +254,7 @@ function renderSubOrdersList() {
 }
 
 function renderSubOrderDetail(container, ord, ctx) {
-  const currency = orderCurrencySymbol(ord, AppStore.publicSettings.currency || "ج.م");
+  const currency = AppStore.publicSettings.currency || "ر.س";
   const st = SUB_ORDER_STATUS[ord.status] || { label: ord.status || "جديد", cls: "badge-neutral" };
   const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
   const waDigits = normalizeWhatsAppNumber(ord.customerPhone || "");
@@ -291,7 +316,7 @@ function renderSubOrderDetail(container, ord, ctx) {
 
     <section class="glass-card section-card">
       <h4 class="section-title" style="margin-bottom:12px;"><i data-lucide="image"></i><span>إيصال التحويل المرفق</span></h4>
-      ${safeUrl(ord.receiptUrl) && can("subscriptions.view_receipts") ? `
+      ${safeUrl(ord.receiptUrl) ? `
         <div style="text-align:center;">
           <a href="${escapeHtml(safeUrl(ord.receiptUrl))}" target="_blank" rel="noopener">
             <img src="${escapeHtml(safeUrl(ord.receiptUrl))}" style="max-width:100%;max-height:420px;border-radius:16px;border:1px solid var(--glass-border);" alt="إيصال التحويل" />
@@ -306,10 +331,6 @@ function renderSubOrderDetail(container, ord, ctx) {
 }
 
 async function handleApproveSubOrder(ord, container, ctx) {
-  if (!can("subscriptions.approve")) return showToast("لا صلاحية اعتماد الاشتراكات.", "warning");
-  if (ord.status === "activated" || ord.subscriptionActivatedAt) {
-    return showToast("هذا الطلب مفعّل أصلاً؛ الاعتماد الثاني كان سيمدّد الاشتراك مرتين.", "warning");
-  }
   const email = (ord.targetEmail || "").toLowerCase().trim();
   if (!email) return showToast("لا يوجد بريد مستهدف في الطلب.", "danger");
 
@@ -317,14 +338,15 @@ async function handleApproveSubOrder(ord, container, ctx) {
   if (!Number.isInteger(days) || days < 1) {
     return showToast("مدة الاشتراك في الطلب غير صالحة؛ لا يُعتمد طلب بلا مدة موجبة حتى لا يتحول لاشتراك دائم.", "danger");
   }
-  const requestedDevices = safeNumber(ord.maxDevices, NaN);
-  const fallbackDevices = safeNumber(AppStore.runtimeSettings.defaultMaxDevices, 5);
-  const maxDevices = Number.isInteger(requestedDevices) && requestedDevices >= 1 && requestedDevices <= 20
-    ? requestedDevices
-    : (Number.isInteger(fallbackDevices) && fallbackDevices >= 1 && fallbackDevices <= 20 ? fallbackDevices : 5);
+  // لقطة للعرض فقط؛ الحسم الحي عند القراءة: تجاوز المشترك ← حد الباقة
+  // الحالي ← العام، لذا لا تجاوز خاصاً لطلب شراء (يتبع باقته دائماً).
+  const ordPkg = state.packages.find((p) => p.id === ord.packageId) || null;
+  const maxDevices = validDeviceLimit(ordPkg?.maxDevices)
+    ?? validDeviceLimit(ord.maxDevices)
+    ?? globalDeviceLimit();
   const ok = await confirmAction({
     title: "اعتماد الحوالة وتفعيل الاشتراك",
-    message: `سيتم تفعيل باقة «${ord.packageName}» لمدة ${days} يوماً للحساب (${email}) فوراً وسيتعرف عليه تطبيق «ص» والموقع.`
+    message: `سيتم تفعيل باقة «${ord.packageName}» لمدة ${days} يوماً (حد ${maxDevices} أجهزة) للحساب (${email}) فوراً وسيتعرف عليه تطبيق «ص» والموقع.`
   });
   if (!ok) return;
 
@@ -337,7 +359,10 @@ async function handleApproveSubOrder(ord, container, ctx) {
     status: "active",
     packageId: ord.packageId || "custom",
     packageName: ord.packageName || `باقة ${days} يوم`,
-    maxDevices,
+    // بلا حد خاص: يتبع حد الباقة الحالي ثم العام في الجسر عند كل قراءة
+    maxDevices: null,
+    maxDevicesOverride: null,
+    ...(ord.userId || prevSub?.userId ? { userId: ord.userId || prevSub.userId } : {}),
     expiresAt,
     source: "site_transfer",
     ticketCode: ord.ticketCode || "",
@@ -363,10 +388,6 @@ async function handleApproveSubOrder(ord, container, ctx) {
 }
 
 async function handleRejectSubOrder(ord, container, ctx) {
-  if (!can("subscriptions.reject")) return showToast("لا صلاحية رفض الاشتراكات.", "warning");
-  if (ord.status === "activated" || ord.subscriptionActivatedAt) {
-    return showToast("طلب مفعّل لا يُرفض؛ أوقف الاشتراك من قائمة المشتركين إن لزم.", "warning");
-  }
   openModal({
     title: "رفض طلب الاشتراك",
     icon: "x-circle",
@@ -431,7 +452,7 @@ function renderActiveSubsList() {
                   <span class="badge ${active ? "badge-success" : expired ? "badge-warning" : "badge-danger"}">
                     ${active ? "نشط" : expired ? "منتهي" : "موقوف"}
                   </span>
-                  <span class="badge badge-neutral">${s.maxDevices || 5} أجهزة</span>
+                  <span class="badge badge-neutral">${subscriberDeviceLimit(s)} أجهزة</span>
                 </div>
               </div>
               <i data-lucide="chevron-left" class="slim-chevron"></i>
@@ -459,7 +480,6 @@ function renderSubscriptionDetail(container, sub, ctx) {
       onClick: async () => {
         const ok = await confirmAction({ title: "إيقاف الاشتراك", message: `هل تريد إيقاف اشتراك (${sub.email}) فوراً؟`, danger: true });
         if (!ok) return;
-        if (!can("subscriptions.approve")) return showToast("لا صلاحية إيقاف الاشتراكات.", "warning");
         await updateDoc(doc(db, "subscriptions", sub.email), { status: "revoked", updatedAt: serverTimestamp() });
         await logAudit("revoke_subscription", "subscription", sub.email, `إيقاف اشتراك ${sub.email}`);
         showToast("تم إيقاف الاشتراك.", "success");
@@ -480,17 +500,146 @@ function renderSubscriptionDetail(container, sub, ctx) {
       <div class="detail-info-grid">
         <div class="info-tile"><small>الباقة</small><strong>${escapeHtml(sub.packageName || "مخصص")}</strong></div>
         <div class="info-tile"><small>تاريخ الانتهاء</small><strong>${sub.expiresAt ? formatDateArabic(sub.expiresAt) : "مفتوح (دائم)"}</strong></div>
-        <div class="info-tile"><small>الحد الأقصى للأجهزة</small><strong>${sub.maxDevices || 5} أجهزة</strong></div>
+        <div class="info-tile"><small>الحد الأقصى للأجهزة (${escapeHtml(subscriberLimitSource(sub))})</small><strong>${subscriberDeviceLimit(sub)} أجهزة</strong></div>
         <div class="info-tile"><small>ملاحظة</small><strong>${escapeHtml(sub.note || "—")}</strong></div>
       </div>
     </section>
+    <section class="glass-card section-card" id="sub-devices-section">
+      <div class="section-header">
+        <h4 class="section-title"><i data-lucide="smartphone"></i><span>أجهزة SAAD المسجلة</span></h4>
+        <span class="badge badge-neutral">الحد ${subscriberDeviceLimit(sub)}</span>
+      </div>
+      <p class="text-muted">جارٍ تحميل أجهزة المشترك…</p>
+    </section>
   `;
   refreshIcons(container);
+  loadSubscriberDevices(container, sub);
+}
+
+/** معرّف حساب المشترك: من الاشتراك، أو طلباته، أو سجل الأجهزة/users بالبريد. */
+async function resolveSubscriberUid(sub) {
+  if (sub.userId || sub.uid) return sub.userId || sub.uid;
+  const ord = state.subOrders.find((o) =>
+    o.userId && String(o.targetEmail || o.userEmail || "").toLowerCase() === sub.email);
+  if (ord) return ord.userId;
+  for (const col of ["subscription_devices", "users"]) {
+    const snap = await getDocs(query(collection(db, col), where("email", "==", sub.email)))
+      .catch(() => null);
+    if (snap?.docs?.[0]?.id) return snap.docs[0].id;
+  }
+  return "";
+}
+
+const DEVICE_STATUS = {
+  allowed: { label: "ضمن الحد", cls: "badge-success" },
+  over: { label: "فوق الحد الحالي", cls: "badge-warning" }
+};
+
+/**
+ * أجهزة المشترك من سجل الجسر subscription_devices/{uid} (نفس ما يفرضه
+ * الجسر عند القراءة الكاملة)؛ الإلغاء حذف الجهاز من السجل فيتحرر مقعده
+ * فوراً، ويستطيع الجهاز نفسه إعادة التسجيل إن بقي مقعد.
+ */
+async function loadSubscriberDevices(container, sub) {
+  const section = container.querySelector("#sub-devices-section");
+  if (!section) return;
+  const limit = subscriberDeviceLimit(sub);
+  const head = `
+    <div class="section-header">
+      <h4 class="section-title"><i data-lucide="smartphone"></i><span>أجهزة SAAD المسجلة</span></h4>
+      <span class="badge badge-neutral">الحد ${limit} (${escapeHtml(subscriberLimitSource(sub))})</span>
+    </div>`;
+  let uid = "";
+  let devices = null;
+  let loadError = "";
+  try {
+    uid = await resolveSubscriberUid(sub);
+    if (uid) {
+      const snap = await getDoc(doc(db, "subscription_devices", uid));
+      const map = snap.exists() && snap.data()?.devices && typeof snap.data().devices === "object"
+        ? snap.data().devices : {};
+      devices = classifyDevices(
+        Object.entries(map)
+          .filter(([, d]) => d && typeof d === "object" && d.deviceId)
+          .map(([key, d]) => ({ id: String(d.deviceId), registryKey: key, ...d })),
+        limit);
+    }
+  } catch (err) {
+    loadError = err?.message || "تعذر تحميل الأجهزة.";
+  }
+  // لا نكتب فوق شاشة غادرها المستخدم أثناء التحميل
+  if (!section.isConnected || state.selectedId !== sub.email) return;
+
+  if (loadError) {
+    section.innerHTML = `${head}<p class="text-muted">تعذر تحميل الأجهزة: ${escapeHtml(loadError)}</p>`;
+  } else if (!uid) {
+    section.innerHTML = `${head}
+      <p class="text-muted">لا حساب مرتبطاً بهذا البريد بعد؛ تظهر الأجهزة هنا فور تسجيل المشترك دخوله في تطبيق SAAD بنفس البريد وقراءته كتاباً كاملاً.</p>`;
+  } else if (!devices.length) {
+    section.innerHTML = `${head}
+      <p class="text-muted">الحساب مرتبط لكن لم يُسجَّل أي جهاز بعد؛ يُسجَّل الجهاز تلقائياً عند أول قراءة كاملة في التطبيق.</p>`;
+  } else {
+    const used = devices.filter((d) => d.deviceStatus === "allowed").length;
+    section.innerHTML = `${head}
+      <p class="text-muted" style="margin-bottom:10px;">المسجل: ${devices.length} جهازاً، داخل الحد الحالي ${used} من ${limit}. إلغاء جهاز يحرّر مقعده فوراً لجهاز جديد.</p>
+      <div class="entity-cards-list">
+        ${devices.map((d) => {
+          const st = DEVICE_STATUS[d.deviceStatus] || DEVICE_STATUS.allowed;
+          const name = d.name || [d.platform, d.appVersion ? `SAAD ${d.appVersion}` : ""].filter(Boolean).join(" • ") || "جهاز";
+          return `
+          <article class="glass-card slim-card">
+            <div class="slim-thumb square"><i data-lucide="smartphone"></i></div>
+            <div class="slim-body">
+              <div class="slim-title">${escapeHtml(name)}</div>
+              <div class="slim-sub ltr-text" style="text-align:right;">${escapeHtml(String(d.id).slice(0, 28))}</div>
+              <div class="slim-sub">سُجّل: ${formatDateArabic(d.registeredAt)} • آخر نشاط: ${formatDateArabic(d.lastSeenAt)}</div>
+              ${d.userAgent ? `<div class="slim-sub ltr-text" style="text-align:right;">${escapeHtml(String(d.userAgent).slice(0, 90))}</div>` : ""}
+              <div class="slim-meta"><span class="badge ${st.cls}">${st.label}</span></div>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm"
+              data-device-revoke="${escapeHtml(d.registryKey)}"
+              data-device-id="${escapeHtml(d.id)}">إلغاء الجهاز</button>
+          </article>`;
+        }).join("")}
+      </div>`;
+  }
+  refreshIcons(section);
+
+  section.querySelectorAll("[data-device-revoke]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const registryKey = btn.getAttribute("data-device-revoke");
+      const deviceId = btn.getAttribute("data-device-id");
+      if (!/^[A-Za-z0-9_-]+$/.test(registryKey || "")) {
+        return showToast("مفتاح الجهاز في السجل غير صالح؛ حدّث الصفحة.", "warning");
+      }
+      const ok = await confirmAction({
+        title: "إلغاء جهاز",
+        message: `سيُحذف جهاز (${deviceId}) من سجل المشترك (${sub.email}) ويتحرر مقعده فوراً؛ يستطيع الجهاز إعادة التسجيل إن بقي مقعد داخل الحد. متابعة؟`,
+        danger: true
+      });
+      if (!ok) return;
+      btn.disabled = true;
+      try {
+        await updateDoc(doc(db, "subscription_devices", uid), {
+          [`devices.${registryKey}`]: deleteField(),
+          updatedAt: serverTimestamp(),
+          updatedBy: getAccessState().email || ""
+        });
+        await logAudit("revoke_device", "subscription", sub.email,
+          `إلغاء جهاز ${deviceId} للمشترك ${sub.email}`);
+        showToast("تم إلغاء الجهاز وتحرير مقعده.", "success");
+        await loadSubscriberDevices(container, sub);
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err?.message || "تعذر إلغاء الجهاز.", "danger");
+      }
+    });
+  });
 }
 
 function openSubGrantModal(sub, container, ctx) {
   const isEdit = Boolean(sub);
-  const defDev = AppStore.runtimeSettings.defaultMaxDevices || 5;
+  const defDev = globalDeviceLimit();
 
   openModal({
     title: isEdit ? `تعديل اشتراك: ${sub.email}` : "تفعيل اشتراك يدوي بالبريد",
@@ -506,7 +655,7 @@ function openSubGrantModal(sub, container, ctx) {
           <select id="sg-pkg" class="form-control">
             <option value="">— مدة مخصصة —</option>
             ${state.packages.map((p) => `
-              <option value="${escapeHtml(p.id)}" data-days="${safeNumber(p.durationDays)}" data-dev="${safeNumber(p.maxDevices, defDev)}" ${sub?.packageId === p.id ? "selected" : ""}>
+              <option value="${escapeHtml(p.id)}" data-days="${safeNumber(p.durationDays)}" data-dev="${packageDeviceLimit(p)}" ${sub?.packageId === p.id ? "selected" : ""}>
                 ${escapeHtml(p.name)} (${safeNumber(p.durationDays)} يوم)
               </option>
             `).join("")}
@@ -518,7 +667,8 @@ function openSubGrantModal(sub, container, ctx) {
         </div>
         <div class="form-group">
           <label class="form-label">حد الأجهزة</label>
-          <input type="number" min="1" max="20" id="sg-dev" class="form-control" value="${safeNumber(sub?.maxDevices, defDev)}" />
+          <input type="number" min="1" max="20" id="sg-dev" class="form-control" value="${sub ? subscriberDeviceLimit(sub) : defDev}" />
+          <small class="form-hint">يساوي حد الباقة = يتبعها تلقائياً؛ أي رقم مختلف = تجاوز خاص بهذا المشترك.</small>
         </div>
         <div class="form-group">
           <label class="form-label">الحالة</label>
@@ -550,7 +700,6 @@ function openSubGrantModal(sub, container, ctx) {
 
   document.getElementById("btn-sg-cancel").onclick = closeModal;
   document.getElementById("btn-sg-save").onclick = async () => {
-    if (!can("subscriptions.approve")) return showToast("لا صلاحية تفعيل/تعديل الاشتراكات.", "warning");
     const email = document.getElementById("sg-email").value.trim().toLowerCase();
     if (!email || !email.includes("@") || /\s/.test(email)) return showToast("أدخل بريداً صحيحاً.", "warning");
     const days = safeNumber(document.getElementById("sg-days").value, NaN);
@@ -560,12 +709,18 @@ function openSubGrantModal(sub, container, ctx) {
     const pkg = state.packages.find((p) => p.id === pkgSel.value);
     const expiresAt = days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null;
 
+    // مساواة حد الباقة = بلا تجاوز (يتبع الباقة عند تعديلها)؛ الاختلاف تجاوز خاص.
+    // بلا باقة: الرقم نفسه هو حد المشترك (تجاوز) حتى لا يبتلعه الحد العام.
+    const maxDevicesOverride = pkg && grantDevices === packageDeviceLimit(pkg)
+      ? null : grantDevices;
     await setDoc(doc(db, "subscriptions", email), {
       email,
       status: document.getElementById("sg-status").value,
       packageId: pkg?.id || "custom",
       packageName: pkg?.name || (days > 0 ? `باقة ${days} يوم` : "اشتراك مفتوح"),
-      maxDevices: grantDevices,
+      maxDevices: maxDevicesOverride,
+      maxDevicesOverride,
+      ...(sub?.userId ? { userId: sub.userId } : {}),
       expiresAt,
       source: sub?.source || "manual_admin",
       note: document.getElementById("sg-note").value.trim(),
@@ -599,7 +754,7 @@ function renderPackagesList() {
             <div class="slim-thumb square"><i data-lucide="layers"></i></div>
             <div class="slim-body">
               <div class="slim-title">${escapeHtml(p.name)}</div>
-              <div class="slim-sub">${safeNumber(p.durationDays)} يوم • ${safeNumber(p.maxDevices, 5)} أجهزة</div>
+              <div class="slim-sub">${safeNumber(p.durationDays)} يوم • ${packageDeviceLimit(p)} أجهزة</div>
               <div class="slim-meta">
                 <span class="badge ${p.active !== false ? "badge-success" : "badge-danger"}">${p.active !== false ? "ظاهرة" : "مخفية"}</span>
                 <span class="badge badge-brand">${formatCurrency(p.price || 0, currency)}</span>
@@ -629,7 +784,6 @@ function renderPackageDetail(container, pkg, ctx) {
       onClick: async () => {
         const ok = await confirmAction({ title: "حذف الباقة", message: `هل تريد حذف باقة «${pkg.name}»؟`, danger: true });
         if (!ok) return;
-        if (!can("subscriptions.edit_packages")) return showToast("لا صلاحية حذف الباقات.", "warning");
         await deleteDoc(doc(db, "packages", pkg.id));
         state.selectedId = null;
         showToast("تم حذف الباقة.", "success");
@@ -649,7 +803,7 @@ function renderPackageDetail(container, pkg, ctx) {
         <div class="info-tile"><small>السعر الحالي</small><strong class="text-brand">${formatCurrency(pkg.price || 0, currency)}</strong></div>
         <div class="info-tile"><small>السعر قبل الخصم</small><strong>${pkg.oldPrice ? formatCurrency(pkg.oldPrice, currency) : "—"}</strong></div>
         <div class="info-tile"><small>المدة</small><strong>${safeNumber(pkg.durationDays)} يوم</strong></div>
-        <div class="info-tile"><small>حد الأجهزة</small><strong>${safeNumber(pkg.maxDevices, 5)} أجهزة</strong></div>
+        <div class="info-tile"><small>حد الأجهزة</small><strong>${packageDeviceLimit(pkg)} أجهزة</strong></div>
       </div>
       ${(pkg.features || []).length > 0 ? `
         <div style="margin-top:14px;">
@@ -691,7 +845,7 @@ function openPackageModal(pkg, container, ctx) {
         </div>
         <div class="form-group">
           <label class="form-label">حد الأجهزة</label>
-          <input type="number" min="1" max="20" id="pk-dev" class="form-control" value="${safeNumber(pkg?.maxDevices, 5)}" />
+          <input type="number" min="1" max="20" id="pk-dev" class="form-control" value="${packageDeviceLimit(pkg)}" />
         </div>
         <div class="form-group"><label class="form-label">أيام التجربة المجانية (0 = بلا)</label>
           <input type="number" min="0" max="90" id="pk-trial" class="form-control" value="${safeNumber(pkg?.trialDays, 0)}" /></div>
@@ -731,7 +885,6 @@ function openPackageModal(pkg, container, ctx) {
   bindFormDraft(draftKey, document.getElementById("pkg-form-root"));
   document.getElementById("btn-pk-cancel").onclick = closeModal;
   document.getElementById("btn-pk-save").onclick = async () => {
-    if (!can("subscriptions.edit_packages")) return showToast("لا صلاحية تعديل الباقات.", "warning");
     const name = document.getElementById("pk-name").value.trim();
     const durationDays = safeNumber(document.getElementById("pk-days").value, NaN);
     const price = safeNumber(document.getElementById("pk-price").value, NaN);
@@ -745,12 +898,6 @@ function openPackageModal(pkg, container, ctx) {
       return showToast("السعر قبل الخصم يجب أن يكون أكبر من سعر الباقة، أو اتركه فارغاً.", "warning");
     }
     if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return showToast("حد الأجهزة عدد صحيح بين 1 و20.", "warning");
-    const trialDays = safeNumber(document.getElementById("pk-trial").value, NaN);
-    const maxDownloads = safeNumber(document.getElementById("pk-downloads").value, NaN);
-    const graceDays = safeNumber(document.getElementById("pk-grace").value, NaN);
-    if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 90) return showToast("أيام التجربة عدد صحيح بين 0 و90.", "warning");
-    if (!Number.isInteger(maxDownloads) || maxDownloads < 0) return showToast("حد التنزيل عدد صحيح غير سالب.", "warning");
-    if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 30) return showToast("فترة السماح عدد صحيح بين 0 و30.", "warning");
 
     const features = document.getElementById("pk-features").value.split("\n").map((x) => x.trim()).filter(Boolean);
     const payload = {
@@ -761,9 +908,9 @@ function openPackageModal(pkg, container, ctx) {
       maxDevices,
       promoTagline: document.getElementById("pk-badge").value.trim(),
       features,
-      trialDays,
-      maxDownloads,
-      graceDays,
+      trialDays: safeNumber(document.getElementById("pk-trial").value, 0),
+      maxDownloads: safeNumber(document.getElementById("pk-downloads").value, 0),
+      graceDays: safeNumber(document.getElementById("pk-grace").value, 0),
       sortOrder: safeNumber(document.getElementById("pk-sort").value, 0),
       tier: document.getElementById("pk-tier").value,
       autoRenew: document.getElementById("pk-autorenew").checked,
@@ -834,7 +981,6 @@ function renderBankDetail(container, bank, ctx) {
         const ok = await confirmAction({ title: "حذف طريقة الدفع", message: `هل تريد حذف «${bank.bankName}»؟`, danger: true });
         if (!ok) return;
         if (bank.iconKey) await deleteFromBridge(bank.iconKey).catch(() => {});
-        if (!can("subscriptions.edit_packages")) return showToast("لا صلاحية حذف وسائل الدفع.", "warning");
         await deleteDoc(doc(db, "payment_methods", bank.id));
         state.selectedId = null;
         showToast("تم حذف طريقة الدفع.", "success");
@@ -920,7 +1066,7 @@ function openBankModal(bank, container, ctx) {
     const st = document.getElementById("bk-m-icon-st");
     st.textContent = "جاري رفع شعار البنك...";
     try {
-      const res = await uploadToBridge(file, "public/brand", { oldKey: iconKey !== (bank?.iconKey || "") ? iconKey : "" });
+      const res = await uploadToBridge(file, "public/brand");
       iconUrl = safeUrl(res.url);
       iconKey = res.key;
       st.textContent = "تم رفع الشعار بنجاح.";
@@ -929,7 +1075,6 @@ function openBankModal(bank, container, ctx) {
 
   document.getElementById("btn-bkm-cancel").onclick = closeModal;
   document.getElementById("btn-bkm-save").onclick = async () => {
-    if (!can("subscriptions.edit_packages")) return showToast("لا صلاحية تعديل وسائل الدفع.", "warning");
     const bankName = document.getElementById("bk-m-name").value.trim();
     const accountHolder = document.getElementById("bk-m-holder").value.trim();
     const accountNumber = document.getElementById("bk-m-acc").value.trim();
@@ -951,7 +1096,7 @@ function openBankModal(bank, container, ctx) {
       updatedAt: serverTimestamp()
     };
 
-    if (isEdit) { await updateDoc(doc(db, "payment_methods", bank.id), payload); if (bank.iconKey && bank.iconKey !== iconKey) await deleteFromBridge(bank.iconKey).catch(() => {}); }
+    if (isEdit) await updateDoc(doc(db, "payment_methods", bank.id), payload);
     else {
       const ref = await addDoc(collection(db, "payment_methods"), { ...payload, createdAt: serverTimestamp() });
       state.selectedId = ref.id;
@@ -965,7 +1110,7 @@ function openBankModal(bank, container, ctx) {
 }
 
 function buildSubOrderInvoicePdf(ord) {
-  const currency = orderCurrencySymbol(ord, AppStore.publicSettings.currency || "ج.م");
+  const currency = AppStore.publicSettings.currency || "ر.س";
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
   const brandColor = safeColor(AppStore.branding.primaryColor);
   const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
