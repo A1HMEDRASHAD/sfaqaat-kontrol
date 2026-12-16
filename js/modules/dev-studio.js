@@ -45,6 +45,8 @@ import {
   formatDateArabic
 } from "../core/ui.js";
 import { paymentsTabHtml, bindPaymentsTab } from "./payments-manager.js";
+import { FEATURE_CATALOG } from "../core/catalog.js";
+import { flag, setFeatureFlag } from "../core/features.js";
 
 const LABEL_FIELDS = {
   appName: "اسم التطبيق الجذري (حالياً: ص)",
@@ -141,6 +143,9 @@ function renderView(container, ctx) {
       <button type="button" class="filter-pill ${state.tab === "payments" ? "active" : ""}" data-dev-tab="payments">
         الدفع: عند الاستلام + إلكتروني
       </button>
+      <button type="button" class="filter-pill ${state.tab === "features" ? "active" : ""}" data-dev-tab="features">
+        مفاتيح الميزات
+      </button>
       <button type="button" class="filter-pill ${state.tab === "storage" ? "active" : ""}" data-dev-tab="storage">
         التحديث الداخلي وخزنة R2
       </button>
@@ -151,6 +156,7 @@ function renderView(container, ctx) {
     ${state.tab === "seo" ? renderSeoTab() : ""}
     ${state.tab === "accounts" ? renderAccountsRuntimeTab() : ""}
     ${state.tab === "payments" ? paymentsTabHtml() : ""}
+    ${state.tab === "features" ? renderFeaturesTab() : ""}
     ${state.tab === "storage" ? renderStorageReleasesTab() : ""}
   `;
 
@@ -167,6 +173,7 @@ function renderView(container, ctx) {
   if (state.tab === "seo") bindSeoTab(container, ctx);
   if (state.tab === "accounts") bindAccountsRuntimeTab(container, ctx);
   if (state.tab === "payments") bindPaymentsTab(container, ctx, () => renderView(container, ctx));
+  if (state.tab === "features") bindFeaturesTab(container, ctx);
   if (state.tab === "storage") bindStorageReleasesTab(container, ctx);
 
   refreshIcons(container);
@@ -689,9 +696,8 @@ function renderAccountsRuntimeTab() {
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">الحد العام لأجهزة SAAD</label>
+            <label class="form-label">الحد الافتراضي للأجهزة</label>
             <input type="number" min="1" max="20" id="rt-dev-max" class="form-control" value="${safeNumber(rt.defaultMaxDevices, 5)}" />
-            <small class="form-hint">يسري على من لا حد خاصاً له ولا حد لباقته، ويُقترح للباقات الجديدة. حد الباقة في «الاشتراكات والباقات»، وحد المشترك من تعديل اشتراكه؛ الجسر يفرضه عند القراءة الكاملة.</small>
           </div>
         </div>
       </section>
@@ -951,5 +957,51 @@ function bindStorageReleasesTab(container, ctx) {
       await loadTabData();
       renderView(container, ctx);
     };
+  });
+}
+
+/* مفاتيح الميزات داخل استوديو المطور أيضاً (نفس سجل شاشة «الميزات»
+ * ومصدر الحقيقة نفسه عند الجسر): مركز تحديثات العملاء والشحن وكل
+ * ميزة تظهر هنا وتعمل تشغيلاً/إطفاءً بضغطة. */
+function renderFeaturesTab() {
+  return `
+    <section class="glass-card section-card">
+      <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="toggle-right"></i><span>مفاتيح الميزات (إخفاء/إظهار بضغطة)</span></h3>
+      <p class="form-hint" style="margin-bottom:12px;">الإطفاء يخفي الميزة عن غير المطور فوراً دون حذف بياناتها؛ المطور يراها دائماً كمعاينة. الحفظ عبر الجسر.</p>
+      <div class="form-group" style="gap:10px;">
+        ${FEATURE_CATALOG.map((f) => `
+          <div class="switch-row feature-row">
+            <span>
+              <strong>${escapeHtml(f.label)}</strong>
+              ${f.critical ? `<span class="badge badge-warning">مصيرية</span>` : ""}
+              <span class="feature-desc">${escapeHtml(f.desc)}</span>
+              <span class="feature-desc ltr-text">${escapeHtml(f.key)}</span>
+            </span>
+            <label class="switch-control" aria-label="${escapeHtml(f.label)}">
+              <input type="checkbox" data-dev-feature-key="${escapeHtml(f.key)}" ${flag(f.key) ? "checked" : ""} ${f.key === "store.guest_checkout" ? "disabled title=\"ملغي بقرار الإدارة\"" : ""} />
+              <span class="switch-slider"></span>
+            </label>
+          </div>`).join("")}
+      </div>
+    </section>`;
+}
+
+function bindFeaturesTab(container, ctx) {
+  container.querySelectorAll("[data-dev-feature-key]").forEach((input) => {
+    input.addEventListener("change", async () => {
+      const key = input.getAttribute("data-dev-feature-key");
+      const metaF = FEATURE_CATALOG.find((f) => f.key === key);
+      const on = input.checked;
+      input.disabled = true;
+      try {
+        await setFeatureFlag(key, on);
+        showToast(`${on ? "أُظهرت" : "أُخفيت"} «${metaF?.label || key}».`, "success");
+        renderView(container, ctx);
+      } catch (err) {
+        input.checked = !on;
+        input.disabled = false;
+        showToast(err?.message || "تعذر تبديل المفتاح ولم يتغير شيء.", "danger");
+      }
+    });
   });
 }

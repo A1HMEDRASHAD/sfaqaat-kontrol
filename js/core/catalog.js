@@ -28,6 +28,9 @@ export const FEATURE_CATALOG = [
   { key: "kontrol.employees", scope: "kontrol", critical: false, defaultOn: false,
     label: "وحدة الموظفين",
     desc: "بيانات الموظفين والرواتب (منفصلة عن صلاحيات الدخول). إطفاؤها يخفي الوحدة عن غير المطور." },
+  { key: "kontrol.shipping", scope: "kontrol", critical: false, defaultOn: true,
+    label: "إعدادات مناطق الشحن",
+    desc: "تبويب مناطق الشحن في المبيعات: مصر بمحافظاتها ومدنها والدول العربية بمناطقها مزروعة بأسعار غير مضبوطة حتى تدخلها الإدارة. إطفاؤها يخفي التبويب عن غير المطور دون حذف أي منطقة." },
   { key: "kontrol.customer_updates", scope: "kontrol", critical: false, defaultOn: true,
     label: "مركز تحديثات العملاء",
     desc: "إرسال تحديثات الطلب والفاتورة والاشتراك للعميل بريداً وواتساب معاً افتراضياً من الكنترول، بقوالب مؤسسية وسجل تدقيق. أمر أحمد 2026-12-16؛ إطفاؤها يخفي المركز عن غير المطور دون حذف السجل." },
@@ -40,16 +43,19 @@ export const FEATURE_CATALOG = [
   { key: "notifications.auto_whatsapp", scope: "kontrol", critical: false, defaultOn: true,
     label: "إشعارات واتساب تلقائية عند تغير الحالة",
     desc: "قناة واتساب في الإرسال التلقائي؛ يفرضها الجسر خادمياً فوق مصفوفة الأحداث." },
+  { key: "kontrol.internal_alerts", scope: "kontrol", critical: false, defaultOn: true,
+    label: "التنبيهات الداخلية للموظفين",
+    desc: "تنبيه فوري للموظفين المسؤولين عند طلب جديد أو دفع مؤكد أو اشتراك جديد، بالبريد وإشعار داخل الكنترول فقط (لا واتساب). إطفاؤها توقف التنبيهات دون حذف المستلمين أو السجل." },
   { key: "notifications.bulk", scope: "kontrol", critical: true, defaultOn: false,
     label: "إرسال جماعي للعملاء",
     desc: "إرسال قالب واحد لعدة عملاء دفعة واحدة. مطفأ افتراضياً؛ يحتاج صلاحية notifications.bulk فوق المفتاح." },
-  { key: "kontrol.attendance", scope: "kontrol", critical: false, defaultOn: false,
+  { key: "kontrol.attendance", scope: "kontrol", critical: false, defaultOn: true,
     label: "الحضور والإجازات",
     desc: "تسجيل حضور/انصراف وغياب وطلبات إجازة واعتمادها داخل النظام الداخلي." },
-  { key: "kontrol.tasks", scope: "kontrol", critical: false, defaultOn: false,
+  { key: "kontrol.tasks", scope: "kontrol", critical: false, defaultOn: true,
     label: "المهام والإشعارات الداخلية",
     desc: "مهام مسندة للفريق بأولويات ومواعيد، وإشعارات داخلية بالمهام والإجازات ونقص المخزون." },
-  { key: "kontrol.reports", scope: "kontrol", critical: false, defaultOn: false,
+  { key: "kontrol.reports", scope: "kontrol", critical: false, defaultOn: true,
     label: "تقارير المؤسسة",
     desc: "تقارير مبيعات وطلبات واشتراكات ومخزون ومالية مجمعة مع تصدير CSV، كل قسم بصلاحيته." },
   { key: "kontrol.assistant", scope: "kontrol", critical: false, defaultOn: true,
@@ -57,24 +63,30 @@ export const FEATURE_CATALOG = [
     desc: "يدل الموظفين والإدارة على أي إعداد بأي صيغة وينفذ ضمن صلاحية كل مستخدم فقط." },
 
   // --- الواجهات العامة: الجديد مطفأ، والقائم مفعّل ---
-  { key: "contracts.tab", scope: "public", critical: false, defaultOn: false,
+  { key: "contracts.tab", scope: "public", critical: false, defaultOn: true,
     label: "تبويبة تعاقدات الدار في المتجر",
-    desc: "قسم التعاقدات داخل الفعاليات بالمتجر. مطفأة حتى تُنشر أول تعاقدات ويعتمدها أحمد." },
+    desc: "قسم التعاقدات داخل الفعاليات بالمتجر؛ حي في الإنتاج، وإطفاؤه يخفيه فوراً دون حذف تعاقد." },
   { key: "contracts.home_strip", scope: "public", critical: false, defaultOn: false,
     label: "شريط أحدث التعاقدات بالرئيسية",
     desc: "أحدث 3 تعاقدات منشورة في صفحة المتجر الرئيسية." },
-  { key: "app.landing", scope: "public", critical: false, defaultOn: false,
+  { key: "app.landing", scope: "public", critical: false, defaultOn: true,
     label: "صفحة تطبيق صاد التعريفية (app.)",
-    desc: "صفحة التحميل التعريفية على app.safaqatkitabiya.com وروابط «اقرأ في صاد» إليها." },
+    desc: "صفحة التحميل التعريفية على app.safaqatkitabiya.com وروابط «اقرأ في صاد» إليها؛ حية في الإنتاج." },
+  { key: "store.checkout", scope: "public", critical: true, defaultOn: true,
+    label: "شراء الكتب بحساب موثّق",
+    desc: "قائم في الإنتاج؛ إطفاؤه يرفض إنشاء طلبات الكتب خادمياً في الجسر فوراً." },
+  { key: "seo.sitemap", scope: "public", critical: false, defaultOn: true,
+    label: "خريطة الموقع الديناميكية",
+    desc: "sitemap.xml من الجسر؛ إطفاؤها يوقف خدمتها (يضر الفهرسة، للصيانة فقط)." },
   { key: "store.subscriptions", scope: "public", critical: true, defaultOn: true,
     label: "بيع الاشتراكات في المتجر",
     desc: "قائم في الإنتاج؛ إطفاؤه يوقف بيع اشتراكات صاد من المتجر فوراً." },
   { key: "store.guest_checkout", scope: "public", critical: true, defaultOn: false,
     label: "الشراء كضيف",
     desc: "ملغي بقرار الإدارة (2026-12-16): الشراء والاشتراك بحساب وبريد موثّق فقط. يبقى مطفأً ولا يُفعَّل إلا بقرار جديد من أحمد." },
-  { key: "store.invoice_email", scope: "public", critical: false, defaultOn: false,
+  { key: "store.invoice_email", scope: "public", critical: false, defaultOn: true,
     label: "فاتورة PDF آلية إلى بريد العميل",
-    desc: "إرسال الفاتورة تلقائياً بعد الطلب بكلام مؤسسي وبيانات تسجيل العميل. يحتاج خدمة إرسال في الجسر قبل التفعيل." },
+    desc: "الفاتورة تُحفظ في حساب العميل بالموقع وتُرسل بريداً في الوقت نفسه بعد الطلب/الدفع؛ عند غياب مزود البريد أو نفاد حصته تبقى في الطابور ومحفوظة عند العميل. إطفاؤها يوقف البريد فقط لا الحفظ في الحساب." },
   { key: "payments.cod", scope: "public", critical: true, defaultOn: true,
     label: "الدفع عند الاستلام",
     desc: "قائم في الإنتاج (واتساب/عند الاستلام للورقي). إطفاؤه يزيله من خيارات الدفع فوراً؛ لا يُطفأ إن لم توجد وسيلة دفع فعّالة أخرى." },
@@ -190,6 +202,10 @@ export const PERMISSION_CATALOG = [
     A("view", "عرض"), A("approve", "اعتماد"), A("reject", "رفض"),
     A("edit_packages", "تعديل الباقات ووسائل الدفع"), A("view_receipts", "رؤية الإيصالات")
   ]},
+  { module: "shipping", label: "مناطق وأسعار الشحن", actions: [
+    A("view", "عرض المناطق"), A("edit", "إضافة/تعديل/تفعيل/منع وتحرير جماعي"),
+    A("delete", "حذف منطقة"), A("test", "اختبار عنوان ومعاينة السعر")
+  ]},
   { module: "coupons", label: "الكوبونات والعروض", actions: [
     A("view", "عرض"), A("create", "إنشاء"), A("edit", "تعديل"), A("deactivate", "إيقاف")
   ]},
@@ -229,10 +245,15 @@ export const PERMISSION_CATALOG = [
     A("view", "عرض المركز والعملاء"), A("send_email", "إرسال تحديث بالبريد"),
     A("send_whatsapp", "إرسال تحديث بواتساب"), A("templates", "تحرير القوالب"),
     A("bulk", "إرسال جماعي"), A("log", "رؤية سجل الإرسال وتصديره"),
-    A("settings", "إعدادات الأحداث والمزودين")
+    A("settings", "إعدادات الأحداث والمزودين"),
+    A("alerts_view", "عرض التنبيهات الداخلية ومستلميها"),
+    A("alerts_edit", "تحرير مستلمي التنبيهات الداخلية وإغلاقها"),
+    A("alerts_test", "إرسال اختبار تنبيه داخلي")
   ]},
   { module: "settings", label: "إعدادات التشغيل", actions: [
-    A("view", "عرض"), A("edit", "تعديل الواتساب والأقسام والصفحات")
+    A("view", "عرض"), A("edit", "تعديل الواتساب والأقسام والصفحات"),
+    A("currency", "إدارة عملة المتجر وأسعار التحويل"),
+    A("currency_apply", "تطبيق تحويل العملة جماعياً والتراجع")
   ]},
   { module: "files", label: "الملفات (R2)", actions: [
     A("upload_public", "رفع صور عامة"), A("delete", "حذف ملفات")
@@ -301,7 +322,8 @@ export const PERMISSION_TEMPLATES = [
   { id: "orders_shipping", label: "طلبات وشحن", permissions: [
     "orders.view", "orders.edit_status", "orders.view_receipts",
     "subscriptions.view", "inventory.view", "books.view",
-    "notifications.view", "notifications.send_email", "notifications.send_whatsapp", "notifications.log"
+    "notifications.view", "notifications.send_email", "notifications.send_whatsapp", "notifications.log",
+    "notifications.alerts_view", "shipping.view", "shipping.edit", "shipping.test"
   ]},
   { id: "accountant", label: "محاسب", permissions: [
     "accounting.view", "accounting.create_entry", "accounting.view_reports",
@@ -328,7 +350,7 @@ export const LEGACY_PERMISSION_MAP = {
     "books.ebook_file", "categories.view", "categories.create", "categories.edit",
     "files.upload_public"],
   authors: ["authors.view", "authors.create", "authors.edit", "authors.link_account"],
-  orders: ["orders.view", "orders.edit_status", "orders.view_receipts", "notifications.view"],
+  orders: ["orders.view", "orders.edit_status", "orders.view_receipts", "notifications.view", "shipping.view"],
   subscriptions: ["subscriptions.view", "subscriptions.approve", "subscriptions.reject",
     "subscriptions.view_receipts", "notifications.view"],
   coupons: ["coupons.view", "coupons.create", "coupons.edit", "coupons.deactivate"],
@@ -621,43 +643,37 @@ export function trialEligible(subscription, pkg) {
   return Number(pkg?.trialDays) > 0 && !subscription?.trialUsedAt && subscription?.status !== "active";
 }
 
-/* ============================================================================
- * 8. حد أجهزة SAAD: عام ← باقة ← مشترك (نفس الحسم في الجسر والتطبيق)
- *    الأولوية كما في الجسر تماماً: حد المشترك (maxDevicesOverride أو لقطة
- *    maxDevices القديمة)، ثم حد باقته الحالية (يسري تعديلها على من بلا حد
- *    خاص)، ثم العام settings/runtime.defaultMaxDevices، ثم 5. الصالح 1–20.
- * ========================================================================== */
-export const DEVICE_LIMIT_FALLBACK = 5;
-export function validDeviceLimit(v) {
-  const n = Number(v);
-  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null;
-}
-export function resolveDeviceLimit(subscription, pkg, runtime) {
-  return validDeviceLimit(subscription?.maxDevicesOverride)
-    ?? validDeviceLimit(subscription?.maxDevices)
-    ?? validDeviceLimit(pkg?.maxDevices)
-    ?? validDeviceLimit(runtime?.defaultMaxDevices)
-    ?? DEVICE_LIMIT_FALLBACK;
-}
-function deviceSeenMs(d) {
-  const v = d?.registeredAt ?? d?.firstSeenAt ?? d?.createdAt ?? d?.lastSeenAt;
-  const ms = typeof v?.toMillis === "function" ? v.toMillis()
-    : typeof v === "number" ? v : Date.parse(v || "");
-  return Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER;
-}
 /**
- * حالة كل جهاز: revoked ملغي من الإدارة، allowed ضمن الحد، over فوق الحد.
- * الأقدمية (أول ظهور) تحسم من داخل الحد، فإلغاء جهاز يحرّر مقعداً للتالي،
- * وخفض الحد لا يطرد الأجهزة الأقدم. يعيد نسخاً مرتبة أقدم أولاً مع status.
+ * صفوف عرض إعدادات الدفع/الشحن كما يرجعها الجسر للمطور فقط
+ * (GET /admin/payments/config): حالة وقيم غير سرية فقط، لا أسرار أبداً.
+ * سعر التحويل والشحن قيمتان صريحتان لا رقمان مخفيان.
  */
-export function classifyDevices(devices, limit) {
-  const lim = validDeviceLimit(limit) ?? DEVICE_LIMIT_FALLBACK;
-  const sorted = [...(devices || [])].sort((a, b) =>
-    deviceSeenMs(a) - deviceSeenMs(b) || String(a?.id || a?.deviceId || "").localeCompare(String(b?.id || b?.deviceId || "")));
-  let used = 0;
-  return sorted.map((d) => {
-    if (d?.revoked === true) return { ...d, deviceStatus: "revoked" };
-    used += 1;
-    return { ...d, deviceStatus: used <= lim ? "allowed" : "over" };
-  });
+export function summarizeBridgePaymentsConfig(data) {
+  const d = data && typeof data === "object" ? data : {};
+  const yesNo = (v) => (v ? "مهيأ" : "غير مهيأ");
+  return [
+    { label: "مفتاح الدفع الإلكتروني (payments.online)", value: d.online ? "مفعّل" : "مطفأ — لا دفع عام حتى قرار أحمد" },
+    { label: "بيئة PayPal في الجسر", value: d.mode === "live" ? "حية Live" : "تجربة Sandbox" },
+    { label: "تهيئة PayPal كاملة في الجسر", value: yesNo(d.configured) },
+    { label: "PayPal Client ID في بيئة الجسر", value: yesNo(d.clientIdConfigured) },
+    { label: "PayPal Secret في بيئة الجسر", value: yesNo(d.clientSecretConfigured) },
+    { label: "سر حساب خدمة Firebase في الجسر", value: yesNo(d.serviceAccountConfigured) },
+    { label: "عملة المتجر الأساسية (من إدارة العملة)",
+      value: d.storeCurrency ? `${d.storeCurrency}` : "EGP" },
+    { label: "عملة تحصيل PayPal",
+      value: d.paypalCurrency || d.currency?.methods?.paypal?.currency || "USD" },
+    {
+      label: "سعر تحويل PayPal (إعداد الكنترول يغلب؛ البيئة ابتدائية فقط)",
+      value: d.fxConfigured && Number(d.fxRate ?? d.egpPerUsd) > 0
+        ? `${Number(d.fxRate ?? d.egpPerUsd)} ${d.storeCurrency || "EGP"} مقابل وحدة ${d.paypalCurrency || "USD"}` +
+          `${d.fxSource ? ` — ${d.fxSource}` : ""}${d.fxDate ? ` (${d.fxDate})` : ""}`
+        : "غير مضبوط — لا دفع إلكتروني بدونه ولا تخمين"
+    },
+    {
+      label: "رسم الشحن الثابت (بعملة المتجر)",
+      value: d.shippingConfigured
+        ? `${Number(d.shippingFlat ?? d.shippingFlatEgp) || 0} ${d.shippingCurrency || d.storeCurrency || "EGP"} للطلب الورقي`
+        : "غير مضبوط — الشحن 0 صراحة حتى يضبطه المطور"
+    }
+  ];
 }

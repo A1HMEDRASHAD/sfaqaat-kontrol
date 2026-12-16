@@ -193,6 +193,15 @@ function persistBootCache() {
 }
 
 export async function loadGlobalSettings() {
+  // مهلة إقلاع: إعدادات معلّقة لا تحبس اللوحة فارغة؛ النتيجة المتأخرة
+  // تُطبق عند وصولها لأن الوعد الأصلي يستمر في الخلفية.
+  return Promise.race([
+    loadGlobalSettingsInner(),
+    new Promise((resolve) => setTimeout(() => resolve(AppStore), 10000))
+  ]);
+}
+
+async function loadGlobalSettingsInner() {
   const [pubSnap, lblSnap, runSnap, brdSnap, featSnap, paySnap, bridgeFeatures, bridgeCurrency] = await Promise.all([
     getDoc(doc(db, "settings", "public")).catch(() => null),
     getDoc(doc(db, "settings", "labels")).catch(() => null),

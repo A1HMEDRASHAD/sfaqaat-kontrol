@@ -5,7 +5,7 @@
    - خطوط وأيقونات CDN المثبّتة: cache-first حتى تعمل الواجهة offline كاملة.
    - لا يُخزّن أبداً: غير GET، أو طلبات API/Firebase/Google، أو أي طلب بترويسة Authorization.
    - التحديث لا يفرض نفسه: ينتظر رسالة SKIP_WAITING من زر «تحديث» في الصفحة. */
-const VERSION = "2026-12-17-gear-icon1";
+const VERSION = "2026-12-17-shipping-boot1";
 const SHELL_CACHE = `safaqat-kontrol-shell-${VERSION}`;
 const RUNTIME_CACHE = `safaqat-kontrol-runtime-${VERSION}`;
 const SHELL_ASSETS = [
@@ -55,6 +55,8 @@ const SHELL_ASSETS = [
   "./js/modules/orders-invoices.js",
   "./js/modules/payments-manager.js",
   "./js/modules/settings-center.js",
+  "./js/core/shipping-zones.js",
+  "./js/modules/shipping-manager.js",
   "./js/modules/subscriptions-packages.js",
   "./js/modules/team-support.js"
 ];
@@ -114,6 +116,19 @@ async function handleNavigation(event) {
   }
 }
 
+async function networkFirst(event) {
+  const cache = await caches.open(SHELL_CACHE);
+  try {
+    const res = await fetch(event.request);
+    if (res && res.status === 200) await cache.put(event.request, res.clone()).catch(() => {});
+    return res;
+  } catch (_) {
+    const cached = await cache.match(event.request, { ignoreSearch: true });
+    if (cached) return cached;
+    return new Response("", { status: 504, statusText: "Offline" });
+  }
+}
+
 async function staleWhileRevalidate(event) {
   const cache = await caches.open(SHELL_CACHE);
   const cached = await cache.match(event.request, { ignoreSearch: true });
@@ -158,7 +173,12 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(handleNavigation(event));
     return;
   }
-  const isStatic = ["style", "script", "image", "font", "manifest"].includes(req.destination)
-    || /\.(?:css|js|mjs|svg|png|jpe?g|webp|ico|json|woff2?)$/i.test(url.pathname);
+  // JS/CSS شبكة أولاً: هيكل مختلط الإصدارات (app قديم + وحدات جديدة)
+  // كان يخفي تبويبات ويعلّق الإقلاع. المخزّن احتياط offline فقط.
+  const isCode = ["style", "script"].includes(req.destination)
+    || /\.(?:css|js|mjs)$/i.test(url.pathname);
+  if (isCode) { event.respondWith(networkFirst(event)); return; }
+  const isStatic = ["image", "font", "manifest"].includes(req.destination)
+    || /\.(?:svg|png|jpe?g|webp|ico|json|woff2?)$/i.test(url.pathname);
   if (isStatic) event.respondWith(staleWhileRevalidate(event));
 });

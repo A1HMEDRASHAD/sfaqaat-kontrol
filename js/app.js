@@ -49,6 +49,7 @@ import * as InternalSystem from "./modules/internal-system.js";
 import * as FeaturesManager from "./modules/features-manager.js";
 import * as AccessManager from "./modules/access-manager.js";
 import * as CustomerUpdates from "./modules/customer-updates.js";
+import * as ShippingManager from "./modules/shipping-manager.js";
 import * as AppNotifications from "./modules/app-notifications.js";
 import * as SettingsCenter from "./modules/settings-center.js";
 import { kontrolFeatureVisible } from "./core/features.js";
@@ -177,8 +178,16 @@ const DOCK_GROUPS = [
         label: "تحديثات العملاء",
         subtitle: "بريد وواتساب معاً: حالة الطلب والفاتورة والاشتراك",
         icon: "messages-square",
-        allowed: () => kontrolFeatureVisible("kontrol.customer_updates") && can("notifications.view"),
+        allowed: () => isDeveloper() || (kontrolFeatureVisible("kontrol.customer_updates") && can("notifications.view")),
         module: CustomerUpdates
+      },
+      {
+        id: "shipping",
+        label: "إعدادات الشحن",
+        subtitle: "مناطق مصر والدول العربية وأسعارها وتفعيلها ومنعها",
+        icon: "truck",
+        allowed: () => isDeveloper() || (kontrolFeatureVisible("kontrol.shipping") && can("shipping.view")),
+        module: ShippingManager
       },
       {
         id: "coupons",
@@ -316,6 +325,7 @@ const els = {
 };
 
 function showScreen(mode) {
+  if (mode !== "boot") window.__kontrolBooted = true;
   els.bootLoader.classList.toggle("hidden", mode !== "boot");
   els.authScreen.classList.toggle("hidden", mode !== "auth");
   els.dashboardShell.classList.toggle("hidden", mode !== "dashboard");
@@ -617,6 +627,7 @@ document.getElementById("btn-logout")?.addEventListener("click", async () => {
 });
 
 onAuthStateChanged(auth, async (user) => {
+  window.__kontrolAuthSeen = true;
   // الإعدادات ومفاتيح الميزات قبل رسم التبويبات حتى لا تظهر وحدة مخفية لحظةً
   const settingsReady = loadGlobalSettings().catch(() => {});
 
@@ -628,7 +639,11 @@ onAuthStateChanged(auth, async (user) => {
   }
 
   try {
-    const access = await resolveAccessForUser(user);
+    const access = await Promise.race([
+      resolveAccessForUser(user),
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error("تأخر التحقق من الجلسة؛ جلستك لم تُمس، أعد المحاولة.")), 15000))
+    ]);
     if (access.role === "denied" || access.role === "guest") {
       await logoutUser();
       setAuthError(`الحساب (${user.email}) غير مصرح له بالدخول.`);
@@ -672,7 +687,7 @@ onAuthStateChanged(auth, async (user) => {
     // رابط عميق من بريد التنبيه الداخلي: ?view=orders|subscriptions|customer-updates&focus=<id>
     const deep = new URLSearchParams(window.location.search);
     const deepView = deep.get("view");
-    if (["orders", "subscriptions", "customer-updates", "app-notifications"].includes(deepView)) {
+    if (["orders", "subscriptions", "customer-updates", "app-notifications", "shipping"].includes(deepView)) {
       await navigateTo(deepView, { focusId: deep.get("focus") || undefined });
     } else {
       await navigateTo("home");

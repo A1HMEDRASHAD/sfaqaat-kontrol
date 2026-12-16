@@ -78,13 +78,18 @@ const ROLE_LABELS = {
 async function employeeGender(email) {
   try {
     for (const field of ["accessEmail", "email"]) {
-      const snap = await getDocs(query(collection(db, "employees"), where(field, "==", email)));
+      const snap = await withTimeout(getDocs(query(collection(db, "employees"), where(field, "==", email))), 5000);
       const g = snap.docs[0]?.data()?.gender;
       if (["male", "female"].includes(g)) return g;
     }
   } catch (_) {}
   return "";
 }
+
+const withTimeout = (promise, ms = 8000) => Promise.race([
+  promise,
+  new Promise((_, reject) => setTimeout(() => reject(new Error("انتهت مهلة التحقق من الصلاحيات.")), ms))
+]);
 
 export async function resolveAccessForUser(user) {
   if (!user || !user.email) {
@@ -93,16 +98,16 @@ export async function resolveAccessForUser(user) {
   }
 
   const email = user.email.toLowerCase().trim();
-  let profilePhoto = "";
-  try { const ps = await getDoc(doc(db, "users", user.uid)); profilePhoto = ps.data()?.avatarUrl || ps.data()?.photoURL || ""; } catch (_) {}
   const base = {
     authenticated: true,
     uid: user.uid,
     email,
     displayName: user.displayName || email.split("@")[0],
-    photoURL: profilePhoto || user.photoURL || ""
+    photoURL: user.photoURL || ""
   };
 
+  // المطور أولاً قبل أي قراءة Firestore: تعليق قراءة الصورة كان يعلّق
+  // الإقلاع كله على مؤشر التحميل رغم أن صلاحيته محسومة بالبريد.
   if (email === PRIMARY_DEV_EMAIL && user.emailVerified !== false) {
     currentAccess = {
       ...base,
@@ -118,7 +123,7 @@ export async function resolveAccessForUser(user) {
   // الإيقاف الفوري: active=false => لا دخول مهما كانت الصلاحيات.
   if (user.emailVerified === true) {
     try {
-      const snap = await getDoc(doc(db, "staff_accounts", email));
+      const snap = await withTimeout(getDoc(doc(db, "staff_accounts", email)));
       if (snap.exists()) {
         const data = snap.data() || {};
         if (data.active !== false) {

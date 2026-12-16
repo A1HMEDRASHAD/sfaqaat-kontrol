@@ -13,7 +13,14 @@ async function authorizedFetch(path, options = {}) {
 
   const response = await fetch(`${BRIDGE_BASE_URL}${path}`, {
     ...options,
-    headers
+    headers,
+    // مهلة صريحة: طلب جسر معلّق لا يعلّق الواجهة إلى الأبد
+    signal: options.signal || (typeof AbortSignal !== "undefined" && AbortSignal.timeout
+      ? AbortSignal.timeout(20000) : undefined)
+  }).catch((e) => {
+    if (e?.name === "TimeoutError" || e?.name === "AbortError")
+      throw new Error("تأخر رد الجسر السحابي؛ تحقق من الاتصال ثم أعد المحاولة.");
+    throw e;
   });
 
   const data = await response.json().catch(() => ({}));
@@ -209,4 +216,21 @@ export async function listStorageFiles(prefix = "", cursor = "") {
   if (cursor) params.set("cursor", cursor);
   const qs = params.toString();
   return await authorizedFetch(`/admin/files${qs ? `?${qs}` : ""}`, { method: "GET" });
+}
+
+/* مناطق الشحن (عقد الجسر): قراءة/حفظ/اختبار عنوان بلا إرسال لأي عميل. */
+export async function fetchAdminShipping() {
+  return await authorizedFetch("/admin/shipping", { method: "GET" });
+}
+export async function saveAdminShipping(zones) {
+  return await authorizedFetch("/admin/shipping", {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ zones })
+  });
+}
+export async function testAdminShipping(payload) {
+  return await authorizedFetch("/admin/shipping/test", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {})
+  });
 }

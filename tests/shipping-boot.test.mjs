@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { seedZones, mergeSeedZones, filterZones, applyBulk, validateZone, isConfigured, zoneStats, EGYPT_GOVERNORATES, ARAB_COUNTRIES } from "../js/core/shipping-zones.js";
+import { FEATURE_CATALOG, PERMISSION_CATALOG, templatePermissions } from "../js/core/catalog.js";
+import { readFileSync } from "node:fs";
+const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+test("seed: all Egypt governorates+cities and Arab countries, prices unset", () => {
+  assert.equal(EGYPT_GOVERNORATES.length, 27);
+  assert.equal(ARAB_COUNTRIES.length, 21);
+  const zones = seedZones();
+  assert.ok(zones.length > 350, zones.length);
+  assert.ok(zones.every((z) => z.price === null && !z.enabled && !isConfigured(z)));
+  assert.ok(zones.some((z) => z.country === "مصر" && z.region === "تعز" || z.country === "اليمن" && z.region === "تعز"));
+  assert.equal(zoneStats(zones).countries.length, 22);
+});
+test("merge saved wins, filter and bulk copy price", () => {
+  const seed = seedZones();
+  const saved = [{ ...seed[0], price: 75, enabled: true }];
+  const merged = mergeSeedZones(saved);
+  assert.equal(merged.find((z) => z.id === seed[0].id).price, 75);
+  const cairo = filterZones(merged, { country: "مصر", region: "القاهرة", state: "unconfigured" });
+  assert.ok(cairo.length >= 10 && cairo.every((z) => !isConfigured(z)));
+  const bulk = applyBulk(merged, cairo.map((z) => z.id), { price: "90", etaDaysMin: "2", etaDaysMax: "5", enabled: true });
+  assert.ok(bulk.filter((z) => cairo.some((c) => c.id === z.id)).every((z) => z.price === 90 && z.enabled));
+  assert.match(validateZone({ ...seed[1], enabled: true }), /غير مضبوط/);
+});
+test("feature keys and shipping permissions registered", () => {
+  for (const key of ["kontrol.customer_updates", "kontrol.shipping"])
+    assert.ok(FEATURE_CATALOG.some((f) => f.key === key), key);
+  assert.ok(PERMISSION_CATALOG.some((m) => m.module === "shipping"));
+  assert.equal(templatePermissions("orders_shipping")["shipping.edit"], true);
+});
+test("boot fallback, dev visibility, sales tabs and safe test wired", () => {
+  const index = read("../index.html"), app = read("../js/app.js"), sw = read("../sw.js");
+  assert.ok(index.includes("boot-fallback") && index.includes("btn-boot-show-login"));
+  assert.ok(app.includes('id: "customer-updates"') && app.includes('id: "shipping"'));
+  assert.ok(app.includes("isDeveloper() || (kontrolFeatureVisible(\"kontrol.customer_updates\")"));
+  assert.ok(sw.includes("networkFirst") && sw.includes("shipping-manager.js"));
+  const cu = read("../js/modules/customer-updates.js");
+  assert.ok(cu.includes("اختبار آمن (للمطور)") && cu.includes('"/notifications/test"'));
+  const dev = read("../js/modules/dev-studio.js");
+  assert.ok(dev.includes("data-dev-feature-key") && dev.includes("FEATURE_CATALOG"));
+  const features = read("../js/modules/features-manager.js");
+  assert.ok(features.includes("FEATURE_CATALOG.filter"));
+});
