@@ -28,7 +28,8 @@ import {
   arrayUnion,
   arrayRemove,
   Timestamp,
-  serverTimestamp
+  serverTimestamp,
+  onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -92,5 +93,6 @@ export {
   arrayUnion,
   arrayRemove,
   Timestamp,
-  serverTimestamp
+  serverTimestamp,
+  onSnapshot
 };

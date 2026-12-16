@@ -9,7 +9,8 @@ import {
   getDocs,
   query,
   where,
-  serverTimestamp
+  serverTimestamp,
+  onSnapshot
 } from "./firebase-client.js";
 import {
   sanitizePermissions,
@@ -91,12 +92,14 @@ export async function resolveAccessForUser(user) {
   }
 
   const email = user.email.toLowerCase().trim();
+  let profilePhoto = "";
+  try { const ps = await getDoc(doc(db, "users", user.uid)); profilePhoto = ps.data()?.avatarUrl || ps.data()?.photoURL || ""; } catch (_) {}
   const base = {
     authenticated: true,
     uid: user.uid,
     email,
     displayName: user.displayName || email.split("@")[0],
-    photoURL: user.photoURL || ""
+    photoURL: profilePhoto || user.photoURL || ""
   };
 
   if (email === PRIMARY_DEV_EMAIL && user.emailVerified !== false) {

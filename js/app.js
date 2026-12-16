@@ -7,7 +7,11 @@ import {
   limit,
   loginWithGoogle,
   logoutUser,
-  onAuthStateChanged
+  onAuthStateChanged,
+  doc,
+  setDoc,
+  serverTimestamp,
+  onSnapshot
 } from "./core/firebase-client.js";
 import {
   resolveAccessForUser,
@@ -47,6 +51,7 @@ import * as AccessManager from "./modules/access-manager.js";
 import * as CustomerUpdates from "./modules/customer-updates.js";
 import * as SettingsCenter from "./modules/settings-center.js";
 import { kontrolFeatureVisible } from "./core/features.js";
+import { uploadToBridge } from "./core/bridge-client.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
 hydrateFromLocalCache();
@@ -637,6 +642,17 @@ onAuthStateChanged(auth, async (user) => {
       els.userAvatarIcon.classList.remove("hidden");
     }
 
+    /* صورة موحدة: استماع لحظي + نقر الصورة يغيّرها في كل المنصة */
+    window.__kontrolPhotoUnsub?.();
+    const paintPhoto=(url)=>{ if(safeUrl(url)){els.userAvatarImg.src=safeUrl(url);els.userAvatarImg.classList.remove("hidden");els.userAvatarIcon.classList.add("hidden");} };
+    window.__kontrolPhotoUnsub=onSnapshot(doc(db,"users",user.uid),(s)=>paintPhoto(s.data()?.avatarUrl||s.data()?.photoURL),()=>{});
+    const avatarWrap=els.userAvatarImg?.parentElement;
+    if(avatarWrap&&!avatarWrap.dataset.photoBound){ avatarWrap.dataset.photoBound="1"; avatarWrap.title="تغيير صورة حسابي"; avatarWrap.style.cursor="pointer";
+      avatarWrap.addEventListener("click",()=>{ const inp=document.createElement("input"); inp.type="file"; inp.accept="image/*";
+        inp.onchange=async()=>{ const file=inp.files?.[0]; if(!file)return; try{ const res=await uploadToBridge(file,"public/avatars");
+          await setDoc(doc(db,"users",user.uid),{avatarUrl:res.url,photoURL:res.url,avatarKey:res.key||"",updatedAt:serverTimestamp()},{merge:true});
+          paintPhoto(res.url); showToast("تم تحديث صورتك في كل المنصة.","success"); }catch(e){ showToast(e.message||"تعذر رفع الصورة.","error"); } };
+        inp.click(); }); }
     showScreen("dashboard");
     refreshIcons(els.dashboardShell);
     window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
