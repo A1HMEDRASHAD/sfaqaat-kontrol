@@ -677,3 +677,30 @@ export function summarizeBridgePaymentsConfig(data) {
     }
   ];
 }
+
+/* حد أجهزة SAAD — نفس منطق الجسر: تجاوز المشترك ← حد الاشتراك ←
+   الباقة ← العام (settings/runtime.defaultMaxDevices) ← 5. */
+export function validDeviceLimit(v) {
+  if (typeof v === "boolean" || v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null;
+}
+export function resolveDeviceLimit(sub, pkg, runtime) {
+  return validDeviceLimit(sub?.maxDevicesOverride)
+    ?? validDeviceLimit(sub?.maxDevices)
+    ?? validDeviceLimit(pkg?.maxDevices)
+    ?? validDeviceLimit(runtime?.defaultMaxDevices)
+    ?? 5;
+}
+export function classifyDevices(devices, limit) {
+  const lim = validDeviceLimit(limit) ?? 5;
+  const sorted = [...(Array.isArray(devices) ? devices : [])].sort((a, b) =>
+    String(a?.firstSeenAt || a?.registeredAt || "").localeCompare(
+      String(b?.firstSeenAt || b?.registeredAt || "")));
+  let used = 0;
+  return sorted.map((d) => {
+    if (d?.revoked) return { ...d, deviceStatus: "revoked" };
+    used += 1;
+    return { ...d, deviceStatus: used <= lim ? "allowed" : "over" };
+  });
+}
