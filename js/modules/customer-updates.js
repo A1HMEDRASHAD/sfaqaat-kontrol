@@ -116,6 +116,38 @@ const SEND_STATUS = {
 const CHANNEL_LABELS = { email: "البريد الإلكتروني", whatsapp: "واتساب" };
 const CHANNEL_ICONS = { email: "mail", whatsapp: "message-circle" };
 const KIND_LABELS = { order: "طلب", subscription: "اشتراك", customer: "عميل" };
+const OFFICIAL_SUPPORT_EMAIL = "info@safaqatkitabiya.com";
+const CURRENCY_LABELS = { EGP: "جنيه مصري", SAR: "ر.س", USD: "دولار أمريكي", YER: "ريال يمني", AED: "درهم إماراتي" };
+function currencyCodeOf(raw) {
+  const c = String(raw?.currency || raw?.currencyCode || "").trim().toUpperCase();
+  if (CURRENCY_LABELS[c]) return c;
+  if (/جنيه|EGP/i.test(c)) return "EGP";
+  if (/ر\.س|ريال سعودي|SAR/i.test(c)) return "SAR";
+  return "EGP"; // عملة طلبات الدار الفعلية في الجسر
+}
+function currencyLabel(code) { return CURRENCY_LABELS[code] || code || CURRENCY_LABELS.EGP; }
+function invoiceNumberOf(raw, code, id) {
+  const stored = String(raw?.invoiceNumber || "").replace(/^#/, "").trim();
+  if (stored && stored !== code) return stored;
+  const date = String(raw?.createdAt || "").slice(0, 10).replace(/-/g, "") || "00000000";
+  let h = 2166136261;
+  for (const ch of String(id || code)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return `INV-${date}-${h.toString(16).toUpperCase().padStart(8, "0")}`;
+}
+function subscriptionEndOf(o) {
+  const direct = pick(o.expiresAt, o.subscriptionExpiresAt, o.subscriptionEnd, o.endDate, o.subscription?.expiresAt, o.subscription?.endDate);
+  if (direct) return direct;
+  let days = Math.floor(Number(o.durationDays || o.package?.durationDays || 0));
+  if (!(days > 0)) {
+    const name = String(o.packageName || o.package?.name || "");
+    if (/سنو|سنة|عام/.test(name)) days = 365;
+    else if (/شهر/.test(name)) days = 30;
+    else if (/أسبوع|اسبوع/.test(name)) days = 7;
+    else { const m = name.match(/(\d+)\s*يوم/); if (m) days = Number(m[1]); }
+  }
+  const base = tsMillis(pick(o.subscriptionActivatedAt, o.activatedAt, o.approvedAt, o.paidAt, o.createdAt));
+  return days > 0 && base ? new Date(base + days * 864e5).toISOString() : "";
+}
 const KIND_ICONS = { order: "receipt", subscription: "crown", customer: "user-round" };
 
 const PREF_FIELDS = [
@@ -228,7 +260,8 @@ function normalizeOrder(o) {
     status: pick(o.status, "pending"),
     paymentStatus: pick(o.paymentStatus, o.payment?.status, o.paymentState),
     paymentMethod: pick(o.paymentMethodName, o.paymentMethod, o.payment?.method),
-    invoiceNumber: String(pick(o.invoiceNumber, code)).replace(/^#/, ""),
+    invoiceNumber: invoiceNumberOf(o, code, o.id),
+    currency: currencyCodeOf(o),
     invoiceStatus: pick(o.invoiceStatus, o.invoice?.status),
     total: o.total ?? o.grandTotal ?? 0,
     itemsCount: (o.items || []).reduce((s, i) => s + (Number(i.qty) || 1), 0),
@@ -254,12 +287,13 @@ function normalizeSubscription(o) {
     status: pick(o.status, "pending_verification"),
     paymentStatus: pick(o.paymentStatus, o.payment?.status),
     paymentMethod: pick(o.paymentMethodName, o.paymentMethod),
-    invoiceNumber: String(pick(o.invoiceNumber, code)).replace(/^#/, ""),
+    invoiceNumber: invoiceNumberOf(o, code, o.id),
+    currency: currencyCodeOf(o),
     invoiceStatus: pick(o.invoiceStatus),
     total: o.total ?? o.amount ?? 0,
     packageName: pick(o.packageName, o.package?.name),
     durationDays: o.durationDays,
-    expiresAt: pick(o.expiresAt, o.subscriptionExpiresAt),
+    expiresAt: subscriptionEndOf(o),
     trackingNumber: "",
     trackingUrl: safeUrl(pick(o.orderUrl)),
     createdAt: o.createdAt,
@@ -350,13 +384,13 @@ async function loadTemplates(force = false) {
       const t = remote[key] || {};
       state.templates[key] = {
         label: pick(t.label, TEMPLATE_LABELS[key]),
-        subject: pick(t.subject, FALLBACK_TEMPLATES[key].subject),
-        body: pick(t.body, FALLBACK_TEMPLATES[key].body)
+        subject: pick(t.subject, FALLBACK_TEMPLATES[key].subject).replaceAll("support@safaqatkitabiya.com", OFFICIAL_SUPPORT_EMAIL),
+        body: pick(t.body, FALLBACK_TEMPLATES[key].body).replaceAll("support@safaqatkitabiya.com", OFFICIAL_SUPPORT_EMAIL)
       };
     }
     // قوالب إضافية من الجسر غير المعروفة محلياً تُحفظ كما هي عند الحفظ
     for (const [key, t] of Object.entries(remote)) {
-      if (!state.templates[key]) state.templates[key] = { label: pick(t.label, key), subject: t.subject || "", body: t.body || "" };
+      if (!state.templates[key]) state.templates[key] = { label: pick(t.label, key), subject: String(t.subject || "").replaceAll("support@safaqatkitabiya.com", OFFICIAL_SUPPORT_EMAIL), body: String(t.body || "").replaceAll("support@safaqatkitabiya.com", OFFICIAL_SUPPORT_EMAIL) };
     }
     state.templatesError = "";
   } catch (err) {
@@ -368,7 +402,8 @@ async function loadTemplates(force = false) {
 async function loadStatus(force = false) {
   if (state.status && !force) return;
   try {
-    state.status = await bridgeFetch("/notifications/status");
+    const rawStatus = await bridgeFetch("/notifications/status");
+    state.status = { ...rawStatus, email: rawStatus.email || rawStatus.providers?.email || {}, whatsapp: rawStatus.whatsapp || rawStatus.providers?.whatsapp || {} };
     state.statusError = "";
   } catch (err) {
     state.status = null;
@@ -392,35 +427,45 @@ function orderLink(entry) {
 }
 
 function templateVars(entry) {
-  const currency = AppStore.publicSettings?.currency || "ر.س";
+  const currency = entry?.currency || currencyCodeOf(entry?.raw || {});
   const st = ORDER_STATUS[entry?.status] || { label: entry?.status || "" };
+  const trackingUrl = entry ? orderLink(entry) : "";
+  const subscriptionEnd = entry?.expiresAt ? formatDateArabic(entry.expiresAt) : "";
   return {
     name: entry?.name || "",
     customerName: entry?.name || "",
     customerEmail: entry?.email || "",
-    supportEmail: "info@safaqatkitabiya.com",
-    subscriptionEnd: entry?.expiresAt ? formatDateArabic(entry.expiresAt) : "",
+    supportEmail: OFFICIAL_SUPPORT_EMAIL,
+    subscriptionEnd,
     email: entry?.email || "",
     phone: entry?.phone || "",
     orderNumber: entry?.code || "",
     invoiceNumber: entry?.invoiceNumber || entry?.code || "",
-    total: entry ? formatCurrency(entry.total || 0, currency) : "",
+    total: entry ? formatCurrency(entry.total || 0, currencyLabel(currency)) : "",
+    currency,
     status: st.label,
     packageName: entry?.packageName || "",
-    expiresAt: entry?.expiresAt ? formatDateArabic(entry.expiresAt) : "",
+    expiresAt: subscriptionEnd,
+    subscriptionEndLine: subscriptionEnd ? `ينتهي اشتراككم بتاريخ: ${subscriptionEnd}.` : "",
+    paymentStatus: PAYMENT_STATUS[entry?.paymentStatus]?.label || entry?.paymentStatus || "",
+    orderId: entry?.id || "",
+    storeUrl: storeBaseUrl(),
     trackingNumber: entry?.trackingNumber || "",
-    trackingUrl: entry ? orderLink(entry) : "",
-    orderUrl: entry ? orderLink(entry) : "",
+    trackingUrl,
+    trackingLine: entry?.trackingUrl ? `رابط تتبع الشحنة: ${entry.trackingUrl}` : "",
+    orderUrl: trackingUrl,
     date: entry?.createdAt ? formatDateArabic(entry.createdAt) : "",
     storeName: AppStore.labels?.siteName || "دار صفقات كتابية للنشر والتوزيع"
   };
 }
 
-/** يستبدل {{var}} و{var} المعروفة، ويترك المجهولة ظاهرة حتى تُلاحظ قبل الإرسال. */
+/** يستبدل {{var}} و{var}؛ المجهول يُحذف فلا يصل العميل حرفياً أبداً. */
 function substitute(text, vars) {
-  return String(text || "").replace(/\{\{?\s*([a-zA-Z]+)\s*\}?\}\}?/g, (whole, key) =>
-    Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : whole
-  );
+  return String(text || "")
+    .replaceAll("support@safaqatkitabiya.com", OFFICIAL_SUPPORT_EMAIL)
+    .replace(/\{\{?\s*([a-zA-Z]+)\s*\}?\}\}?/g, (whole, key) =>
+      Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key] ?? "") : "")
+    .replace(/\n{3,}/g, "\n\n").trim();
 }
 
 function unknownVars(text, vars) {
@@ -468,8 +513,13 @@ function canSendChannel(channel) {
   return can(channel === "email" ? "notifications.send_email" : "notifications.send_whatsapp");
 }
 
+function bulkFlagOn() {
+  // مصدر واحد: حالة الجسر إن وصلت، وإلا مفتاح الكنترول (افتراضيه مطفأ)
+  const remote = state.status?.flags?.["notifications.bulk"];
+  return typeof remote === "boolean" ? remote : flag("notifications.bulk");
+}
 function bulkAllowed() {
-  return can("notifications.bulk") && flag("notifications.bulk");
+  return can("notifications.bulk") && bulkFlagOn();
 }
 
 function idempotencyKey() {
@@ -610,7 +660,7 @@ function filteredEntries() {
 }
 
 function renderSendTab(body, container, ctx) {
-  const currency = AppStore.publicSettings?.currency || "ر.س";
+  const currency = currencyLabel(currencyCodeOf({}));
   const list = filteredEntries();
   const statuses = [...new Set(state.entries.map((e) => e.status).filter(Boolean))];
   const counts = {
@@ -638,7 +688,7 @@ function renderSendTab(body, container, ctx) {
             <option value="all" ${state.statusFilter === "all" ? "selected" : ""}>كل الحالات</option>
             ${statuses.map((s) => `<option value="${escapeHtml(s)}" ${state.statusFilter === s ? "selected" : ""}>${escapeHtml(ORDER_STATUS[s]?.label || s)}</option>`).join("")}
           </select>
-          ${bulkAllowed() ? `<p class="form-hint">الإرسال الجماعي مفعّل: حدّد طلبات/اشتراكات بمربعات الاختيار ثم أرسل من لوحة التحرير.</p>` : ""}
+          ${`<p class="form-hint">الإرسال الجماعي: <strong>${bulkFlagOn() ? "مفعّل بمفتاحه" : "مطفأ (وهو الافتراضي)"}</strong>${bulkFlagOn() && !can("notifications.bulk") ? " — لكن حسابك بلا صلاحيته" : bulkAllowed() ? " — حدّد طلبات/اشتراكات بمربعات الاختيار ثم أرسل من لوحة التحرير" : ""}.</p>`}
         </div>
         ${list.length === 0 ? `
           <div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا نتائج مطابقة للبحث والتصفية الحالية.</p></div>
@@ -653,7 +703,7 @@ function renderSendTab(body, container, ctx) {
                   <div class="slim-sub"><span class="ltr-text">${escapeHtml(e.code)}</span>${e.email ? ` • <span class="ltr-text">${escapeHtml(e.email)}</span>` : ""}</div>
                   <div class="slim-meta">
                     ${statusBadge(e.status)}
-                    ${e.kind !== "customer" ? `<span class="badge badge-neutral">${formatCurrency(e.total || 0, currency)}</span>` : ""}
+                    ${e.kind !== "customer" ? `<span class="badge badge-neutral">${formatCurrency(e.total || 0, currencyLabel(e.currency || currencyCodeOf(e.raw || {})))}</span>` : ""}
                     <span class="badge badge-neutral">${formatDateArabic(e.createdAt)}</span>
                   </div>
                 </div>
@@ -732,7 +782,7 @@ function renderDetail(detailEl, body, container, ctx) {
     refreshIcons(detailEl);
     return;
   }
-  const currency = AppStore.publicSettings?.currency || "ر.س";
+  const currency = currencyLabel(currencyCodeOf({}));
   const payMeta = PAYMENT_STATUS[entry.paymentStatus] || null;
   const waDigits = normalizeWhatsAppNumber(entry.phone || "");
   const prefs = prefsOf(entry);
@@ -781,7 +831,7 @@ function renderDetail(detailEl, body, container, ctx) {
         <div class="info-tile"><small>الجوال</small><strong class="ltr-text">${escapeHtml(entry.phone || "—")}</strong></div>
         <div class="info-tile"><small>العنوان</small><strong>${escapeHtml(entry.address || "—")}</strong></div>
         ${entry.kind !== "customer" ? `
-          <div class="info-tile"><small>الإجمالي</small><strong class="text-brand">${formatCurrency(entry.total || 0, currency)}</strong></div>
+          <div class="info-tile"><small>الإجمالي</small><strong class="text-brand">${formatCurrency(entry.total || 0, currencyLabel(entry.currency || currencyCodeOf(entry.raw || {})))}</strong></div>
           <div class="info-tile"><small>حالة الدفع</small><strong>${payMeta ? `<span class="badge ${payMeta.cls}">${payMeta.label}</span>` : escapeHtml(entry.paymentMethod || "غير مسجلة")}</strong></div>
           <div class="info-tile"><small>الفاتورة</small><strong class="ltr-text">${escapeHtml(entry.invoiceNumber || "—")}</strong>${entry.invoiceStatus ? `<small>${escapeHtml(entry.invoiceStatus)}</small>` : ""}</div>
         ` : ""}
@@ -847,13 +897,13 @@ function renderDetail(detailEl, body, container, ctx) {
       <div class="form-group">
         <label class="form-label" for="cu-body">نص الرسالة (قابل للتحرير قبل الإرسال)</label>
         <textarea id="cu-body" class="form-control cu-body-input" rows="7">${escapeHtml(state.composer.body)}</textarea>
-        <span class="form-hint">المتغيرات المتاحة في القوالب: <span class="ltr-text">{{name}} {{orderNumber}} {{invoiceNumber}} {{total}} {{status}} {{packageName}} {{expiresAt}} {{trackingNumber}} {{trackingUrl}} {{storeName}}</span></span>
+        <span class="form-hint">المتغيرات المتاحة في القوالب: <span class="ltr-text">{{customerName}} {{orderNumber}} {{invoiceNumber}} {{total}} {{currency}} {{status}} {{paymentStatus}} {{packageName}} {{subscriptionEnd}} {{subscriptionEndLine}} {{trackingNumber}} {{trackingUrl}} {{trackingLine}} {{supportEmail}} {{storeName}}</span></span>
       </div>
       <div class="cu-preview" aria-label="معاينة حية">
         <div class="cu-preview-head"><i data-lucide="eye"></i><span>معاينة حية كما ستصل العميل</span></div>
         <div class="cu-preview-subject" id="cu-preview-subject">${escapeHtml(state.composer.subject)}</div>
         <div class="cu-preview-body" id="cu-preview-body">${escapeHtml(state.composer.body)}</div>
-        ${unknown.length ? `<p class="cu-channel-note">متغيرات غير معروفة ستبقى كما هي في النص: <span class="ltr-text">${unknown.map((u) => `{{${escapeHtml(u)}}}`).join(" ")}</span></p>` : ""}
+        ${unknown.length ? `<p class="cu-channel-note">متغيرات غير معروفة ستُحذف من المعاينة والإرسال ولن تصل العميل: <span class="ltr-text">${unknown.map((u) => `{{${escapeHtml(u)}}}`).join(" ")}</span></p>` : ""}
       </div>
       <div class="cu-channels">
         ${channelRow("email")}
@@ -1157,7 +1207,7 @@ function renderTemplatesTab(body, container, ctx) {
     ${state.templatesError ? `<div class="alert-box alert-warning">${escapeHtml(state.templatesError)}</div>` : ""}
     <section class="glass-card section-card">
       <h4 class="section-title"><i data-lucide="layout-template"></i><span>قوالب رسائل العملاء</span></h4>
-      <p class="form-hint">القوالب مؤسسية بصوت الدار. المتغيرات بين قوسين مزدوجين تُستبدل ببيانات كل عميل عند الإرسال: <span class="ltr-text">{{name}} {{orderNumber}} {{invoiceNumber}} {{total}} {{status}} {{packageName}} {{expiresAt}} {{trackingNumber}} {{trackingUrl}} {{email}} {{storeName}}</span></p>
+      <p class="form-hint">القوالب مؤسسية بصوت الدار. المتغيرات بين قوسين مزدوجين تُستبدل ببيانات كل عميل عند الإرسال: <span class="ltr-text">{{customerName}} {{orderNumber}} {{invoiceNumber}} {{total}} {{currency}} {{status}} {{paymentStatus}} {{packageName}} {{subscriptionEnd}} {{subscriptionEndLine}} {{trackingNumber}} {{trackingUrl}} {{trackingLine}} {{supportEmail}} {{email}} {{storeName}}</span></p>
       <div class="filter-pills-row cu-template-pills">
         ${TEMPLATE_KEYS.map((k) => `<button type="button" class="filter-pill ${state.tplEditKey === k ? "active" : ""}" data-cu-tpl="${k}">${escapeHtml(state.templates?.[k]?.label || TEMPLATE_LABELS[k])}</button>`).join("")}
       </div>
@@ -1298,11 +1348,14 @@ function renderSettingsTab(body, container, ctx) {
           ${flags.map(([k, v]) => `<span class="badge ${v ? "badge-success" : "badge-neutral"}"><span class="ltr-text">${escapeHtml(k)}</span>: ${v ? "مفعّل" : "مطفأ"}</span>`).join("")}
         </div>` : ""}
       <p class="form-hint">بلا مزود مهيأ لا تُدّعى أي رسالة مرسلة؛ تُحفظ في طابور واضح بحالة «في طابور المزود» حتى تكتمل التهيئة في الجسر.</p>
+      <p class="form-hint">بريد الدعم الرسمي الموحّد في القوالب واللوحة والفاتورة: <span class="ltr-text">${OFFICIAL_SUPPORT_EMAIL}</span> (إعداد واحد في الجسر).</p>
+      ${state.status?.flags?.["kontrol.customer_updates"] === false ? `<div class="alert-box alert-warning">مفتاح المركز مطفأ: الوحدة مخفية عن غير المطور، وظهورها لك معاينة مطور فقط.</div>` : ""}
+      ${(state.status?.flags?.["notifications.auto_email"] === false || state.status?.flags?.["notifications.auto_whatsapp"] === false) ? `<div class="alert-box alert-warning">قناة تلقائية مطفأة بمفتاحها: مصفوفة الأحداث أدناه نية إعداد فقط ولا تُرسل عبر القناة المطفأة، وبلا مزود تبقى الرسائل في الطابور دون ادعاء إرسال.</div>` : ""}
     </section>
 
     <section class="glass-card section-card">
       <h4 class="section-title"><i data-lucide="grid-3x3"></i><span>مصفوفة الأحداث التلقائية × القنوات</span></h4>
-      <p class="form-hint">عند تغير حالة الطلب أو الدفع أو الاشتراك يُرسل الحدث المفعّل عبر قنواته المحددة، مع احترام تفضيلات العميل. الإرسال اليدوي من تبويب الإرسال لا يتأثر بهذه المصفوفة.</p>
+      <p class="form-hint">عند تغير حالة الطلب أو الدفع أو الاشتراك يُرسل الحدث المفعّل عبر قنواته المحددة متى كانت مفاتيح القنوات مفعّلة والمزود مهيأً، مع احترام تفضيلات العميل؛ غير ذلك يُحفظ في الطابور أو لا يُرسل تلقائياً. الإرسال اليدوي من تبويب الإرسال لا يتأثر بهذه المصفوفة.</p>
       <div class="data-table-wrap">
         <table class="data-table cu-matrix">
           <thead><tr><th>الحدث</th><th>مفعّل تلقائياً</th><th>بريد</th><th>واتساب</th></tr></thead>
