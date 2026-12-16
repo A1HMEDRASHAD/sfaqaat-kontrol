@@ -28,6 +28,21 @@ export const FEATURE_CATALOG = [
   { key: "kontrol.employees", scope: "kontrol", critical: false, defaultOn: false,
     label: "وحدة الموظفين",
     desc: "بيانات الموظفين والرواتب (منفصلة عن صلاحيات الدخول). إطفاؤها يخفي الوحدة عن غير المطور." },
+  { key: "kontrol.customer_updates", scope: "kontrol", critical: false, defaultOn: true,
+    label: "مركز تحديثات العملاء",
+    desc: "إرسال تحديثات الطلب والفاتورة والاشتراك للعميل بريداً وواتساب معاً افتراضياً من الكنترول، بقوالب مؤسسية وسجل تدقيق. أمر أحمد 2026-12-16؛ إطفاؤها يخفي المركز عن غير المطور دون حذف السجل." },
+  { key: "notifications.auto", scope: "kontrol", critical: false, defaultOn: true,
+    label: "تحديثات تلقائية عند تغير الحالة",
+    desc: "إرسال تلقائي عند تغير حالة الطلب/الدفع/الاشتراك بحسب مصفوفة الأحداث والقنوات في المركز. بلا مزود بريد/واتساب تُحفظ الرسائل في طابور واضح ولا تُدّعى مرسلة." },
+  { key: "notifications.auto_email", scope: "kontrol", critical: false, defaultOn: true,
+    label: "إشعارات بريد تلقائية عند تغير الحالة",
+    desc: "قناة البريد في الإرسال التلقائي؛ يفرضها الجسر خادمياً فوق مصفوفة الأحداث." },
+  { key: "notifications.auto_whatsapp", scope: "kontrol", critical: false, defaultOn: true,
+    label: "إشعارات واتساب تلقائية عند تغير الحالة",
+    desc: "قناة واتساب في الإرسال التلقائي؛ يفرضها الجسر خادمياً فوق مصفوفة الأحداث." },
+  { key: "notifications.bulk", scope: "kontrol", critical: true, defaultOn: false,
+    label: "إرسال جماعي للعملاء",
+    desc: "إرسال قالب واحد لعدة عملاء دفعة واحدة. مطفأ افتراضياً؛ يحتاج صلاحية notifications.bulk فوق المفتاح." },
   { key: "kontrol.attendance", scope: "kontrol", critical: false, defaultOn: false,
     label: "الحضور والإجازات",
     desc: "محجوز للمستقبل؛ لا واجهة له بعد، والمفتاح جاهز حتى لا يُبنى بلا مفتاح." },
@@ -183,6 +198,12 @@ export const PERMISSION_CATALOG = [
     A("view", "عرض"), A("create", "إنشاء"), A("edit", "تعديل"),
     A("deactivate", "إنهاء/تعطيل"), A("pay_salary", "صرف راتب")
   ]},
+  { module: "notifications", label: "مركز تحديثات العملاء", actions: [
+    A("view", "عرض المركز والعملاء"), A("send_email", "إرسال تحديث بالبريد"),
+    A("send_whatsapp", "إرسال تحديث بواتساب"), A("templates", "تحرير القوالب"),
+    A("bulk", "إرسال جماعي"), A("log", "رؤية سجل الإرسال وتصديره"),
+    A("settings", "إعدادات الأحداث والمزودين")
+  ]},
   { module: "settings", label: "إعدادات التشغيل", actions: [
     A("view", "عرض"), A("edit", "تعديل الواتساب والأقسام والصفحات")
   ]},
@@ -252,7 +273,8 @@ export const PERMISSION_TEMPLATES = [
   ]},
   { id: "orders_shipping", label: "طلبات وشحن", permissions: [
     "orders.view", "orders.edit_status", "orders.view_receipts",
-    "subscriptions.view", "inventory.view", "books.view"
+    "subscriptions.view", "inventory.view", "books.view",
+    "notifications.view", "notifications.send_email", "notifications.send_whatsapp", "notifications.log"
   ]},
   { id: "accountant", label: "محاسب", permissions: [
     "accounting.view", "accounting.create_entry", "accounting.view_reports",
@@ -279,9 +301,9 @@ export const LEGACY_PERMISSION_MAP = {
     "books.ebook_file", "categories.view", "categories.create", "categories.edit",
     "files.upload_public"],
   authors: ["authors.view", "authors.create", "authors.edit", "authors.link_account"],
-  orders: ["orders.view", "orders.edit_status", "orders.view_receipts"],
+  orders: ["orders.view", "orders.edit_status", "orders.view_receipts", "notifications.view"],
   subscriptions: ["subscriptions.view", "subscriptions.approve", "subscriptions.reject",
-    "subscriptions.view_receipts"],
+    "subscriptions.view_receipts", "notifications.view"],
   coupons: ["coupons.view", "coupons.create", "coupons.edit", "coupons.deactivate"],
   events: ["events.view", "events.create", "events.edit"],
   reviews: ["reviews.view", "reviews.moderate"],

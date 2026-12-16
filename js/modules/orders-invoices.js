@@ -336,6 +336,8 @@ function renderOrderDetailPage(container, order, ctx) {
       updatedAt: serverTimestamp()
     });
     await logAudit("update_order", "order", order.id, `تحديث ${invCode} إلى ${newStatus}`);
+    // تحديث العميل تلقائياً بريداً وواتساب بحسب مصفوفة المركز (صامت عند غياب مزود: طابور)
+    import("./customer-updates.js").then((m) => m.notifyOrderEvent?.("order", order.id, newStatus)).catch(() => {});
     showToast("تم تحديث حالة الطلب بنجاح.", "success");
     await loadOrders(true);
     const fresh = state.orders.find((o) => o.id === order.id);

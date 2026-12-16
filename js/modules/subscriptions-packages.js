@@ -346,6 +346,7 @@ async function handleApproveSubOrder(ord, container, ctx) {
   });
 
   await logAudit("activate_sub_order", "subscription_order", ord.id, `تفعيل اشتراك ${email} من طلب ${ord.ticketCode || ord.id}`);
+  import("./customer-updates.js").then((m) => m.notifyOrderEvent?.("subscription", ord.id, "subscription_activated")).catch(() => {});
   showToast("تم تأكيد الحوالة وتفعيل الاشتراك بنجاح!", "success");
   await loadData();
   renderCurrent(container, ctx);

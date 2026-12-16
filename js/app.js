@@ -44,6 +44,7 @@ import * as ContractsManager from "./modules/contracts-manager.js";
 import * as InternalSystem from "./modules/internal-system.js";
 import * as FeaturesManager from "./modules/features-manager.js";
 import * as AccessManager from "./modules/access-manager.js";
+import * as CustomerUpdates from "./modules/customer-updates.js";
 import { kontrolFeatureVisible } from "./core/features.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
@@ -163,6 +164,14 @@ const DOCK_GROUPS = [
         icon: "crown",
         allowed: () => can("subscriptions"),
         module: SubscriptionsPackages
+      },
+      {
+        id: "customer-updates",
+        label: "تحديثات العملاء",
+        subtitle: "بريد وواتساب معاً: حالة الطلب والفاتورة والاشتراك",
+        icon: "messages-square",
+        allowed: () => kontrolFeatureVisible("kontrol.customer_updates") && can("notifications.view"),
+        module: CustomerUpdates
       },
       {
         id: "coupons",
