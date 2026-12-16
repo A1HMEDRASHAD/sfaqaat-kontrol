@@ -1,13 +1,13 @@
 /* لوحة المساعد والعبارات في kontrol: نشر مقتطفات الكتّاب الموثقين فقط، وإعداد نموذج المساعد.
    مفتاح النموذج لا يُحفظ في قاعدة البيانات العامة؛ مكانه سرّ الجسر AI_API_KEY. */
-import { db, auth } from "./core/firebase-client.js";
+import { db, auth, onAuthStateChanged } from "./core/firebase-client.js";
 import { collection, addDoc, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { setFeatureFlag, flag } from "./core/features.js";
 import { AppStore } from "./core/store.js";
 
 const btn = document.createElement("button");
 btn.textContent = "✦ المساعد والعبارات";
-btn.style.cssText = "position:fixed;bottom:88px;inset-inline-start:16px;z-index:99990;background:#c8102e;color:#fff;border:0;border-radius:99px;padding:12px 18px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.3)";
+btn.style.cssText = "position:fixed;bottom:88px;inset-inline-start:16px;z-index:99990;background:#c8102e;color:#fff;border:0;border-radius:99px;padding:12px 18px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.3);display:none";
 const panel = document.createElement("div");
 panel.dir = "rtl";
 panel.style.cssText = "position:fixed;inset:0;z-index:99991;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:16px";
@@ -34,6 +34,11 @@ panel.innerHTML = `<div style="background:#fff;color:#111;border-radius:24px;max
 <button id="sq-close" style="background:#eee;border:0;border-radius:99px;padding:11px 20px;cursor:pointer">إغلاق</button>
 <p id="sq-msg"></p></div>`;
 document.body.append(btn, panel);
+// الزر مخفي قبل تسجيل الدخول؛ يظهر فقط مع جلسة، ويُغلق اللوحة عند الخروج
+onAuthStateChanged(auth, (user) => {
+  btn.style.display = user ? "" : "none";
+  if (!user) panel.style.display = "none";
+});
 const $ = id => panel.querySelector(id);
 const FEATURE_SWITCHES = [
   { key: "assistant.mai", input: "#sq-flag-mai", label: "المساعدة مي" },
