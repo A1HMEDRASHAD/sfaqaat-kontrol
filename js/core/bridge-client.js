@@ -73,9 +73,10 @@ export async function uploadToBridge(file, folder, { bookId = "", replaceKey = "
 /**
  * تبديل مفتاح ميزة عبر الجسر (POST /admin/features) بتوكن المطور.
  * لا كتابة مباشرة في settings/features من المتصفح: قواعد Firestore الحية
- * ترفضها (Missing or insufficient permissions) حتى للمطور، والجسر يتحقق
- * خادمياً من دور المطور ثم يكتب بحساب الخدمة إن هُيّئ سره، وإلا بتوكن
- * المستخدم نفسه فتبقى القواعد هي الحاكمة ويظهر الخطأ بصدق.
+ * ترفضها (Missing or insufficient permissions) حتى للمطور، ومفتاح API أو
+ * توكن المستخدم لا يتجاوزان القواعد. الجسر يتحقق خادمياً من التوكن ودور
+ * المطور ثم يحفظ في خزنة R2 الخاصة به، فلا سر حساب خدمة ولا قاعدة
+ * Firestore منشورة لازمة، ويزامن نسخة Firestore عند الإمكان فقط.
  */
 export async function toggleFeatureViaBridge(key, on, flags) {
   return await authorizedFetch("/admin/features", {
@@ -83,6 +84,11 @@ export async function toggleFeatureViaBridge(key, on, flags) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ key, on: on === true, flags })
   });
+}
+
+/** كل مفاتيح الميزات من الجسر (GET /admin/features) لفريق الكنترول. */
+export async function fetchFeaturesViaBridge() {
+  return await authorizedFetch("/admin/features", { method: "GET" });
 }
 
 export async function deleteFromBridge(key) {

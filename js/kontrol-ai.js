@@ -1,7 +1,8 @@
 /* لوحة المساعد والعبارات في kontrol: نشر مقتطفات الكتّاب الموثقين فقط، وإعداد نموذج المساعد.
    مفتاح النموذج لا يُحفظ في قاعدة البيانات العامة؛ مكانه سرّ الجسر AI_API_KEY. */
 import { db, auth, onAuthStateChanged } from "./core/firebase-client.js";
-import { collection, addDoc, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { collection, addDoc, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { fetchFeaturesViaBridge } from "./core/bridge-client.js";
 import { setFeatureFlag, flag } from "./core/features.js";
 import { AppStore } from "./core/store.js";
 
@@ -53,14 +54,16 @@ function flagOnValue(flags, key) {
 async function loadFeatureSwitches() {
   for (const sw of FEATURE_SWITCHES) $(sw.input).disabled = true;
   try {
-    const snap = await getDoc(doc(db, "settings", "features"));
-    const flags = snap.exists() && snap.data()?.flags && typeof snap.data().flags === "object" ? snap.data().flags : {};
+    // المفاتيح عند الجسر (R2 الخاص به)؛ قراءة Firestore المباشرة تمنعها
+    // القواعد الحية وقد تعرض حالة قديمة.
+    const data = await fetchFeaturesViaBridge();
+    const flags = data?.flags && typeof data.flags === "object" ? data.flags : {};
     // مزامنة الحالة الطازجة حتى لا يطمس setFeatureFlag مفاتيح أخرى بنسخة قديمة
     AppStore.features = { ...(AppStore.features || {}), ...flags };
     for (const sw of FEATURE_SWITCHES) $(sw.input).checked = flagOnValue(flags, sw.key);
   } catch (e) {
     for (const sw of FEATURE_SWITCHES) $(sw.input).checked = flag(sw.key);
-    $("#sq-flag-msg").textContent = "تعذر قراءة حالة المفاتيح من القاعدة؛ عُرضت آخر حالة معروفة في الكنترول.";
+    $("#sq-flag-msg").textContent = "تعذر قراءة حالة المفاتيح من الجسر؛ عُرضت آخر حالة معروفة في الكنترول.";
   } finally {
     for (const sw of FEATURE_SWITCHES) $(sw.input).disabled = false;
   }

@@ -1,4 +1,5 @@
 import { safeUrl, safeNumber, safeColor } from "./ui.js";
+import { fetchFeaturesViaBridge } from "./bridge-client.js";
 import { defaultFeatureFlags, normalizeFeatureFlags, DEFAULT_PAYMENT_SETTINGS, sanitizePaymentSettings } from "./catalog.js";
 import {
   db,
@@ -132,7 +133,7 @@ export const AppStore = {
   branding: structuredClone(DEFAULT_BRANDING),
   publicSettings: structuredClone(DEFAULT_PUBLIC_SETTINGS),
   runtimeSettings: structuredClone(DEFAULT_RUNTIME_SETTINGS),
-  // مفاتيح الميزات (settings/features): الجديد مطفأ افتراضياً من السجل
+  // مفاتيح الميزات (عند الجسر): الجديد مطفأ افتراضياً من السجل
   features: defaultFeatureFlags(),
   featuresMeta: { updatedBy: "", updatedAt: null },
   // تهيئة الدفع العامة (settings/payments): بلا أسرار، السرّ في الجسر وحده
@@ -188,20 +189,29 @@ function persistBootCache() {
 }
 
 export async function loadGlobalSettings() {
-  const [pubSnap, lblSnap, runSnap, brdSnap, featSnap, paySnap] = await Promise.all([
+  const [pubSnap, lblSnap, runSnap, brdSnap, featSnap, paySnap, bridgeFeatures] = await Promise.all([
     getDoc(doc(db, "settings", "public")).catch(() => null),
     getDoc(doc(db, "settings", "labels")).catch(() => null),
     getDoc(doc(db, "settings", "runtime")).catch(() => null),
     getDoc(doc(db, "settings", "branding")).catch(() => null),
     getDoc(doc(db, "settings", "features")).catch(() => null),
-    getDoc(doc(db, "settings", "payments")).catch(() => null)
+    getDoc(doc(db, "settings", "payments")).catch(() => null),
+    // مصدر الحقيقة للمفاتيح هو الجسر (R2 الخاص به)؛ قراءة Firestore
+    // المباشرة قد تمنعها القواعد الحية أو تكون نسخة قديمة غير مُزامنة.
+    fetchFeaturesViaBridge().catch(() => null)
   ]);
 
   if (paySnap?.exists()) {
     AppStore.paymentSettings = sanitizePaymentSettings(paySnap.data());
   }
 
-  if (featSnap?.exists()) {
+  if (bridgeFeatures?.flags && typeof bridgeFeatures.flags === "object") {
+    AppStore.features = normalizeFeatureFlags(bridgeFeatures.flags);
+    AppStore.featuresMeta = {
+      updatedBy: bridgeFeatures.updatedBy || "",
+      updatedAt: bridgeFeatures.updatedAt || null
+    };
+  } else if (featSnap?.exists()) {
     const data = featSnap.data() || {};
     AppStore.features = normalizeFeatureFlags(data.flags);
     AppStore.featuresMeta = {

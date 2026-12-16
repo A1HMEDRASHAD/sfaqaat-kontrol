@@ -4,9 +4,10 @@ import { featureMeta, resolveFlag } from "./catalog.js";
 import { isDeveloper, getAccessState, logAudit } from "./permissions.js";
 
 /**
- * مفاتيح الميزات: settings/features وثيقة واحدة يبدّلها المطور وحده
- * بضغطة زر من شاشة «الميزات». المتجر يقرأ الوثيقة نفسها عند إقلاعه
- * (تنفيذ المتجر عند فريقه)؛ الكنترول يقرأها مع بقية الإعدادات.
+ * مفاتيح الميزات: وثيقة واحدة عند الجسر (R2 الخاص به، وتُزامَن نسخة
+ * settings/features في Firestore عند الإمكان) يبدّلها المطور وحده بضغطة
+ * زر من شاشة «الميزات». الكنترول يقرأها من الجسر مع بقية الإعدادات،
+ * والواجهات العامة من GET /features عند الجسر.
  *
  * إخفاء حقيقي لا تجميلي: مفتاح kontrol مطفأ = التبويبة غائبة عن غير
  * المطور وفحوص الوحدة ترفض أفعاله. المطور يرى الوحدة دائماً مع شريط
@@ -40,9 +41,15 @@ export async function setFeatureFlag(key, on) {
   // الكتابة عبر الجسر لا مباشرة في Firestore (القواعد الحية ترفض المباشرة).
   // تُرسل خريطة المفاتيح كاملة حتى لا تُطمس مفاتيح أخرى، والجسر يتحقق من
   // كل مفتاح مقابل سجله ويفرض إطفاء الشراء كضيف مهما أُرسل.
-  await toggleFeatureViaBridge(key, on === true, next);
-  AppStore.features = next;
-  AppStore.featuresMeta = { updatedBy: actor.email, updatedAt: new Date() };
+  const saved = await toggleFeatureViaBridge(key, on === true, next);
+  // حالة الخادم هي الحقيقة بعد الحفظ (قد تفرض إطفاء مفاتيح ملغاة مثلاً)
+  AppStore.features = saved?.flags && typeof saved.flags === "object"
+    ? { ...next, ...saved.flags }
+    : next;
+  AppStore.featuresMeta = {
+    updatedBy: saved?.updatedBy || actor.email,
+    updatedAt: saved?.updatedAt ? new Date(saved.updatedAt) : new Date()
+  };
   // الجسر يكتب سجل التدقيق خادمياً؛ فشل سجل الواجهة لا يُفشل تبديلاً نجح.
   await logAudit(on ? "feature_on" : "feature_off", "feature", key,
     `${on ? "إظهار" : "إخفاء"} ميزة «${meta.label}» (${key})`).catch(() => {});

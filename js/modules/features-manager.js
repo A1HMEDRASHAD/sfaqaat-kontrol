@@ -6,7 +6,7 @@ import { refreshIcons, escapeHtml, showToast, confirmAction, formatDateArabic } 
 
 /**
  * شاشة «الميزات» — للمطور وحده.
- * كل ميزة كبيرة/مصيرية تُخفى وتُظهر من هنا بضغطة زر (settings/features)
+ * كل ميزة كبيرة/مصيرية تُخفى وتُظهر من هنا بضغطة زر (عبر الجسر)
  * دون حذف بياناتها، حتى لا تنزعج المديرة من أي ميزة تعترض عليها.
  */
 const SCOPE_GROUPS = [
@@ -33,7 +33,9 @@ function renderMain(container, ctx) {
       كل ميزة كبيرة لها مفتاح هنا: الإخفاء يزيلها من واجهة غيرك فوراً دون حذف بياناتها،
       والإظهار يعيدها بضغطة. الميزات الجديدة مطفأة افتراضياً.
       ${meta.updatedBy ? `<br><small>آخر تبديل: ${escapeHtml(meta.updatedBy)} • ${formatDateArabic(meta.updatedAt)}</small>` : ""}
+      <br><small>الحفظ عبر الجسر بعد التحقق من حساب المطور؛ لا يحتاج سر حساب خدمة ولا تعديل قواعد Firestore.</small>
     </div>
+    <div class="alert-box alert-danger" data-features-error style="display:none;margin-bottom:14px;"></div>
     ${SCOPE_GROUPS.map((g) => `
       <section class="glass-card section-card" style="margin-bottom:14px;">
         <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="${g.icon}"></i><span>${g.title}</span></h3>
@@ -80,7 +82,10 @@ function renderMain(container, ctx) {
       } catch (err) {
         input.checked = !on;
         input.disabled = false;
-        showToast(err?.message || "تعذر تبديل المفتاح.", "danger");
+        const msg = err?.message || "تعذر تبديل المفتاح ولم يتغير شيء.";
+        showToast(msg, "danger");
+        const box = container.querySelector("[data-features-error]");
+        if (box) { box.textContent = msg; box.style.display = ""; }
       }
     });
   });
