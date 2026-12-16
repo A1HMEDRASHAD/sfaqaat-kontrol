@@ -30,7 +30,7 @@ async function authorizedFetch(path, options = {}) {
 /**
  * رفع ملف إلى خزنة Cloudflare R2 مع شريط تقدم حقيقي (يدعم PDF و APK والصور)
  */
-export async function uploadToBridge(file, folder, { bookId = "", replaceKey = "", onProgress = null } = {}) {
+export async function uploadToBridge(file, folder, { bookId = "", replaceKey = "", oldKey = "", onProgress = null } = {}) {
   const token = await getFreshIdToken();
   if (!token) {
     throw new Error("انتهت جلسة الدخول، يرجى إعادة تسجيل الدخول.");
@@ -41,6 +41,7 @@ export async function uploadToBridge(file, folder, { bookId = "", replaceKey = "
   formData.append("folder", folder);
   if (bookId) formData.append("bookId", bookId);
   if (replaceKey) formData.append("replaceKey", replaceKey);
+  if (oldKey) formData.append("oldKey", oldKey);
 
   return await new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

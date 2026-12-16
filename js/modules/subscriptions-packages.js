@@ -920,7 +920,7 @@ function openBankModal(bank, container, ctx) {
     const st = document.getElementById("bk-m-icon-st");
     st.textContent = "جاري رفع شعار البنك...";
     try {
-      const res = await uploadToBridge(file, "public/brand");
+      const res = await uploadToBridge(file, "public/brand", { oldKey: iconKey !== (bank?.iconKey || "") ? iconKey : "" });
       iconUrl = safeUrl(res.url);
       iconKey = res.key;
       st.textContent = "تم رفع الشعار بنجاح.";
@@ -951,7 +951,7 @@ function openBankModal(bank, container, ctx) {
       updatedAt: serverTimestamp()
     };
 
-    if (isEdit) await updateDoc(doc(db, "payment_methods", bank.id), payload);
+    if (isEdit) { await updateDoc(doc(db, "payment_methods", bank.id), payload); if (bank.iconKey && bank.iconKey !== iconKey) await deleteFromBridge(bank.iconKey).catch(() => {}); }
     else {
       const ref = await addDoc(collection(db, "payment_methods"), { ...payload, createdAt: serverTimestamp() });
       state.selectedId = ref.id;

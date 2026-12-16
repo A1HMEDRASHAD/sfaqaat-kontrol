@@ -455,6 +455,9 @@ function bindBrandingTab(container, ctx) {
         iconKey: draft.extIconKey
       }
     });
+    for (const [oldK, newK] of [[b.logoKey, draft.logoKey], [b.ogImageKey, draft.ogImageKey], [b.faviconKey, draft.faviconKey], [b.appIconKey, draft.appIconKey], [b.externalSubCenter?.iconKey, draft.extIconKey]]) {
+      if (oldK && oldK !== newK) await deleteFromBridge(oldK).catch(() => {});
+    }
     await logAudit("update_branding", "settings", "branding", "تحديث الهوية البصرية والألوان");
     showToast("تم حفظ واعتماد الهوية البصرية بنجاح.", "success");
   });

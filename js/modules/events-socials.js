@@ -277,7 +277,7 @@ function openEventModal(ev, container) {
     const status = document.getElementById("ev-img-status");
     status.textContent = "جاري رفع الصورة...";
     try {
-      const res = await uploadToBridge(file, "public/events");
+      const res = await uploadToBridge(file, "public/events", { oldKey: imageKey !== (ev?.imageKey || "") ? imageKey : "" });
       imageUrl = safeUrl(res.url);
       imageKey = res.key;
       status.textContent = "تم رفع الصورة بنجاح.";
@@ -312,6 +312,7 @@ function openEventModal(ev, container) {
 
     if (isEdit) {
       await updateDoc(doc(db, "events", ev.id), payload);
+      if (ev.imageKey && ev.imageKey !== imageKey) await deleteFromBridge(ev.imageKey).catch(() => {});
       await logAudit("update_event", "event", ev.id, `تعديل فعالية ${title}`);
     } else {
       const ref = await addDoc(collection(db, "events"), { ...payload, createdAt: serverTimestamp() });

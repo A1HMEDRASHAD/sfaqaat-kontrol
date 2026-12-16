@@ -573,7 +573,7 @@ function openBundleModal(bnd, container, ctx) {
     const st = document.getElementById("bd-st");
     st.textContent = "جاري الرفع...";
     try {
-      const res = await uploadToBridge(file, "public/bundles");
+      const res = await uploadToBridge(file, "public/bundles", { oldKey: coverKey !== (bnd?.coverKey || "") ? coverKey : "" });
       coverUrl = safeUrl(res.url);
       coverKey = res.key;
       st.textContent = "تم الرفع.";
@@ -605,7 +605,7 @@ function openBundleModal(bnd, container, ctx) {
       updatedAt: serverTimestamp()
     };
 
-    if (isEdit) await updateDoc(doc(db, "bundles", bnd.id), payload);
+    if (isEdit) { await updateDoc(doc(db, "bundles", bnd.id), payload); if (bnd.coverKey && bnd.coverKey !== coverKey) await deleteFromBridge(bnd.coverKey).catch(() => {}); }
     else {
       const ref = await addDoc(collection(db, "bundles"), { ...payload, createdAt: serverTimestamp() });
       state.selectedId = ref.id;

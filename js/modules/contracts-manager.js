@@ -309,6 +309,7 @@ function openContractModal(contract, container, ctx) {
     stateEl.textContent = "جارٍ رفع الصورة...";
     try {
       const res = await uploadToBridge(file, "public/contracts", {
+        oldKey: linked.imageKey !== (contract?.imageKey || "") ? linked.imageKey : "",
         onProgress: (pct) => { stateEl.textContent = `جارٍ رفع الصورة ${pct}%`; }
       });
       linked.imageUrl = safeUrl(res.url || res.publicUrl || "");
@@ -348,6 +349,7 @@ function openContractModal(contract, container, ctx) {
         id = ref.id;
       } else {
         await updateDoc(doc(db, "contracts", id), payload);
+        if (contract?.imageKey && contract.imageKey !== linked.imageKey) await deleteFromBridge(contract.imageKey).catch(() => {});
       }
       await logAudit(status === "published" ? "publish_contract" : "save_contract",
         "contract", id, `${status === "published" ? "نشر" : "حفظ"} تعاقد «${data.title}»`);

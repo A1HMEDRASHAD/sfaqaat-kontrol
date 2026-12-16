@@ -72,7 +72,7 @@ export async function render(container, ctx = {}) {
       try { img.src = URL.createObjectURL(file); img.classList.remove("hidden"); } catch (_) {}
       st.textContent = "جاري رفع صورة معاينة الرابط...";
       try {
-        const res = await uploadToBridge(file, "public/brand");
+        const res = await uploadToBridge(file, "public/brand", { oldKey: AppStore.branding.ogImageKey || "" });
         const ogImageUrl = safeUrl(res.url);
         const ogImageKey = res.key || "";
         if (!ogImageUrl) throw new Error("لم يرجع الجسر رابط الصورة.");

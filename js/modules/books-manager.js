@@ -1035,7 +1035,7 @@ function openQuickAuthorSubModal(prefillName, onCreated) {
     const st = document.getElementById("qa-avatar-st");
     st.textContent = "جاري رفع الصورة...";
     try {
-      const res = await uploadToBridge(file, "public/avatars");
+      const res = await uploadToBridge(file, "public/avatars", { oldKey: avatarKey });
       avatarUrl = safeUrl(res.url);
       avatarKey = res.key;
       st.textContent = "تم رفع الصورة.";

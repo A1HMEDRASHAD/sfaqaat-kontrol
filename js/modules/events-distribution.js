@@ -262,7 +262,7 @@ function openEventModal(ev, container, ctx) {
     const st = document.getElementById("ev-st");
     st.textContent = "جاري الرفع...";
     try {
-      const res = await uploadToBridge(file, "public/events");
+      const res = await uploadToBridge(file, "public/events", { oldKey: imageKey !== (ev?.imageKey || "") ? imageKey : "" });
       imageUrl = safeUrl(res.url);
       imageKey = res.key;
       st.textContent = "تم الرفع.";
@@ -288,6 +288,7 @@ function openEventModal(ev, container, ctx) {
       updatedAt: serverTimestamp()
     };
     if (isEdit) await updateDoc(doc(db, "events", ev.id), payload);
+      if (ev.imageKey && ev.imageKey !== imageKey) await deleteFromBridge(ev.imageKey).catch(() => {});
     else {
       const ref = await addDoc(collection(db, "events"), { ...payload, createdAt: serverTimestamp() });
       state.selectedId = ref.id;

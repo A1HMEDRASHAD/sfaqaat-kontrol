@@ -390,7 +390,7 @@ function openAuthorModal(author, container, ctx) {
     const st = document.getElementById("au-avatar-st");
     st.textContent = "جاري الرفع...";
     try {
-      const res = await uploadToBridge(file, "public/avatars");
+      const res = await uploadToBridge(file, "public/avatars", { oldKey: avatarKey !== (author?.avatarKey || "") ? avatarKey : "" });
       avatarUrl = safeUrl(res.url);
       avatarKey = res.key;
       st.textContent = "تم رفع الصورة.";
@@ -403,7 +403,7 @@ function openAuthorModal(author, container, ctx) {
     const st = document.getElementById("au-banner-st");
     st.textContent = "جاري رفع البنر...";
     try {
-      const res = await uploadToBridge(file, "public/avatars");
+      const res = await uploadToBridge(file, "public/avatars", { oldKey: bannerKey !== (author?.bannerKey || "") ? bannerKey : "" });
       bannerUrl = safeUrl(res.url);
       bannerKey = res.key;
       st.textContent = "تم رفع خلفية البنر.";
@@ -437,6 +437,8 @@ function openAuthorModal(author, container, ctx) {
 
     if (isEdit) {
       await updateDoc(doc(db, "authors", author.id), payload);
+      if (author.avatarKey && author.avatarKey !== avatarKey) await deleteFromBridge(author.avatarKey).catch(() => {});
+      if (author.bannerKey && author.bannerKey !== bannerKey) await deleteFromBridge(author.bannerKey).catch(() => {});
       const snap = await getDocs(query(collection(db, "books"), where("authorId", "==", author.id)));
       if (!snap.empty) {
         const batch = writeBatch(db);
