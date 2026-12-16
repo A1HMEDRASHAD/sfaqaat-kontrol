@@ -6,6 +6,9 @@ import {
   deleteDoc,
   addDoc,
   collection,
+  getDocs,
+  query,
+  where,
   serverTimestamp
 } from "./firebase-client.js";
 import {
@@ -69,6 +72,18 @@ const ROLE_LABELS = {
   guest: "زائر"
 };
 
+/** جنس الموظف من بيانات التوظيف (حقل ذكر/أنثى) لخطاب المساعد؛ غيابه = "". */
+async function employeeGender(email) {
+  try {
+    for (const field of ["accessEmail", "email"]) {
+      const snap = await getDocs(query(collection(db, "employees"), where(field, "==", email)));
+      const g = snap.docs[0]?.data()?.gender;
+      if (["male", "female"].includes(g)) return g;
+    }
+  } catch (_) {}
+  return "";
+}
+
 export async function resolveAccessForUser(user) {
   if (!user || !user.email) {
     currentAccess = { authenticated: false, role: "guest", permissions: {} };
@@ -88,6 +103,7 @@ export async function resolveAccessForUser(user) {
     currentAccess = {
       ...base,
       role: "developer",
+      gender: "male",
       roleLabel: ROLE_LABELS.developer,
       permissions: { all: true }
     };
@@ -115,6 +131,7 @@ export async function resolveAccessForUser(user) {
             ...base,
             displayName: data.name || base.displayName,
             role,
+            gender: ["male","female"].includes(data.gender) ? data.gender : await employeeGender(email),
             roleLabel: data.jobTitle || ROLE_LABELS[role],
             permissions: sanitizePermissions(permissions)
           };
@@ -175,7 +192,7 @@ function assertDeveloper() {
  * منح أو تعديل صلاحيات بريد. يعيد الفرق {added, removed} للتدقيق والعرض.
  * لا يمكن منح بريد المطور الرئيسي ولا صلاحيات devOnly (تُسقط صامتةً بالتنقية).
  */
-export async function grantAccess(emailRaw, { name = "", jobTitle = "", role = "staff", permissions = {} } = {}) {
+export async function grantAccess(emailRaw, { name = "", jobTitle = "", role = "staff", gender = "", permissions = {} } = {}) {
   assertDeveloper();
   const email = normalizeEmail(emailRaw);
   if (!email) throw new Error("بريد غير صالح.");
@@ -192,6 +209,7 @@ export async function grantAccess(emailRaw, { name = "", jobTitle = "", role = "
     name: String(name || "").trim(),
     jobTitle: String(jobTitle || "").trim(),
     role: role === "admin" ? "admin" : "staff",
+    gender: ["male", "female"].includes(gender) ? gender : "",
     permissions: clean,
     active: true,
     grantedBy: currentAccess.email,

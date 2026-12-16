@@ -231,7 +231,10 @@ const DOCK_GROUPS = [
         allowed: () =>
           (kontrolFeatureVisible("kontrol.inventory") && can("inventory.view")) ||
           (kontrolFeatureVisible("kontrol.accounting") && can("accounting.view")) ||
-          (kontrolFeatureVisible("kontrol.employees") && can("employees.view")),
+          (kontrolFeatureVisible("kontrol.employees") && can("employees.view")) ||
+          (kontrolFeatureVisible("kontrol.attendance") && can("attendance.view")) ||
+          (kontrolFeatureVisible("kontrol.tasks") && can("tasks.view")) ||
+          (kontrolFeatureVisible("kontrol.reports") && can("reports.view")),
         module: InternalSystem
       },
       {

@@ -122,6 +122,14 @@ function openGrantModal(account, container, ctx) {
           <input type="text" id="acc-job" class="form-control" value="${escapeHtml(account?.jobTitle || "")}" />
         </div>
         <div class="form-group">
+          <label class="form-label">الجنس (لخطاب مساعد الكنترول)</label>
+          <select id="acc-gender" class="form-control">
+            <option value="" ${!account?.gender ? "selected" : ""}>— اختر —</option>
+            <option value="male" ${account?.gender === "male" ? "selected" : ""}>ذكر</option>
+            <option value="female" ${account?.gender === "female" ? "selected" : ""}>أنثى</option>
+          </select>
+        </div>
+        <div class="form-group">
           <label class="form-label">الدور</label>
           <select id="acc-role" class="form-control">
             <option value="staff" ${account?.role !== "admin" ? "selected" : ""}>موظف — فقط ما يُمنح فعلاً بفعل</option>
@@ -181,6 +189,7 @@ function openGrantModal(account, container, ctx) {
         name: document.getElementById("acc-name").value,
         jobTitle: document.getElementById("acc-job").value,
         role: document.getElementById("acc-role").value,
+        gender: document.getElementById("acc-gender").value,
         permissions: sanitizePermissions(permissions)
       });
       closeModal();

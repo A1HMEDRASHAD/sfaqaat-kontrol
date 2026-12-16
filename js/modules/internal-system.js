@@ -27,14 +27,17 @@ import {
 const TABS = [
   { id: "inventory", label: "المخزون", flag: "kontrol.inventory", perm: "inventory.view" },
   { id: "accounting", label: "المحاسبة", flag: "kontrol.accounting", perm: "accounting.view" },
-  { id: "employees", label: "الموظفون", flag: "kontrol.employees", perm: "employees.view" }
+  { id: "employees", label: "الموظفون", flag: "kontrol.employees", perm: "employees.view" },
+  { id: "attendance", label: "الحضور والإجازات", flag: "kontrol.attendance", perm: "attendance.view" },
+  { id: "tasks", label: "المهام والإشعارات", flag: "kontrol.tasks", perm: "tasks.view" },
+  { id: "reports", label: "تقارير المؤسسة", flag: "kontrol.reports", perm: "reports.view" }
 ];
 
 let state = {
   tab: "inventory",
   books: [], items: [], movements: [],
   accounts: [], entries: [], periods: [], orders: [],
-  employees: [], month: new Date().toISOString().slice(0, 7),
+  employees: [], attendance: [], leaves: [], tasks: [], month: new Date().toISOString().slice(0, 7),
   invFilter: "all", invSearch: ""
 };
 
@@ -82,6 +85,10 @@ async function loadTab() {
     state.periods = pSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     state.books = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     state.orders = oSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } else if (["attendance", "tasks"].includes(state.tab)) {
+    await loadEnterprise();
+  } else if (state.tab === "reports") {
+    await loadReports();
   } else if (state.tab === "employees") {
     const snap = await getDocs(collection(db, "employees")).catch(() => ({ docs: [] }));
     state.employees = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
@@ -103,6 +110,9 @@ function renderMain(container, ctx) {
     ${state.tab === "inventory" ? renderInventory() : ""}
     ${state.tab === "accounting" ? renderAccounting() : ""}
     ${state.tab === "employees" ? renderEmployees() : ""}
+    ${state.tab === "attendance" ? renderAttendance() : ""}
+    ${state.tab === "tasks" ? renderTasks() : ""}
+    ${state.tab === "reports" ? renderReports() : ""}
   `;
   container.querySelectorAll("[data-internal-tab]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -114,6 +124,9 @@ function renderMain(container, ctx) {
   if (state.tab === "inventory") bindInventory(container, ctx);
   if (state.tab === "accounting") bindAccounting(container, ctx);
   if (state.tab === "employees") bindEmployees(container, ctx);
+  if (state.tab === "attendance") bindAttendance(container, ctx);
+  if (state.tab === "tasks") bindTasks(container, ctx);
+  if (state.tab === "reports") bindReports(container, ctx);
   refreshIcons(container);
 }
 
@@ -666,7 +679,7 @@ function renderEmployees() {
                   <span class="badge ${e.status === "ended" ? "badge-danger" : e.status === "leave" ? "badge-warning" : "badge-success"}">
                     ${EMPLOYEE_STATUSES[e.status] || "نشط"}</span>
                   ${safeNumber(e.baseSalary) > 0 ? `<span class="badge badge-neutral">الراتب ${safeNumber(e.baseSalary).toLocaleString("en-US")}</span>` : ""}
-                  ${e.accessEmail ? `<span class="badge badge-brand">له دخول كنترول</span>` : ""}
+                  ${e.accessEmail ? `<span class="badge badge-brand">له دخول كنترول</span>` : ""}${e.gender ? `<span class="badge badge-neutral">${e.gender === "female" ? "أنثى" : "ذكر"}</span>` : ""}
                 </div>
               </div>
               <i data-lucide="chevron-left" class="slim-chevron"></i>
@@ -699,6 +712,14 @@ function openEmployeeModal(emp, container, ctx) {
         <div class="form-group">
           <label class="form-label">المسمى الوظيفي</label>
           <input type="text" id="emp-job" class="form-control" value="${escapeHtml(emp?.jobTitle || "")}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">الجنس (لخطاب مساعد الكنترول)</label>
+          <select id="emp-gender" class="form-control">
+            <option value="" ${!emp?.gender ? "selected" : ""}>— اختر —</option>
+            <option value="male" ${emp?.gender === "male" ? "selected" : ""}>ذكر</option>
+            <option value="female" ${emp?.gender === "female" ? "selected" : ""}>أنثى</option>
+          </select>
         </div>
         <div class="form-group">
           <label class="form-label">الهاتف</label>
@@ -754,6 +775,7 @@ function openEmployeeModal(emp, container, ctx) {
     const data = {
       name,
       jobTitle: document.getElementById("emp-job").value.trim(),
+      gender: ["male","female"].includes(document.getElementById("emp-gender").value) ? document.getElementById("emp-gender").value : "",
       phone: document.getElementById("emp-phone").value.trim(),
       email: normalizeEmail(document.getElementById("emp-email").value) || "",
       hiredAt: document.getElementById("emp-hired").value,
@@ -817,5 +839,185 @@ function openEmployeeModal(emp, container, ctx) {
     } catch (err) {
       showToast(err?.message || "تعذر تسجيل صرف الراتب.", "danger");
     }
+  });
+}
+
+/* ============================================================================
+ * 4. الحضور والإجازات + المهام والإشعارات + تقارير المؤسسة
+ * ========================================================================== */
+const ATT_STATUSES = { present: "حاضر", absent: "غائب", late: "متأخر", leave: "إجازة" };
+const TASK_STATUSES = { open: "مفتوحة", doing: "قيد التنفيذ", done: "منجزة" };
+
+async function loadEnterprise() {
+  const [eSnap, aSnap, lSnap, tSnap] = await Promise.all([
+    getDocs(collection(db, "employees")).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "attendance_records"), limit(300))).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "leave_requests")).catch(() => ({ docs: [] })),
+    getDocs(collection(db, "tasks")).catch(() => ({ docs: [] }))
+  ]);
+  state.employees = eSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.attendance = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  state.leaves = lSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.tasks = tSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")));
+}
+const empName = (id) => state.employees.find((e) => e.id === id)?.name || "موظف";
+const today = () => new Date().toISOString().slice(0, 10);
+
+function renderAttendance() {
+  const pending = state.leaves.filter((l) => l.status === "pending");
+  return `
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+    ${can("attendance.record") ? `<button class="btn btn-primary btn-sm" id="btn-att-new"><i data-lucide="calendar-check"></i><span>تسجيل حضور/غياب</span></button>` : ""}
+    ${can("attendance.request_leave") ? `<button class="btn btn-ghost btn-sm" id="btn-leave-new"><i data-lucide="palmtree"></i><span>طلب إجازة</span></button>` : ""}
+    ${can("attendance.export") ? `<button class="btn btn-ghost btn-sm" id="btn-att-csv"><i data-lucide="download"></i><span>تصدير CSV</span></button>` : ""}
+  </div>
+  ${pending.length ? `<div class="glass-card section-card"><h3>طلبات إجازة بانتظار الاعتماد (${pending.length})</h3>
+    ${pending.map((l) => `<div class="slim-card glass-card"><div class="slim-body">
+      <div class="slim-title">${escapeHtml(empName(l.employeeId))} — ${escapeHtml(l.from || "")} ← ${escapeHtml(l.to || "")}</div>
+      <div class="slim-sub">${escapeHtml(l.reason || "")}</div></div>
+      ${can("attendance.approve_leave") ? `<button class="btn btn-primary btn-sm" data-leave-ok="${l.id}">اعتماد</button>
+      <button class="btn btn-ghost btn-sm" data-leave-no="${l.id}">رفض</button>` : ""}</div>`).join("")}</div>` : ""}
+  <div class="glass-card section-card"><h3>سجل الحضور</h3>
+  ${state.attendance.length ? state.attendance.slice(0, 60).map((a) => `
+    <div class="slim-card glass-card"><div class="slim-body">
+      <div class="slim-title">${escapeHtml(empName(a.employeeId))} — ${ATT_STATUSES[a.status] || a.status}</div>
+      <div class="slim-sub">${escapeHtml(a.date || "")}${a.note ? ` • ${escapeHtml(a.note)}` : ""}</div>
+    </div></div>`).join("") : `<p>لا سجلات بعد.</p>`}</div>`;
+}
+function bindAttendance(container, ctx) {
+  const empOptions = state.employees.map((e) => `<option value="${e.id}">${escapeHtml(e.name || "")}</option>`).join("");
+  container.querySelector("#btn-att-new")?.addEventListener("click", () => {
+    openModal({ title: "تسجيل حضور/غياب", icon: "calendar-check", bodyHtml: `<div class="form-grid">
+      <div class="form-group"><label class="form-label">الموظف</label><select id="att-emp" class="form-control">${empOptions}</select></div>
+      <div class="form-group"><label class="form-label">التاريخ</label><input type="date" id="att-date" class="form-control" value="${today()}"></div>
+      <div class="form-group"><label class="form-label">الحالة</label><select id="att-status" class="form-control">
+        ${Object.entries(ATT_STATUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      <div class="form-group"><label class="form-label">ملاحظة</label><input id="att-note" class="form-control"></div></div>`,
+      footerHtml: `<button class="btn btn-primary" id="att-save">حفظ</button>` });
+    document.getElementById("att-save").onclick = async () => {
+      await addDoc(collection(db, "attendance_records"), {
+        employeeId: document.getElementById("att-emp").value,
+        date: document.getElementById("att-date").value,
+        status: document.getElementById("att-status").value,
+        note: document.getElementById("att-note").value.trim(),
+        actorEmail: getAccessState().email, createdAt: serverTimestamp() });
+      await logAudit("attendance_record", "attendance", "", "تسجيل حضور/غياب");
+      closeModal(); await loadEnterprise(); renderMain(container, ctx);
+    };
+  });
+  container.querySelector("#btn-leave-new")?.addEventListener("click", () => {
+    openModal({ title: "طلب إجازة", icon: "palmtree", bodyHtml: `<div class="form-grid">
+      <div class="form-group"><label class="form-label">الموظف</label><select id="lv-emp" class="form-control">${empOptions}</select></div>
+      <div class="form-group"><label class="form-label">من</label><input type="date" id="lv-from" class="form-control" value="${today()}"></div>
+      <div class="form-group"><label class="form-label">إلى</label><input type="date" id="lv-to" class="form-control" value="${today()}"></div>
+      <div class="form-group full-span"><label class="form-label">السبب</label><input id="lv-reason" class="form-control"></div></div>`,
+      footerHtml: `<button class="btn btn-primary" id="lv-save">إرسال الطلب</button>` });
+    document.getElementById("lv-save").onclick = async () => {
+      await addDoc(collection(db, "leave_requests"), {
+        employeeId: document.getElementById("lv-emp").value,
+        from: document.getElementById("lv-from").value, to: document.getElementById("lv-to").value,
+        reason: document.getElementById("lv-reason").value.trim(), status: "pending",
+        actorEmail: getAccessState().email, createdAt: serverTimestamp() });
+      closeModal(); await loadEnterprise(); renderMain(container, ctx);
+    };
+  });
+  container.querySelectorAll("[data-leave-ok],[data-leave-no]").forEach((b) => b.onclick = async () => {
+    const id = b.getAttribute("data-leave-ok") || b.getAttribute("data-leave-no");
+    const ok = b.hasAttribute("data-leave-ok");
+    await updateDoc(doc(db, "leave_requests", id), { status: ok ? "approved" : "rejected", decidedBy: getAccessState().email });
+    await logAudit(ok ? "leave_approve" : "leave_reject", "leave", id, ok ? "اعتماد إجازة" : "رفض إجازة");
+    await loadEnterprise(); renderMain(container, ctx);
+  });
+  container.querySelector("#btn-att-csv")?.addEventListener("click", () =>
+    downloadCsv("attendance.csv", [["الموظف", "التاريخ", "الحالة", "ملاحظة"],
+      ...state.attendance.map((a) => [empName(a.employeeId), a.date, ATT_STATUSES[a.status] || a.status, a.note || ""])]));
+}
+
+function renderTasks() {
+  const overdue = state.tasks.filter((t) => t.status !== "done" && t.due && t.due < today());
+  const pendingLeaves = state.leaves.filter((l) => l.status === "pending").length;
+  return `
+  ${(overdue.length || pendingLeaves) ? `<div class="alert-box alert-warning" style="margin-bottom:12px">
+    إشعارات داخلية: ${overdue.length} مهمة متأخرة${pendingLeaves ? ` • ${pendingLeaves} طلب إجازة بانتظار الاعتماد` : ""}</div>` : ""}
+  <div style="margin-bottom:12px">${can("tasks.create") ? `<button class="btn btn-primary btn-sm" id="btn-task-new"><i data-lucide="list-plus"></i><span>مهمة جديدة</span></button>` : ""}</div>
+  ${state.tasks.length ? state.tasks.map((t) => `
+    <div class="slim-card glass-card"><div class="slim-body">
+      <div class="slim-title">${escapeHtml(t.title || "")}</div>
+      <div class="slim-sub">${escapeHtml(t.assigneeName || t.assigneeEmail || "")}${t.due ? ` • تستحق ${escapeHtml(t.due)}` : ""} • ${TASK_STATUSES[t.status] || t.status}${t.priority === "high" ? " • أولوية عالية" : ""}</div>
+    </div>
+    ${can("tasks.edit") && t.status !== "done" ? `<button class="btn btn-ghost btn-sm" data-task-done="${t.id}">إنجاز</button>` : ""}
+    ${can("tasks.delete") ? `<button class="btn btn-ghost btn-sm" data-task-del="${t.id}">حذف</button>` : ""}</div>`).join("")
+    : `<div class="glass-card empty-state"><p>لا مهام بعد.</p></div>`}`;
+}
+function bindTasks(container, ctx) {
+  container.querySelector("#btn-task-new")?.addEventListener("click", () => {
+    openModal({ title: "مهمة جديدة", icon: "list-plus", bodyHtml: `<div class="form-grid">
+      <div class="form-group full-span"><label class="form-label">العنوان *</label><input id="tk-title" class="form-control"></div>
+      <div class="form-group"><label class="form-label">المسند إليه (الاسم أو البريد)</label><input id="tk-assignee" class="form-control"></div>
+      <div class="form-group"><label class="form-label">الاستحقاق</label><input type="date" id="tk-due" class="form-control"></div>
+      <div class="form-group"><label class="form-label">الأولوية</label><select id="tk-pri" class="form-control">
+        <option value="normal">عادية</option><option value="high">عالية</option></select></div></div>`,
+      footerHtml: `<button class="btn btn-primary" id="tk-save">حفظ</button>` });
+    document.getElementById("tk-save").onclick = async () => {
+      const title = document.getElementById("tk-title").value.trim();
+      if (!title) return showToast("عنوان المهمة إلزامي.", "warning");
+      await addDoc(collection(db, "tasks"), { title,
+        assigneeName: document.getElementById("tk-assignee").value.trim(),
+        due: document.getElementById("tk-due").value,
+        priority: document.getElementById("tk-pri").value, status: "open",
+        createdBy: getAccessState().email, createdAt: serverTimestamp() });
+      await logAudit("task_create", "task", "", `مهمة: ${title}`);
+      closeModal(); await loadEnterprise(); renderMain(container, ctx);
+    };
+  });
+  container.querySelectorAll("[data-task-done]").forEach((b) => b.onclick = async () => {
+    await updateDoc(doc(db, "tasks", b.getAttribute("data-task-done")), { status: "done", doneBy: getAccessState().email });
+    await loadEnterprise(); renderMain(container, ctx);
+  });
+  container.querySelectorAll("[data-task-del]").forEach((b) => b.onclick = async () => {
+    if (!await confirmAction({ title: "حذف مهمة", message: "حذف هذه المهمة نهائياً؟" })) return;
+    await deleteDoc(doc(db, "tasks", b.getAttribute("data-task-del")));
+    await loadEnterprise(); renderMain(container, ctx);
+  });
+}
+
+async function loadReports() {
+  const grab = async (name, perm, lim = 300) => perm
+    ? (await getDocs(query(collection(db, name), limit(lim))).catch(() => ({ docs: [] }))).docs.map((d) => ({ id: d.id, ...d.data() }))
+    : [];
+  [state.repOrders, state.repSubs, state.repBooks, state.repEntries, state.repItems] = await Promise.all([
+    grab("orders", can("orders.view")), grab("subscription_orders", can("subscriptions.view")),
+    grab("books", can("books.view")), grab("accounting_entries", can("accounting.view_reports"), 500),
+    grab("inventory_items", can("inventory.view"))]);
+  await loadEnterprise();
+}
+function renderReports() {
+  const orders = state.repOrders || [], subs = state.repSubs || [], books = state.repBooks || [];
+  const entries = state.repEntries || [], items = state.repItems || [];
+  const sales = orders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const fin = summarizeEntries(entries);
+  const low = items.filter((i) => isLowStock(i)).length;
+  const card = (t, v, sub = "") => `<div class="glass-card section-card"><h3>${t}</h3><p style="font-size:1.5rem;font-weight:800">${v}</p><small>${sub}</small></div>`;
+  return `<div style="margin-bottom:12px">${can("reports.export") ? `<button class="btn btn-primary btn-sm" id="btn-rep-csv"><i data-lucide="download"></i><span>تصدير تقرير CSV</span></button>` : ""}</div>
+  <div class="form-grid">
+    ${can("orders.view") ? card("المبيعات/الطلبات", orders.length, `إجمالي ${sales.toLocaleString("en-US")}`) : ""}
+    ${can("subscriptions.view") ? card("طلبات الاشتراك", subs.length) : ""}
+    ${can("books.view") ? card("الكتب", books.length, `منشور ${books.filter((b) => b.published !== false).length}`) : ""}
+    ${can("accounting.view_reports") ? card("المالية", fin.net.toLocaleString("en-US"), `دخل ${fin.income.toLocaleString("en-US")} • مصروف ${fin.expense.toLocaleString("en-US")}`) : ""}
+    ${can("inventory.view") ? card("المخزون", items.length, `قرب النفاد ${low}`) : ""}
+    ${card("الموظفون والمهام", state.employees.length, `مهام مفتوحة ${state.tasks.filter((t) => t.status !== "done").length} • إجازات معلقة ${state.leaves.filter((l) => l.status === "pending").length}`)}
+  </div>`;
+}
+function bindReports(container) {
+  container.querySelector("#btn-rep-csv")?.addEventListener("click", () => {
+    const rows = [["القسم", "القيمة"]];
+    if (can("orders.view")) rows.push(["الطلبات", (state.repOrders || []).length]);
+    if (can("subscriptions.view")) rows.push(["طلبات الاشتراك", (state.repSubs || []).length]);
+    if (can("books.view")) rows.push(["الكتب", (state.repBooks || []).length]);
+    if (can("inventory.view")) rows.push(["أصناف المخزون", (state.repItems || []).length]);
+    rows.push(["الموظفون", state.employees.length], ["مهام مفتوحة", state.tasks.filter((t) => t.status !== "done").length]);
+    downloadCsv("safaqat-report.csv", rows);
   });
 }

@@ -45,7 +45,16 @@ export const FEATURE_CATALOG = [
     desc: "إرسال قالب واحد لعدة عملاء دفعة واحدة. مطفأ افتراضياً؛ يحتاج صلاحية notifications.bulk فوق المفتاح." },
   { key: "kontrol.attendance", scope: "kontrol", critical: false, defaultOn: false,
     label: "الحضور والإجازات",
-    desc: "محجوز للمستقبل؛ لا واجهة له بعد، والمفتاح جاهز حتى لا يُبنى بلا مفتاح." },
+    desc: "تسجيل حضور/انصراف وغياب وطلبات إجازة واعتمادها داخل النظام الداخلي." },
+  { key: "kontrol.tasks", scope: "kontrol", critical: false, defaultOn: false,
+    label: "المهام والإشعارات الداخلية",
+    desc: "مهام مسندة للفريق بأولويات ومواعيد، وإشعارات داخلية بالمهام والإجازات ونقص المخزون." },
+  { key: "kontrol.reports", scope: "kontrol", critical: false, defaultOn: false,
+    label: "تقارير المؤسسة",
+    desc: "تقارير مبيعات وطلبات واشتراكات ومخزون ومالية مجمعة مع تصدير CSV، كل قسم بصلاحيته." },
+  { key: "kontrol.assistant", scope: "kontrol", critical: false, defaultOn: true,
+    label: "مساعد الكنترول الذكي",
+    desc: "يدل الموظفين والإدارة على أي إعداد بأي صيغة وينفذ ضمن صلاحية كل مستخدم فقط." },
 
   // --- الواجهات العامة: الجديد مطفأ، والقائم مفعّل ---
   { key: "contracts.tab", scope: "public", critical: false, defaultOn: false,
@@ -205,6 +214,16 @@ export const PERMISSION_CATALOG = [
   { module: "employees", label: "الموظفون", actions: [
     A("view", "عرض"), A("create", "إنشاء"), A("edit", "تعديل"),
     A("deactivate", "إنهاء/تعطيل"), A("pay_salary", "صرف راتب")
+  ]},
+  { module: "attendance", label: "الحضور والإجازات", actions: [
+    A("view", "عرض"), A("record", "تسجيل حضور/غياب"), A("request_leave", "طلب إجازة"),
+    A("approve_leave", "اعتماد/رفض الإجازات"), A("export", "تصدير")
+  ]},
+  { module: "tasks", label: "المهام والإشعارات الداخلية", actions: [
+    A("view", "عرض"), A("create", "إنشاء وإسناد"), A("edit", "تعديل/إكمال"), A("delete", "حذف")
+  ]},
+  { module: "reports", label: "تقارير المؤسسة", actions: [
+    A("view", "عرض التقارير"), A("export", "تصدير CSV")
   ]},
   { module: "notifications", label: "مركز تحديثات العملاء", actions: [
     A("view", "عرض المركز والعملاء"), A("send_email", "إرسال تحديث بالبريد"),
