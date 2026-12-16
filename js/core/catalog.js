@@ -58,6 +58,9 @@ export const FEATURE_CATALOG = [
   { key: "kontrol.assistant", scope: "kontrol", critical: false, defaultOn: true,
     label: "مساعد الكنترول الذكي",
     desc: "يدل الموظفين والإدارة على أي إعداد بأي صيغة وينفذ ضمن صلاحية كل مستخدم فقط." },
+  { key: "kontrol.app_notifications", scope: "kontrol", critical: false, defaultOn: true,
+    label: "إشعارات تطبيق صاد SAAD",
+    desc: "وحدة إرسال إشعارات عامة لمستخدمي تطبيق صاد عبر FCM من الجسر، بصورة ورابط وسجل إرسال، وإشعار تلقائي عند نشر كتاب جديد. لا تظهر إلا لمن مُنح صلاحية app.notify صراحةً أو المطور؛ إطفاؤها يخفي الوحدة ويوقف الإشعار التلقائي دون حذف السجل." },
 
   // --- الواجهات العامة: الجديد مطفأ، والقائم مفعّل ---
   { key: "contracts.tab", scope: "public", critical: false, defaultOn: true,
@@ -245,6 +248,12 @@ export const PERMISSION_CATALOG = [
     A("alerts_edit", "تحرير مستلمي التنبيهات الداخلية وإغلاقها"),
     A("alerts_test", "إرسال اختبار تنبيه داخلي")
   ]},
+  // إشعارات تطبيق صاد: قابلة للمنح صراحةً (للمديرة مثلاً) لكنها ليست
+  // من افتراضي «إدارة الدار» ولا من قالب مدير التشغيل؛ الإرسال العام
+  // لكل مستخدمي التطبيق فعل حساس يُمنح بقرار منفرد فقط.
+  { module: "app", label: "تطبيق صاد SAAD", actions: [
+    A("notify", "إرسال إشعارات التطبيق العامة ورؤية سجلها وحالة FCM")
+  ]},
   { module: "settings", label: "إعدادات التشغيل", actions: [
     A("view", "عرض"), A("edit", "تعديل الواتساب والأقسام والصفحات"),
     A("currency", "إدارة عملة المتجر وأسعار التحويل"),
@@ -293,12 +302,15 @@ export function sanitizePermissions(perms) {
 /**
  * صلاحيات دور «إدارة الدار» الافتراضية: كل وحدات العمل عدا
  * منح الصلاحيات ومفاتيح الميزات (مطور فقط) والمحاسبة
- * (رؤية المديرة للمحاسبة قرار أحمد لم يُحسم؛ تُمنح صراحةً في وثيقتها إن قرر).
+ * (رؤية المديرة للمحاسبة قرار أحمد لم يُحسم؛ تُمنح صراحةً في وثيقتها إن قرر)
+ * وإشعارات تطبيق صاد app.notify (تُمنح للمديرة صراحةً في وثيقتها فقط،
+ * لا افتراضياً أبداً).
  */
 export function adminDefaultPermissions() {
   const out = {};
   for (const key of GRANTABLE_PERMISSION_KEYS) {
     if (key.startsWith("accounting.")) continue;
+    if (key === "app.notify") continue;
     out[key] = true;
   }
   return out;
@@ -325,7 +337,8 @@ export const PERMISSION_TEMPLATES = [
     "accounting.export", "orders.view", "orders.export", "inventory.view", "inventory.export"
   ]},
   { id: "operations_manager", label: "مدير تشغيل", permissions: [
-    ...GRANTABLE_PERMISSION_KEYS.filter((k) => !k.startsWith("accounting."))
+    // app.notify لا تدخل أي قالب: تُمنح منفردةً صراحةً فقط
+    ...GRANTABLE_PERMISSION_KEYS.filter((k) => !k.startsWith("accounting.") && k !== "app.notify")
   ]}
 ];
 

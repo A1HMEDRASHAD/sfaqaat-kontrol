@@ -151,6 +151,40 @@ export async function saveLinkPreviewViaBridge({ ogImageUrl, ogImageKey = "" } =
   });
 }
 
+/* ============================================================================
+ * إشعارات تطبيق صاد SAAD عبر الجسر (FCM خادمياً؛ لا مفتاح في المتصفح).
+ * الوحدة لمن مُنح app.notify أو المطور، والجسر يفرض الصلاحية خادمياً أيضاً.
+ * ========================================================================== */
+
+/** حالة FCM عند الجسر: GET /app/notifications/status */
+export async function fetchAppNotificationStatus() {
+  return await authorizedFetch("/app/notifications/status", { method: "GET" });
+}
+
+/** سجل إرسال إشعارات التطبيق: GET /app/notifications/log?limit= */
+export async function fetchAppNotificationLog(limit = 100) {
+  const n = Math.min(200, Math.max(1, Number(limit) || 100));
+  return await authorizedFetch(`/app/notifications/log?limit=${n}`, { method: "GET" });
+}
+
+/** إرسال عام لكل مستخدمي التطبيق: POST /app/notifications/broadcast */
+export async function sendAppBroadcast(payload) {
+  return await authorizedFetch("/app/notifications/broadcast", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {})
+  });
+}
+
+/** إشعار كتاب جديد/محول لمنشور: POST /app/notifications/new-book */
+export async function notifyNewBookViaBridge(payload) {
+  return await authorizedFetch("/app/notifications/new-book", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload || {})
+  });
+}
+
 export async function deleteFromBridge(key) {
   if (!key) return;
   return await authorizedFetch("/delete", {

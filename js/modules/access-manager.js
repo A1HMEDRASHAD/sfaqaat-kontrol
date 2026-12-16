@@ -139,7 +139,7 @@ function openGrantModal(account, container, ctx) {
           <label class="form-label">الدور</label>
           <select id="acc-role" class="form-control">
             <option value="staff" ${account?.role !== "admin" ? "selected" : ""}>موظف — فقط ما يُمنح فعلاً بفعل</option>
-            <option value="admin" ${account?.role === "admin" ? "selected" : ""}>إدارة الدار — وحدات العمل عدا المحاسبة والمنح والمفاتيح</option>
+            <option value="admin" ${account?.role === "admin" ? "selected" : ""}>إدارة الدار — وحدات العمل عدا المحاسبة وإشعارات صاد والمنح والمفاتيح</option>
           </select>
         </div>
       </div>

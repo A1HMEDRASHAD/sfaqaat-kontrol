@@ -50,6 +50,24 @@ const AVAILABILITY_MODES = {
   paper_out_of_stock: { label: "نفد الورقي (متاح بالتطبيق)", cls: "badge-warning" }
 };
 
+/**
+ * إشعار صاد التلقائي عند نشر كتاب جديد أو تحويله لمنشور فقط.
+ * الإكسسوارات مجموعة مستقلة ولا تمر من هنا أبداً. لا يعطّل حفظ الكتاب:
+ * فشله يُعلَم به بتحذير منفصل، والكتاب يبقى منشوراً كما حُفظ.
+ */
+async function autoNotifyNewBook(book, opts) {
+  try {
+    const m = await import("./app-notifications.js");
+    const result = await m.notifyNewBookPublished(book, opts);
+    if (result?.attempted && !result.ok) {
+      showToast(`نُشر الكتاب، لكن إشعار تطبيق صاد لم يكتمل${result.error ? `: ${result.error}` : ""}. راجع «النظام ← إشعارات صاد».`, "warning");
+    }
+    return result;
+  } catch (_) {
+    return { attempted: true, ok: false, status: "failed" };
+  }
+}
+
 const PAGE_SIZE = 24;
 
 let state = {
@@ -965,6 +983,8 @@ function openBookWizardModal(book, container, ctx) {
     btnSave.disabled = true;
 
     try {
+      let savedBookId = isEdit ? book.id : "";
+      const wasPublished = isEdit ? book.published !== false : false;
       if (isEdit) {
         await updateDoc(doc(db, "books", book.id), payload);
         // بعد نجاح الحفظ فقط: احذف النسخ السابقة إن تغيّر مفتاحها،
@@ -985,8 +1005,14 @@ function openBookWizardModal(book, container, ctx) {
           createdAt: serverTimestamp()
         });
         state.selectedId = ref.id;
+        savedBookId = ref.id;
         await logAudit("create_book", "book", ref.id, `نشر كتاب ${title}`);
       }
+      // كتاب جديد منشور، أو مخفي حُوّل لمنشور بالتعديل: إشعار صاد تلقائياً
+      await autoNotifyNewBook(
+        { id: savedBookId, title, authorName: selectedAuthorName, coverUrl: payload.coverUrl, published },
+        { isNew: !isEdit, wasPublished }
+      );
 
       await registerTagsToIndex(selectedTags);
       clearFormDraft(draftKey);
@@ -1081,8 +1107,18 @@ async function handleBulkBooks(publish, container, ctx) {
   const results = await Promise.allSettled(books.map(async (book) => {
     await updateDoc(doc(db, "books", book.id), { published: publish, updatedAt: serverTimestamp() });
     await logAudit("toggle_book", "book", book.id, `${publish ? "نشر" : "إخفاء"} جماعي ${book.title}`);
+    return book;
   }));
   const failed = results.filter((r) => r.status === "rejected").length;
+  if (publish) {
+    // إشعار صاد لمن كان مخفياً فقط؛ المنشور أصلاً لا يُعاد إشعاره
+    const converted = results
+      .filter((r) => r.status === "fulfilled" && r.value.published === false)
+      .map((r) => r.value);
+    for (const book of converted) {
+      await autoNotifyNewBook({ ...book, published: true }, { isNew: false, wasPublished: false });
+    }
+  }
   state.selectedIds.clear();
   showToast(failed ? `تم مع فشل ${failed} من ${books.length}.` : `تم ${publish ? "نشر" : "إخفاء"} ${books.length} كتاب.`, failed ? "warning" : "success");
   await loadInitialData(true);
@@ -1122,6 +1158,9 @@ async function handleToggleBook(book, container, ctx) {
   await updateDoc(doc(db, "books", book.id), { published: next, updatedAt: serverTimestamp() });
   await logAudit("toggle_book", "book", book.id, `${next ? "إظهار" : "إخفاء"} ${book.title}`);
   showToast("تم تحديث حالة الكتاب.", "success");
+  if (next) {
+    await autoNotifyNewBook({ ...book, published: true }, { isNew: false, wasPublished: false });
+  }
   await loadInitialData(true);
   renderCurrent(container, ctx);
 }

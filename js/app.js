@@ -49,6 +49,7 @@ import * as InternalSystem from "./modules/internal-system.js";
 import * as FeaturesManager from "./modules/features-manager.js";
 import * as AccessManager from "./modules/access-manager.js";
 import * as CustomerUpdates from "./modules/customer-updates.js";
+import * as AppNotifications from "./modules/app-notifications.js";
 import * as SettingsCenter from "./modules/settings-center.js";
 import { kontrolFeatureVisible } from "./core/features.js";
 import { uploadToBridge } from "./core/bridge-client.js";
@@ -250,6 +251,14 @@ const DOCK_GROUPS = [
           (kontrolFeatureVisible("kontrol.tasks") && can("tasks.view")) ||
           (kontrolFeatureVisible("kontrol.reports") && can("reports.view")),
         module: InternalSystem
+      },
+      {
+        id: "app-notifications",
+        label: "إشعارات صاد",
+        subtitle: "إشعار عام لمستخدمي تطبيق SAAD بصورة ورابط، وحالة FCM وسجل الإرسال",
+        icon: "bell-ring",
+        allowed: () => kontrolFeatureVisible("kontrol.app_notifications") && can("app.notify"),
+        module: AppNotifications
       },
       {
         id: "features",
@@ -663,7 +672,7 @@ onAuthStateChanged(auth, async (user) => {
     // رابط عميق من بريد التنبيه الداخلي: ?view=orders|subscriptions|customer-updates&focus=<id>
     const deep = new URLSearchParams(window.location.search);
     const deepView = deep.get("view");
-    if (["orders", "subscriptions", "customer-updates"].includes(deepView)) {
+    if (["orders", "subscriptions", "customer-updates", "app-notifications"].includes(deepView)) {
       await navigateTo(deepView, { focusId: deep.get("focus") || undefined });
     } else {
       await navigateTo("home");

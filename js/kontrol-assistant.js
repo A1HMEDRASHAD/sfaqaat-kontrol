@@ -82,7 +82,7 @@ const ROUTE_GROUP = {
   accessories: "content", contracts: "content", orders: "sales",
   subscriptions: "sales", "customer-updates": "sales", coupons: "sales",
   events: "sales", distribution: "sales", settings: "system", "settings-center": "system", team: "system",
-  internal: "system", features: "system", access: "system", "dev-studio": "system"
+  internal: "system", "app-notifications": "system", features: "system", access: "system", "dev-studio": "system"
 };
 function navigate(route) {
   const pill = document.querySelector(`[data-subtab-id="${route}"]`);

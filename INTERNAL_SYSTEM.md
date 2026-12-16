@@ -15,6 +15,7 @@
 | المهام والإشعارات | `kontrol.tasks` (مفعّل) | `tasks` |
 | تقارير المؤسسة | `kontrol.reports` (مفعّل) | قراءة فقط من المجموعات أعلاه + `orders`/`subscription_orders`/`books` بصلاحية كل قسم |
 | الصلاحيات | — (للمطور وحده) | `staff_accounts/{email}`، `audit_logs` |
+| إشعارات تطبيق صاد | `kontrol.app_notifications` (مفعّل) + صلاحية `app.notify` | عبر الجسر فقط: `GET /app/notifications/status`، `GET /app/notifications/log`، `POST /app/notifications/send`، `POST /app/notifications/new-book` |
 
 المعرّفات الحتمية تمنع الازدواج: حضور واحد لكل موظف/يوم (إعادة التسجيل
 تحديث)، وصرف راتب واحد لكل موظف/شهر. صرف الراتب وقيد الرواتب المحاسبي
@@ -28,9 +29,14 @@
 export/manage_accounts)، `employees.*` (view/create/edit/deactivate/
 pay_salary/export)، `attendance.*` (view/record/request_leave/
 approve_leave/export)، `tasks.*` (view/create/edit/delete)،
-`reports.*` (view/export). منح الصلاحيات ومفاتيح الميزات للمطور وحده
+`reports.*` (view/export)، `app.notify` (إشعارات تطبيق صاد العامة وسجلها
+وحالة FCM). منح الصلاحيات ومفاتيح الميزات للمطور وحده
 ولا تُمنح لبريد (`devOnly`). دور «إدارة الدار» يأخذ وحدات العمل عدا
-المحاسبة، والسحب الصريح (`false`) يغلب الافتراضي.
+المحاسبة و`app.notify` — الأخيرة قابلة للمنح للمديرة صراحةً في وثيقتها
+فقط، ليست افتراضية ولا في أي قالب — والسحب الصريح (`false`) يغلب الافتراضي.
+عند نشر كتاب جديد أو تحويله لمنشور (حفظ/تبديل/جماعي) يستدعي الكنترول
+`POST /app/notifications/new-book` تلقائياً؛ الإكسسوارات لا تُشعَر أبداً،
+وفشل الإشعار لا يلغي نشر الكتاب بل يُعلَن بتحذير.
 
 ## ما لا يكمله الكود هنا (يحتاج قواعد/أسرار/جسراً)
 
