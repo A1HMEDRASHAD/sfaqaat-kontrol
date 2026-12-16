@@ -44,6 +44,7 @@ import {
   formatBytes,
   formatDateArabic
 } from "../core/ui.js";
+import { paymentsTabHtml, bindPaymentsTab } from "./payments-manager.js";
 
 const LABEL_FIELDS = {
   appName: "اسم التطبيق الجذري (حالياً: ص)",
@@ -65,11 +66,10 @@ const LABEL_FIELDS = {
 };
 
 let state = {
-  tab: "branding", // branding | labels | seo | accounts | storage
+  tab: "branding", // branding | labels | seo | accounts | payments | storage
   devAccounts: [],
   adminAccounts: [],
   releases: [],
-  devSecrets: {},
   storageStats: null,
   storageFiles: [],
   storagePrefix: "",
@@ -99,14 +99,12 @@ export async function render(container, ctx = {}) {
 
 async function loadTabData() {
   if (state.tab === "accounts") {
-    const [dSnap, aSnap, secSnap] = await Promise.all([
+    const [dSnap, aSnap] = await Promise.all([
       getDocs(collection(db, "dev_accounts")).catch(() => ({ docs: [] })),
-      getDocs(collection(db, "admin_accounts")).catch(() => ({ docs: [] })),
-      getDoc(doc(db, "settings", "dev_studio")).catch(() => null)
+      getDocs(collection(db, "admin_accounts")).catch(() => ({ docs: [] }))
     ]);
     state.devAccounts = dSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
     state.adminAccounts = aSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
-    state.devSecrets = secSnap?.exists() ? secSnap.data() : {};
   } else if (state.tab === "storage") {
     const [relSnap, health, statsRes, filesRes] = await Promise.all([
       getDocs(collection(db, "app_releases")).catch(() => ({ docs: [] })),
@@ -140,6 +138,9 @@ function renderView(container, ctx) {
       <button type="button" class="filter-pill ${state.tab === "accounts" ? "active" : ""}" data-dev-tab="accounts">
         الحسابات والتشغيل والصيانة
       </button>
+      <button type="button" class="filter-pill ${state.tab === "payments" ? "active" : ""}" data-dev-tab="payments">
+        الدفع: عند الاستلام + إلكتروني
+      </button>
       <button type="button" class="filter-pill ${state.tab === "storage" ? "active" : ""}" data-dev-tab="storage">
         التحديث الداخلي وخزنة R2
       </button>
@@ -149,6 +150,7 @@ function renderView(container, ctx) {
     ${state.tab === "labels" ? renderLabelsTab() : ""}
     ${state.tab === "seo" ? renderSeoTab() : ""}
     ${state.tab === "accounts" ? renderAccountsRuntimeTab() : ""}
+    ${state.tab === "payments" ? paymentsTabHtml() : ""}
     ${state.tab === "storage" ? renderStorageReleasesTab() : ""}
   `;
 
@@ -164,6 +166,7 @@ function renderView(container, ctx) {
   if (state.tab === "labels") bindLabelsTab(container, ctx);
   if (state.tab === "seo") bindSeoTab(container, ctx);
   if (state.tab === "accounts") bindAccountsRuntimeTab(container, ctx);
+  if (state.tab === "payments") bindPaymentsTab(container, ctx, () => renderView(container, ctx));
   if (state.tab === "storage") bindStorageReleasesTab(container, ctx);
 
   refreshIcons(container);
@@ -629,7 +632,6 @@ function bindSeoTab(container, ctx) {
 
 function renderAccountsRuntimeTab() {
   const rt = AppStore.runtimeSettings;
-  const sec = state.devSecrets || {};
 
   return `
     <div class="two-col-grid">
@@ -680,7 +682,7 @@ function renderAccountsRuntimeTab() {
           </div>
           <div class="form-group full-span"><label class="form-label">رسالة الصيانة</label><input type="text" id="rt-m-msg" class="form-control" value="${escapeHtml(rt.maintenanceMessage || "")}" /></div>
           <div class="form-group">
-            <label class="form-label">دفع المتجر</label>
+            <label class="form-label">دفع المتجر (وضع قديم — المفاتيح الجديدة في تبويبة الدفع)</label>
             <select id="rt-p-web" class="form-control">
               <option value="whatsapp_cod" ${rt.paymentModeWeb === "whatsapp_cod" ? "selected" : ""}>واتساب / عند الاستلام</option>
               <option value="gateway_live" ${rt.paymentModeWeb === "gateway_live" ? "selected" : ""}>بوابة دفع إلكترونية</option>
@@ -694,12 +696,9 @@ function renderAccountsRuntimeTab() {
       </section>
 
       <section class="glass-card section-card">
-        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="plug"></i><span>مفاتيح بوابة الدفع المستقبلية</span></h3>
-        <div class="form-grid">
-          <div class="form-group full-span"><label class="form-label">المزود (Paymob / Tap / Moyasar)</label><input type="text" id="gw-prov" class="form-control ltr-text" value="${escapeHtml(sec.gatewayProvider || "")}" /></div>
-          <div class="form-group full-span"><label class="form-label">المفتاح العام (Public Key)</label><input type="text" id="gw-pub" class="form-control ltr-text" value="${escapeHtml(sec.gatewayPublicKey || "")}" /></div>
-          <div class="form-group full-span"><label class="form-label">Integration ID</label><input type="text" id="gw-int" class="form-control ltr-text" value="${escapeHtml(sec.gatewayIntegrationId || "")}" /></div>
-        </div>
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="credit-card"></i><span>الدفع: عند الاستلام + إلكتروني</span></h3>
+        <p class="form-hint" style="margin-bottom:10px;">مفتاحا الدفع عند الاستلام والدفع الإلكتروني PayPal جنباً لجنب في تبويبة «الدفع» بالأعلى، مع تهيئتهما العامة. لا مفاتيح سرّية في الكنترول: سرّ الوسيط في بيئة الجسر وحده.</p>
+        <button type="button" class="btn btn-primary" data-goto-payments>فتح إعدادات الدفع</button>
       </section>
     </div>
 
@@ -710,6 +709,11 @@ function renderAccountsRuntimeTab() {
 }
 
 function bindAccountsRuntimeTab(container, ctx) {
+  container.querySelector("[data-goto-payments]")?.addEventListener("click", async () => {
+    state.tab = "payments";
+    await loadTabData();
+    renderView(container, ctx);
+  });
   container.querySelectorAll("[data-del-dev]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const email = btn.getAttribute("data-del-dev");
@@ -743,12 +747,6 @@ function bindAccountsRuntimeTab(container, ctx) {
       paymentModeWeb: container.querySelector("#rt-p-web").value,
       defaultMaxDevices
     });
-    await setDoc(doc(db, "settings", "dev_studio"), {
-      gatewayProvider: container.querySelector("#gw-prov").value.trim(),
-      gatewayPublicKey: container.querySelector("#gw-pub").value.trim(),
-      gatewayIntegrationId: container.querySelector("#gw-int").value.trim(),
-      updatedAt: serverTimestamp()
-    }, { merge: true });
     await logAudit("update_runtime", "settings", "runtime", "تحديث إعدادات التشغيل");
     showToast("تم حفظ إعدادات التشغيل.", "success");
   });

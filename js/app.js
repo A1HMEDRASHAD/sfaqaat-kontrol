@@ -40,6 +40,11 @@ import * as CouponsBundles from "./modules/coupons-bundles.js";
 import * as EventsDistribution from "./modules/events-distribution.js";
 import * as TeamSupport from "./modules/team-support.js";
 import * as DevStudio from "./modules/dev-studio.js";
+import * as ContractsManager from "./modules/contracts-manager.js";
+import * as InternalSystem from "./modules/internal-system.js";
+import * as FeaturesManager from "./modules/features-manager.js";
+import * as AccessManager from "./modules/access-manager.js";
+import { kontrolFeatureVisible } from "./core/features.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
 hydrateFromLocalCache();
@@ -127,6 +132,14 @@ const DOCK_GROUPS = [
         allowed: () => can("books"),
         module: BooksManager,
         defaultCtx: { initialTab: "accessories" }
+      },
+      {
+        id: "contracts",
+        label: "التعاقدات",
+        subtitle: "نشر تعاقدات الدار مرتبطة بالكتاب والكاتب",
+        icon: "file-signature",
+        allowed: () => kontrolFeatureVisible("kontrol.contracts") && can("contracts.view"),
+        module: ContractsManager
       }
     ]
   },
@@ -200,6 +213,33 @@ const DOCK_GROUPS = [
         icon: "users",
         allowed: () => isAdminOrDev() || can("support") || can("reviews"),
         module: TeamSupport
+      },
+      {
+        id: "internal",
+        label: "النظام الداخلي",
+        subtitle: "المخزون والمحاسبة والموظفون خلف مفاتيح وصلاحيات",
+        icon: "building-2",
+        allowed: () =>
+          (kontrolFeatureVisible("kontrol.inventory") && can("inventory.view")) ||
+          (kontrolFeatureVisible("kontrol.accounting") && can("accounting.view")) ||
+          (kontrolFeatureVisible("kontrol.employees") && can("employees.view")),
+        module: InternalSystem
+      },
+      {
+        id: "features",
+        label: "الميزات",
+        subtitle: "إخفاء وإظهار كل ميزة كبيرة بضغطة زر",
+        icon: "toggle-right",
+        allowed: () => isDeveloper(),
+        module: FeaturesManager
+      },
+      {
+        id: "access",
+        label: "الصلاحيات",
+        subtitle: "منح الكنترول بالبريد بصلاحية لكل فعل وإيقاف فوري",
+        icon: "shield-check",
+        allowed: () => isDeveloper(),
+        module: AccessManager
       },
       {
         id: "dev-studio",
@@ -542,7 +582,8 @@ document.getElementById("btn-logout")?.addEventListener("click", async () => {
 });
 
 onAuthStateChanged(auth, async (user) => {
-  loadGlobalSettings().catch(() => {});
+  // الإعدادات ومفاتيح الميزات قبل رسم التبويبات حتى لا تظهر وحدة مخفية لحظةً
+  const settingsReady = loadGlobalSettings().catch(() => {});
 
   if (!user) {
     if (els.btnGoogleLogin) els.btnGoogleLogin.disabled = false;
@@ -579,6 +620,7 @@ onAuthStateChanged(auth, async (user) => {
     refreshIcons(els.dashboardShell);
 
     loadCategoriesAndTags().catch(() => {});
+    await settingsReady;
     await navigateTo("home");
   } catch (err) {
     console.error("Boot error:", err);

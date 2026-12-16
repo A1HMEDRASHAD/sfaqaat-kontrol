@@ -1,0 +1,230 @@
+import { db, collection, getDocs } from "../core/firebase-client.js";
+import {
+  PERMISSION_CATALOG, PERMISSION_TEMPLATES, templatePermissions,
+  expandLegacyPermissions, sanitizePermissions, normalizeEmail
+} from "../core/catalog.js";
+import {
+  isDeveloper, grantAccess, setAccessActive, revokeAccess, PRIMARY_DEV_EMAIL
+} from "../core/permissions.js";
+import {
+  refreshIcons, escapeHtml, showToast, confirmAction, openModal, closeModal
+} from "../core/ui.js";
+
+/**
+ * شاشة «الصلاحيات» — للمطور وحده.
+ * لا وصول للكنترول إلا لأحمد ونازلي ومن يمنحه أحمد هنا ببريد:
+ * قوالب جاهزة بضغطة + تعديل كل فعل منفرداً + إيقاف فوري + سحب كامل.
+ * منح الصلاحيات ومفاتيح الميزات لا تظهر أصلاً في قائمة المنح.
+ */
+let state = { accounts: [] };
+
+export async function render(container, ctx = {}) {
+  if (!isDeveloper()) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>منح الصلاحيات للمطور وحده.</p></div>`;
+    refreshIcons(container);
+    return;
+  }
+  const snap = await getDocs(collection(db, "staff_accounts")).catch(() => ({ docs: [] }));
+  state.accounts = snap.docs
+    .map((d) => ({ email: d.id, ...d.data() }))
+    .filter((a) => a.email !== PRIMARY_DEV_EMAIL)
+    .sort((a, b) => (a.email || "").localeCompare(b.email || ""));
+  renderMain(container, ctx);
+}
+
+function permCount(account) {
+  return Object.keys(expandLegacyPermissions(account.permissions || {})).length;
+}
+
+function renderMain(container, ctx) {
+  ctx.restoreMainDock?.();
+  ctx.setHeadingActions?.(
+    `<button type="button" class="btn btn-primary btn-sm" id="btn-grant-top"><i data-lucide="user-plus"></i><span>منح ببريد</span></button>`
+  );
+
+  container.innerHTML = `
+    <div class="alert-box alert-info" style="margin-bottom:14px;">
+      الدخول مقصور عليك وعلى نازلي عبر حسابك، ومن تمنحه هنا ببريد موثّق.
+      الإيقاف فوري، وكل منح أو سحب يُسجَّل في سجل الرقابة.
+      منح الصلاحيات ومفاتيح الميزات لا تُمنح لأي بريد أبداً.
+    </div>
+    ${state.accounts.length === 0
+      ? `<div class="glass-card empty-state"><i data-lucide="shield-check"></i><p>لا حسابات ممنوحة بعد. أنت ونازلي فقط.</p></div>`
+      : `<div class="entity-cards-list">
+          ${state.accounts.map((a) => `
+            <article class="glass-card slim-card" data-open-access="${escapeHtml(a.email)}">
+              <div class="slim-thumb circle">${escapeHtml((a.name || a.email || "م").charAt(0))}</div>
+              <div class="slim-body">
+                <div class="slim-title">${escapeHtml(a.name || a.email)}</div>
+                <div class="slim-sub ltr-text" style="text-align:right;">${escapeHtml(a.email)}</div>
+                <div class="slim-meta">
+                  <span class="badge ${a.active !== false ? "badge-success" : "badge-danger"}">${a.active !== false ? "نشط" : "موقوف فوراً"}</span>
+                  <span class="badge badge-brand">${a.role === "admin" ? "إدارة الدار" : "موظف"}</span>
+                  <span class="badge badge-neutral">${escapeHtml(a.jobTitle || "بدون مسمى")} • ${permCount(a)} فعلاً ممنوحاً</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-left" class="slim-chevron"></i>
+            </article>`).join("")}
+        </div>`}
+  `;
+
+  document.getElementById("btn-grant-top")?.addEventListener("click", () => openGrantModal(null, container, ctx));
+  container.querySelectorAll("[data-open-access]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const account = state.accounts.find((a) => a.email === card.getAttribute("data-open-access"));
+      if (account) openGrantModal(account, container, ctx);
+    });
+  });
+  refreshIcons(container);
+}
+
+function permissionGroupsHtml(current) {
+  return PERMISSION_CATALOG
+    .map((group) => {
+      const grantable = group.actions.filter((a) => !a.devOnly);
+      if (grantable.length === 0) return "";
+      return `
+        <div class="perm-group">
+          <div class="perm-group-title">${escapeHtml(group.label)}</div>
+          <div class="perm-actions">
+            ${grantable.map((a) => {
+              const key = `${group.module}.${a.action}`;
+              return `<label class="perm-check">
+                <input type="checkbox" data-perm-key="${key}" ${current[key] ? "checked" : ""} />
+                <span>${escapeHtml(a.label)}</span>
+              </label>`;
+            }).join("")}
+          </div>
+        </div>`;
+    })
+    .join("");
+}
+
+function openGrantModal(account, container, ctx) {
+  const current = account ? expandLegacyPermissions(account.permissions || {}) : {};
+  openModal({
+    title: account ? `صلاحيات ${account.email}` : "منح صلاحيات ببريد",
+    icon: "shield-check",
+    size: "lg",
+    bodyHtml: `
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">البريد (حساب Google موثّق)</label>
+          <input type="email" id="acc-email" class="form-control ltr-text" dir="ltr"
+            value="${escapeHtml(account?.email || "")}" ${account ? "readonly" : ""} placeholder="name@example.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">الاسم</label>
+          <input type="text" id="acc-name" class="form-control" value="${escapeHtml(account?.name || "")}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">المسمى الوظيفي</label>
+          <input type="text" id="acc-job" class="form-control" value="${escapeHtml(account?.jobTitle || "")}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">الدور</label>
+          <select id="acc-role" class="form-control">
+            <option value="staff" ${account?.role !== "admin" ? "selected" : ""}>موظف — فقط ما يُمنح فعلاً بفعل</option>
+            <option value="admin" ${account?.role === "admin" ? "selected" : ""}>إدارة الدار — وحدات العمل عدا المحاسبة والمنح والمفاتيح</option>
+          </select>
+        </div>
+      </div>
+      <p class="form-hint" style="margin:10px 0 8px;">قالب جاهز بضغطة، ثم عدّل أي فعل منفرداً:</p>
+      <div class="template-row">
+        ${PERMISSION_TEMPLATES.map((t) => `
+          <button type="button" class="btn btn-ghost btn-sm" data-template="${t.id}">${escapeHtml(t.label)}</button>
+        `).join("")}
+        <button type="button" class="btn btn-ghost btn-sm" data-template="__none">تصفير الكل</button>
+      </div>
+      <div id="acc-perms">${permissionGroupsHtml(current)}</div>
+      ${account ? `
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+          <button type="button" class="btn ${account.active !== false ? "btn-danger" : "btn-primary"} btn-sm" id="btn-acc-toggle-active">
+            <i data-lucide="${account.active !== false ? "octagon-x" : "play"}"></i>
+            <span>${account.active !== false ? "إيقاف فوري" : "إعادة تفعيل"}</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-acc-revoke">
+            <i data-lucide="trash-2"></i><span>سحب كامل وحذف</span>
+          </button>
+        </div>` : ""}
+    `,
+    footerHtml: `
+      <button type="button" class="btn btn-ghost" id="btn-acc-cancel">تراجع</button>
+      <button type="button" class="btn btn-primary" id="btn-acc-save">
+        <i data-lucide="save"></i><span>${account ? "حفظ الصلاحيات" : "منح الصلاحيات"}</span>
+      </button>
+    `
+  });
+
+  const body = document.getElementById("modal-body");
+  body.querySelectorAll("[data-template]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-template");
+      const perms = id === "__none" ? {} : templatePermissions(id);
+      body.querySelectorAll("[data-perm-key]").forEach((cb) => {
+        cb.checked = perms[cb.getAttribute("data-perm-key")] === true;
+      });
+      showToast(id === "__none" ? "صُفّرت كل الأفعال." : "طُبّق القالب؛ عدّل أي فعل قبل الحفظ.", "info");
+    });
+  });
+
+  document.getElementById("btn-acc-cancel")?.addEventListener("click", closeModal);
+  document.getElementById("btn-acc-save")?.addEventListener("click", async () => {
+    const email = normalizeEmail(document.getElementById("acc-email").value);
+    if (!email) return showToast("اكتب بريداً صالحاً.", "warning");
+    const permissions = {};
+    body.querySelectorAll("[data-perm-key]").forEach((cb) => {
+      if (cb.checked) permissions[cb.getAttribute("data-perm-key")] = true;
+    });
+    try {
+      const diff = await grantAccess(email, {
+        name: document.getElementById("acc-name").value,
+        jobTitle: document.getElementById("acc-job").value,
+        role: document.getElementById("acc-role").value,
+        permissions: sanitizePermissions(permissions)
+      });
+      closeModal();
+      showToast(`حُفظت صلاحيات ${email} (+${diff.added.length} / -${diff.removed.length}).`, "success");
+      await render(container, ctx);
+    } catch (err) {
+      showToast(err?.message || "تعذر حفظ الصلاحيات.", "danger");
+    }
+  });
+
+  document.getElementById("btn-acc-toggle-active")?.addEventListener("click", async () => {
+    const suspend = account.active !== false;
+    const ok = await confirmAction({
+      title: suspend ? "إيقاف فوري" : "إعادة تفعيل",
+      message: suspend
+        ? `سيُقطع دخول ${account.email} عند أول تحقق تالٍ. متابعة؟`
+        : `إعادة تفعيل دخول ${account.email} بصلاحياته المحفوظة؟`,
+      danger: suspend
+    });
+    if (!ok) return;
+    try {
+      await setAccessActive(account.email, !suspend);
+      closeModal();
+      showToast(suspend ? "أُوقف فوراً." : "أُعيد تفعيله.", "success");
+      await render(container, ctx);
+    } catch (err) {
+      showToast(err?.message || "تعذر تنفيذ الإيقاف.", "danger");
+    }
+  });
+
+  document.getElementById("btn-acc-revoke")?.addEventListener("click", async () => {
+    const ok = await confirmAction({
+      title: "سحب كامل",
+      message: `حذف صلاحيات ${account.email} نهائياً؟ لا يمس هذا بياناته كموظف إن وجدت.`,
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await revokeAccess(account.email);
+      closeModal();
+      showToast("سُحبت الصلاحيات نهائياً.", "success");
+      await render(container, ctx);
+    } catch (err) {
+      showToast(err?.message || "تعذر السحب.", "danger");
+    }
+  });
+}

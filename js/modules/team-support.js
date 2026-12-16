@@ -138,7 +138,7 @@ function renderList(container, ctx) {
 
 function renderStaffCards() {
   if (state.staff.length === 0) {
-    return `<div class="glass-card empty-state"><i data-lucide="users"></i><p>لا حسابات موظفين قديمة. منح صلاحيات الكنترول موقوف؛ الدخول لأحمد ونازلي فقط.</p></div>`;
+    return `<div class="glass-card empty-state"><i data-lucide="users"></i><p>لا حسابات ممنوحة بعد. الدخول لأحمد ونازلي فقط، والمنح بالبريد من شاشة «الصلاحيات» في النظام (للمطور وحده).</p></div>`;
   }
   return `
     <div class="entity-cards-list">
@@ -199,8 +199,8 @@ function renderStaffDetail(container, st, ctx) {
         <small>المسمى الوظيفي</small>
         <strong>${escapeHtml(st.jobTitle || "موظف")}</strong>
       </div>
-      <p class="form-hint" style="margin-bottom:8px;">هذا حساب قديم بلا أي صلاحية دخول حالياً؛ القائمة للسحب والتنظيف فقط.</p>
-      <strong style="display:block;margin-bottom:8px;">الصلاحيات القديمة المسجلة (${granted.length}):</strong>
+      <p class="form-hint" style="margin-bottom:8px;">المنح والتعديل والإيقاف الفوري من شاشة «الصلاحيات» في النظام (للمطور وحده).</p>
+      <strong style="display:block;margin-bottom:8px;">الوحدات المسجلة بالمفاتيح القديمة (${granted.length}):</strong>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${granted.length > 0 ? granted.map((p) => `<span class="badge badge-brand">${p.label}</span>`).join("") : `<span class="text-muted">بدون صلاحيات مفعّلة.</span>`}
       </div>
@@ -209,7 +209,7 @@ function renderStaffDetail(container, st, ctx) {
   refreshIcons(container);
 }
 
-// منح صلاحيات الكنترول موقوف بقرار أحمد: الدخول لأحمد ونازلي فقط، فلا نافذة إضافة موظفين.
+// منح الصلاحيات في access-manager.js (للمطور وحده، بالبريد، لكل فعل).
 
 function renderTicketsCards() {
   if (state.tickets.length === 0) {

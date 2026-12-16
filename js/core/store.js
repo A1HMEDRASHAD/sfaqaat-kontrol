@@ -1,4 +1,5 @@
 import { safeUrl, safeNumber, safeColor } from "./ui.js";
+import { defaultFeatureFlags, normalizeFeatureFlags, DEFAULT_PAYMENT_SETTINGS, sanitizePaymentSettings } from "./catalog.js";
 import {
   db,
   doc,
@@ -131,6 +132,11 @@ export const AppStore = {
   branding: structuredClone(DEFAULT_BRANDING),
   publicSettings: structuredClone(DEFAULT_PUBLIC_SETTINGS),
   runtimeSettings: structuredClone(DEFAULT_RUNTIME_SETTINGS),
+  // مفاتيح الميزات (settings/features): الجديد مطفأ افتراضياً من السجل
+  features: defaultFeatureFlags(),
+  featuresMeta: { updatedBy: "", updatedAt: null },
+  // تهيئة الدفع العامة (settings/payments): بلا أسرار، السرّ في الجسر وحده
+  paymentSettings: structuredClone(DEFAULT_PAYMENT_SETTINGS),
   tagsIndex: [],
   categories: [],
   cache: {
@@ -182,12 +188,27 @@ function persistBootCache() {
 }
 
 export async function loadGlobalSettings() {
-  const [pubSnap, lblSnap, runSnap, brdSnap] = await Promise.all([
+  const [pubSnap, lblSnap, runSnap, brdSnap, featSnap, paySnap] = await Promise.all([
     getDoc(doc(db, "settings", "public")).catch(() => null),
     getDoc(doc(db, "settings", "labels")).catch(() => null),
     getDoc(doc(db, "settings", "runtime")).catch(() => null),
-    getDoc(doc(db, "settings", "branding")).catch(() => null)
+    getDoc(doc(db, "settings", "branding")).catch(() => null),
+    getDoc(doc(db, "settings", "features")).catch(() => null),
+    getDoc(doc(db, "settings", "payments")).catch(() => null)
   ]);
+
+  if (paySnap?.exists()) {
+    AppStore.paymentSettings = sanitizePaymentSettings(paySnap.data());
+  }
+
+  if (featSnap?.exists()) {
+    const data = featSnap.data() || {};
+    AppStore.features = normalizeFeatureFlags(data.flags);
+    AppStore.featuresMeta = {
+      updatedBy: data.updatedBy || "",
+      updatedAt: data.updatedAt || null
+    };
+  }
 
   if (pubSnap?.exists()) {
     AppStore.publicSettings = deepMerge(structuredClone(DEFAULT_PUBLIC_SETTINGS), pubSnap.data());
@@ -249,6 +270,18 @@ export async function saveRuntimeSettings(partial) {
   }, { merge: true });
   persistBootCache();
   applyDynamicThemeAndChrome();
+}
+
+/** حفظ تهيئة الدفع العامة بعد تنقيتها (تسقط أي سرّ)؛ المطور وحده من الواجهة. */
+export async function savePaymentSettings(partial) {
+  AppStore.paymentSettings = sanitizePaymentSettings(
+    deepMerge(structuredClone(AppStore.paymentSettings), partial || {})
+  );
+  await setDoc(doc(db, "settings", "payments"), {
+    ...AppStore.paymentSettings,
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+  return AppStore.paymentSettings;
 }
 
 export async function loadCategoriesAndTags() {
