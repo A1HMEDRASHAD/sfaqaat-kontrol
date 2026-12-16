@@ -1,7 +1,9 @@
 /* لوحة المساعد والعبارات في kontrol: نشر مقتطفات الكتّاب الموثقين فقط، وإعداد نموذج المساعد.
    مفتاح النموذج لا يُحفظ في قاعدة البيانات العامة؛ مكانه سرّ الجسر AI_API_KEY. */
 import { db, auth } from "./core/firebase-client.js";
-import { collection, addDoc, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { collection, addDoc, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { setFeatureFlag, flag } from "./core/features.js";
+import { AppStore } from "./core/store.js";
 
 const btn = document.createElement("button");
 btn.textContent = "✦ المساعد والعبارات";
@@ -11,7 +13,14 @@ panel.dir = "rtl";
 panel.style.cssText = "position:fixed;inset:0;z-index:99991;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;padding:16px";
 panel.innerHTML = `<div style="background:#fff;color:#111;border-radius:24px;max-width:560px;width:100%;padding:22px;max-height:90vh;overflow:auto">
 <h3 style="margin-top:0">المساعد الذكي والعبارات المتداولة</h3>
-<p style="line-height:1.8">المساعد يعمل الآن بمحرك معرفة محلي فوق الكتالوج العام (بلا بيانات حساسة) ويوجّه الزائر فعلياً. لترقيته لنموذج حقيقي ضع مفتاح المزود في سرّ الجسر <code>AI_API_KEY</code> (ومعه <code>AI_MODEL</code> و<code>AI_BASE_URL</code> عند الحاجة) — لا يُحفظ المفتاح هنا حفاظاً عليه.</p>
+<p style="line-height:1.8">المساعد يعمل الآن بمحرك معرفة محلي فوق الكتالوج العام (بلا بيانات حساسة) ويوجّه الزائر فعلياً. لترقيته لنموذج حقيقي ضع مفتاح المزود في سرّ الجسر <code>AI_API_KEY</code> — سرّ خادمي قابل للتبديل ومستقل عن أي اشتراك شخصي، وعند غيابه يعمل البديل المحلي في الواجهة. Gemini: <code>AI_PROVIDER=gemini</code> (أو مفتاح يبدأ بـ <code>AIza</code> فيُكتشف تلقائياً) ومعه <code>AI_MODEL</code> اختيارياً (الافتراضي gemini-2.0-flash)؛ وOpenAI-compatible: <code>AI_BASE_URL</code> و<code>AI_MODEL</code> عند الحاجة. لا يُحفظ المفتاح هنا حفاظاً عليه.</p>
+<div style="border:2px solid #c8102e;border-radius:16px;padding:14px;margin:14px 0">
+<h4 style="margin:0 0 6px">إيقاف/إخفاء فوري (صيانة)</h4>
+<p style="line-height:1.7;margin:0 0 10px">مفتاحان منفصلان للمطور: الإطفاء يخفي من الموقع والتطبيق مباشرة، وإعادة التشغيل تعيد الظهور فوراً، دون حذف أي إعداد أو مقتطف.</p>
+<label style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #eee"><span><strong>المساعدة مي</strong><br><small>إطفاؤها يخفي «مي» من الموقع والتطبيق مباشرة ويوقف /ai/chat</small></span><input type="checkbox" role="switch" id="sq-flag-mai" disabled style="width:26px;height:26px;flex:none;cursor:pointer"></label>
+<label style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #eee"><span><strong>الاقتباسات المتداولة</strong><br><small>إطفاؤها يخفي الاقتباسات من الموقع والتطبيق مباشرة</small></span><input type="checkbox" role="switch" id="sq-flag-quotes" disabled style="width:26px;height:26px;flex:none;cursor:pointer"></label>
+<p id="sq-flag-msg" style="margin:8px 0 0"></p>
+</div>
 <label>المزود <input id="sq-provider" placeholder="OpenAI / Gemini / Meta" style="width:100%;padding:10px;border-radius:12px;border:1px solid #ccc"></label>
 <label>النموذج <input id="sq-model" placeholder="اسم النموذج" style="width:100%;padding:10px;border-radius:12px;border:1px solid #ccc"></label>
 <button id="sq-save-ai" style="background:#111;color:#fff;border:0;border-radius:99px;padding:11px 20px;margin:12px 0;cursor:pointer">حفظ إعداد النموذج</button>
@@ -26,7 +35,54 @@ panel.innerHTML = `<div style="background:#fff;color:#111;border-radius:24px;max
 <p id="sq-msg"></p></div>`;
 document.body.append(btn, panel);
 const $ = id => panel.querySelector(id);
-btn.onclick = () => panel.style.display = "flex";
+const FEATURE_SWITCHES = [
+  { key: "assistant.mai", input: "#sq-flag-mai", label: "المساعدة مي" },
+  { key: "assistant.quotes", input: "#sq-flag-quotes", label: "الاقتباسات المتداولة" }
+];
+function flagOnValue(flags, key) {
+  const saved = flags && typeof flags === "object" ? flags[key] : undefined;
+  if (typeof saved === "boolean") return saved;
+  if (saved && typeof saved === "object" && typeof saved.on === "boolean") return saved.on;
+  return true; // حيان أصلاً: الافتراضي مفعّل (مفتاح صيانة فقط)
+}
+async function loadFeatureSwitches() {
+  for (const sw of FEATURE_SWITCHES) $(sw.input).disabled = true;
+  try {
+    const snap = await getDoc(doc(db, "settings", "features"));
+    const flags = snap.exists() && snap.data()?.flags && typeof snap.data().flags === "object" ? snap.data().flags : {};
+    // مزامنة الحالة الطازجة حتى لا يطمس setFeatureFlag مفاتيح أخرى بنسخة قديمة
+    AppStore.features = { ...(AppStore.features || {}), ...flags };
+    for (const sw of FEATURE_SWITCHES) $(sw.input).checked = flagOnValue(flags, sw.key);
+  } catch (e) {
+    for (const sw of FEATURE_SWITCHES) $(sw.input).checked = flag(sw.key);
+    $("#sq-flag-msg").textContent = "تعذر قراءة حالة المفاتيح من القاعدة؛ عُرضت آخر حالة معروفة في الكنترول.";
+  } finally {
+    for (const sw of FEATURE_SWITCHES) $(sw.input).disabled = false;
+  }
+}
+for (const sw of FEATURE_SWITCHES) {
+  $(sw.input).onchange = async (event) => {
+    const input = event.target;
+    const on = input.checked;
+    if (!window.confirm(`${on ? "إظهار" : "إيقاف وإخفاء"} «${sw.label}» فوراً ${on ? "في" : "من"} الموقع والتطبيق؟`)) {
+      input.checked = !on;
+      return;
+    }
+    input.disabled = true;
+    try {
+      await setFeatureFlag(sw.key, on);
+      $("#sq-flag-msg").textContent = on
+        ? `تم إظهار «${sw.label}» في الموقع والتطبيق فوراً.`
+        : `تم إيقاف وإخفاء «${sw.label}» من الموقع والتطبيق فوراً.`;
+    } catch (e) {
+      input.checked = !on;
+      $("#sq-flag-msg").textContent = "تعذر تبديل المفتاح: " + (e.message || e.code || e);
+    } finally {
+      input.disabled = false;
+    }
+  };
+}
+btn.onclick = () => { panel.style.display = "flex"; loadFeatureSwitches(); };
 $("#sq-close").onclick = () => panel.style.display = "none";
 $("#sq-save-ai").onclick = async () => {
   try {
