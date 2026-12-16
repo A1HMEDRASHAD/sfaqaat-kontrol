@@ -5,8 +5,17 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  getDocs,
+  writeBatch,
   serverTimestamp
 } from "../core/firebase-client.js";
+import {
+  BOOK_TAXONOMY,
+  BOOK_CLASSIFICATION,
+  CATEGORY_RENAMES,
+  NOISE_TAG_RE,
+  classifyBookByContent
+} from "../core/book-classification.js";
 import { logAudit } from "../core/permissions.js";
 import { AppStore, loadCategoriesAndTags } from "../core/store.js";
 import {
@@ -43,6 +52,10 @@ export async function render(container, ctx) {
 function renderCategoriesList(container, ctx) {
   ctx.restoreMainDock?.();
   ctx.setHeadingActions?.(`
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-auto-classify">
+      <i data-lucide="wand-sparkles"></i>
+      <span>تصنيف كل الكتب</span>
+    </button>
     <button type="button" class="btn btn-primary btn-sm" id="btn-create-cat-top">
       <i data-lucide="folder-plus"></i>
       <span>قسم جديد</span>
@@ -102,6 +115,7 @@ function renderCategoriesList(container, ctx) {
   `;
 
   document.getElementById("btn-create-cat-top")?.addEventListener("click", () => openCategoryModal(null, container, ctx));
+  document.getElementById("btn-auto-classify")?.addEventListener("click", () => applyBookClassification(container, ctx));
 
   const searchEl = container.querySelector("#cat-search-input");
   searchEl?.addEventListener("input", (e) => {
@@ -397,4 +411,80 @@ async function handleDeleteCategory(cat, container, ctx) {
   showToast("تم حذف القسم.", "success");
   await loadCategoriesAndTags();
   renderCategoriesList(container, ctx);
+}
+
+/* إنشاء الفئات والفروع الحقيقية وتصنيف كل كتاب بفئته وفرعه.
+ * آمن للتكرار: يعيد التسمية مع الحفاظ على المعرّفات، ويحدّث الكتب فقط. */
+async function applyBookClassification(container, ctx) {
+  const total = Object.keys(BOOK_CLASSIFICATION).length;
+  const ok = await confirmAction({
+    title: "تصنيف كل الكتب",
+    message: `سيُنشئ ${BOOK_TAXONOMY.length} فئات و${BOOK_TAXONOMY.reduce((n, c) => n + c.branches.length, 0)} فرعاً، ويصنّف كل كتاب (${total} كتاباً مصنّفاً من عنوانه ونبذته) بفئته وفرعه بدل فئة واحدة. لا يُحذف أي كتاب. متابعة؟`
+  });
+  if (!ok) return;
+  try {
+    showToast("جارٍ إنشاء الفئات وتصنيف الكتب...", "info");
+    const catSnap = await getDocs(collection(db, "categories"));
+    const existing = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const byName = new Map(existing.map((c) => [CATEGORY_RENAMES[c.name] || c.name, c]));
+    const catIds = new Map();
+    for (let i = 0; i < BOOK_TAXONOMY.length; i++) {
+      const tax = BOOK_TAXONOMY[i];
+      const payload = {
+        name: tax.name,
+        description: tax.description,
+        order: i + 1,
+        visible: true,
+        branches: tax.branches,
+        updatedAt: serverTimestamp()
+      };
+      const found = byName.get(tax.name);
+      if (found) {
+        await updateDoc(doc(db, "categories", found.id), payload);
+        catIds.set(tax.name, found.id);
+      } else {
+        const ref = await addDoc(collection(db, "categories"), { ...payload, createdAt: serverTimestamp() });
+        catIds.set(tax.name, ref.id);
+      }
+    }
+    const branchIdOf = (catName, branchName) =>
+      BOOK_TAXONOMY.find((c) => c.name === catName)?.branches.find((b) => b.name === branchName)?.id || "";
+
+    const booksSnap = await getDocs(collection(db, "books"));
+    const counts = {};
+    let updated = 0;
+    for (let i = 0; i < booksSnap.docs.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const d of booksSnap.docs.slice(i, i + 400)) {
+        const book = { id: d.id, ...d.data() };
+        const cls = classifyBookByContent(book);
+        const tags = [...new Set([
+          ...(book.tags || []).filter((t) => !NOISE_TAG_RE.test(String(t).trim())),
+          cls.branch,
+          ...(cls.series ? ["سلسلة"] : [])
+        ])];
+        batch.update(doc(db, "books", d.id), {
+          categoryId: catIds.get(cls.category) || "",
+          category: cls.category,
+          branchId: branchIdOf(cls.category, cls.branch),
+          branchName: cls.branch,
+          branch: cls.branch,
+          tags,
+          isKids: cls.category === "أدب الأطفال",
+          updatedAt: serverTimestamp()
+        });
+        counts[cls.category] = (counts[cls.category] || 0) + 1;
+        updated++;
+      }
+      await batch.commit();
+    }
+    await logAudit("auto_classify_books", "category", "all",
+      `تصنيف ${updated} كتاباً: ` + Object.entries(counts).map(([k, v]) => `${k} ${v}`).join("، "));
+    showToast(`تم تصنيف ${updated} كتاباً في ${BOOK_TAXONOMY.length} فئات.`, "success");
+    await loadCategoriesAndTags();
+    renderCategoriesList(container, ctx);
+  } catch (e) {
+    console.error(e);
+    showToast("تعذّر التصنيف: " + (e?.message || e), "danger");
+  }
 }
