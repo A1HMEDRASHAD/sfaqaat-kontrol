@@ -14,6 +14,7 @@ import {
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
 import { planAuthorLinkFix } from "../core/author-link-fix.js";
+import { inferGenderFromName, defaultAuthorAvatar, authorAvatarSrc } from "../core/author-avatar.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -154,9 +155,7 @@ function renderAuthorsList(container, ctx) {
           const verified = a.isVerified || Boolean(a.linkedEmail);
           return `
             <article class="glass-card slim-card" data-open-author="${escapeHtml(a.id)}">
-              ${safeUrl(a.avatarUrl) ? `<img class="slim-thumb circle" src="${escapeHtml(safeUrl(a.avatarUrl))}" alt="" />`
-                : `<div class="slim-thumb circle">${escapeHtml((a.name || "م").charAt(0))}</div>`
-              }
+              <img class="slim-thumb circle" src="${escapeHtml(safeUrl(a.avatarUrl) || defaultAuthorAvatar(a.name, a.gender))}" alt="" />
               <div class="slim-body">
                 <div class="slim-title" style="display:flex;align-items:center;gap:6px;">
                   <span>${escapeHtml(a.name)}</span>
@@ -351,7 +350,16 @@ function openAuthorModal(author, container, ctx) {
           </label>
         </div>
         <div class="form-group">
-          <label class="form-label">الصورة الشخصية</label>
+          <label class="form-label">الجنس (يُستنتج من الاسم تلقائياً)</label>
+          <select id="au-gender" class="form-control">
+            <option value="" ${!author?.gender ? "selected" : ""}>تلقائي من الاسم</option>
+            <option value="male" ${author?.gender === "male" ? "selected" : ""}>ذكر</option>
+            <option value="female" ${author?.gender === "female" ? "selected" : ""}>أنثى</option>
+          </select>
+          <small class="form-hint">بلا صورة تظهر رسمة افتراضية بلا ملامح وخلفية كتب.</small>
+        </div>
+        <div class="form-group">
+          <label class="form-label">الصورة الشخصية (قابلة للتغيير بصلاحية المؤلفين)</label>
           <input type="file" id="au-avatar-file" accept="image/*" class="form-control" />
           <small id="au-avatar-st" class="form-hint">${safeUrl(avatarUrl) ? "مرفوعة حالياً." : ""}</small>
         </div>
@@ -410,6 +418,7 @@ function openAuthorModal(author, container, ctx) {
 
     const payload = {
       name,
+      gender: document.getElementById("au-gender").value || inferGenderFromName(name),
       linkedEmail,
       isVerified: document.getElementById("au-verified").checked || Boolean(linkedEmail),
       bio: document.getElementById("au-bio").value.trim(),
