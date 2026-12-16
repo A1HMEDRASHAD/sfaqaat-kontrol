@@ -981,7 +981,8 @@ function bindDetailActions(detailEl, body, container, ctx, entry) {
         method: "POST",
         body: { kind: entry.kind, orderId: entry.id }
       });
-      const results = Array.isArray(data.results) ? data.results : null;
+      const results = Array.isArray(data.results) ? data.results
+        : data.invoice ? [{ channel: "email", status: data.invoice.status, error: data.invoice.message || "" }] : null;
       if (results) {
         state.lastResults = results;
         detailEl.querySelector("#cu-results").innerHTML = resultsHtml(results);
@@ -1001,8 +1002,7 @@ function bindDetailActions(detailEl, body, container, ctx, entry) {
     try {
       const token = await getFreshIdToken();
       if (!token) throw new Error("انتهت جلسة الدخول، يرجى إعادة تسجيل الدخول.");
-      const qs = new URLSearchParams({ kind: entry.kind, orderId: entry.id });
-      const response = await fetch(`${BRIDGE_BASE_URL}/invoices/pdf?${qs}`, {
+      const response = await fetch(`${BRIDGE_BASE_URL}/invoices/${encodeURIComponent(entry.id)}.pdf?kind=${encodeURIComponent(entry.kind)}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const type = response.headers.get("content-type") || "";

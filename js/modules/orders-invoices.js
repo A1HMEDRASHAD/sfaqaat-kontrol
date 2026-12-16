@@ -11,7 +11,7 @@ import {
   startAfter,
   serverTimestamp
 } from "../core/firebase-client.js";
-import { isAdminOrDev, logAudit } from "../core/permissions.js";
+import { isAdminOrDev, can, logAudit } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -322,7 +322,14 @@ function renderOrderDetailPage(container, order, ctx) {
   `;
 
   container.querySelector("#btn-save-order-status")?.addEventListener("click", async () => {
+    if (!can("orders.edit_status")) return showToast("لا صلاحية تغيير حالة الطلبات.", "warning");
     const newStatus = container.querySelector("#ord-status-sel").value;
+    if (["cancelled", "canceled"].includes(newStatus) && !can("orders.cancel")) {
+      return showToast("إلغاء الطلب يحتاج صلاحية orders.cancel.", "warning");
+    }
+    if (newStatus === "refunded" && !can("orders.refund")) {
+      return showToast("الاسترداد يحتاج صلاحية orders.refund.", "warning");
+    }
     const adminNote = container.querySelector("#ord-note-inp").value.trim();
     const ok = await confirmAction({
       title: "تحديث حالة الطلب",

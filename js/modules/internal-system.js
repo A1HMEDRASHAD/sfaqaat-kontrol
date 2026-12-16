@@ -816,6 +816,11 @@ function openEmployeeModal(emp, container, ctx) {
     if (!ok) return;
     try {
       const actor = getAccessState();
+      const dupSnap = await getDocs(query(collection(db, "salary_payments"),
+        where("employeeId", "==", emp.id), where("period", "==", period), limit(1))).catch(() => ({ docs: [] }));
+      if (dupSnap.docs.length > 0) {
+        return showToast(`راتب ${emp.name} عن ${period} مسجل أصلاً؛ لا صرف مكرر.`, "warning");
+      }
       const payRef = await addDoc(collection(db, "salary_payments"), {
         employeeId: emp.id, employeeName: emp.name, period, amount,
         actorEmail: actor.email, createdAt: serverTimestamp()
@@ -897,6 +902,10 @@ function bindAttendance(container, ctx) {
       <div class="form-group"><label class="form-label">ملاحظة</label><input id="att-note" class="form-control"></div></div>`,
       footerHtml: `<button class="btn btn-primary" id="att-save">حفظ</button>` });
     document.getElementById("att-save").onclick = async () => {
+      if (!document.getElementById("att-emp").value || !document.getElementById("att-date").value) {
+        return showToast("اختر الموظف والتاريخ أولاً (أضف موظفاً من وحدة الموظفين إن لم يوجد).", "warning");
+      }
+      try {
       await addDoc(collection(db, "attendance_records"), {
         employeeId: document.getElementById("att-emp").value,
         date: document.getElementById("att-date").value,
@@ -905,6 +914,7 @@ function bindAttendance(container, ctx) {
         actorEmail: getAccessState().email, createdAt: serverTimestamp() });
       await logAudit("attendance_record", "attendance", "", "تسجيل حضور/غياب");
       closeModal(); await loadEnterprise(); renderMain(container, ctx);
+      } catch (err) { showToast(err?.message || "تعذر تسجيل الحضور.", "danger"); }
     };
   });
   container.querySelector("#btn-leave-new")?.addEventListener("click", () => {
@@ -915,12 +925,19 @@ function bindAttendance(container, ctx) {
       <div class="form-group full-span"><label class="form-label">السبب</label><input id="lv-reason" class="form-control"></div></div>`,
       footerHtml: `<button class="btn btn-primary" id="lv-save">إرسال الطلب</button>` });
     document.getElementById("lv-save").onclick = async () => {
+      const lvFrom = document.getElementById("lv-from").value;
+      const lvTo = document.getElementById("lv-to").value;
+      if (!document.getElementById("lv-emp").value || !lvFrom || !lvTo || lvTo < lvFrom) {
+        return showToast("اختر الموظف وفترة إجازة صحيحة (إلى لا تسبق من).", "warning");
+      }
+      try {
       await addDoc(collection(db, "leave_requests"), {
         employeeId: document.getElementById("lv-emp").value,
         from: document.getElementById("lv-from").value, to: document.getElementById("lv-to").value,
         reason: document.getElementById("lv-reason").value.trim(), status: "pending",
         actorEmail: getAccessState().email, createdAt: serverTimestamp() });
       closeModal(); await loadEnterprise(); renderMain(container, ctx);
+      } catch (err) { showToast(err?.message || "تعذر إرسال طلب الإجازة.", "danger"); }
     };
   });
   container.querySelectorAll("[data-leave-ok],[data-leave-no]").forEach((b) => b.onclick = async () => {
@@ -1007,7 +1024,10 @@ function renderReports() {
     ${can("books.view") ? card("الكتب", books.length, `منشور ${books.filter((b) => b.published !== false).length}`) : ""}
     ${can("accounting.view_reports") ? card("المالية", fin.net.toLocaleString("en-US"), `دخل ${fin.income.toLocaleString("en-US")} • مصروف ${fin.expense.toLocaleString("en-US")}`) : ""}
     ${can("inventory.view") ? card("المخزون", items.length, `قرب النفاد ${low}`) : ""}
-    ${card("الموظفون والمهام", state.employees.length, `مهام مفتوحة ${state.tasks.filter((t) => t.status !== "done").length} • إجازات معلقة ${state.leaves.filter((l) => l.status === "pending").length}`)}
+    ${can("employees.view") || can("tasks.view") || can("attendance.view")
+      ? card("الموظفون والمهام", can("employees.view") ? state.employees.length : "—",
+          `${can("tasks.view") ? `مهام مفتوحة ${state.tasks.filter((t) => t.status !== "done").length}` : ""}${can("attendance.view") ? ` • إجازات معلقة ${state.leaves.filter((l) => l.status === "pending").length}` : ""}`)
+      : ""}
   </div>`;
 }
 function bindReports(container) {
@@ -1017,7 +1037,8 @@ function bindReports(container) {
     if (can("subscriptions.view")) rows.push(["طلبات الاشتراك", (state.repSubs || []).length]);
     if (can("books.view")) rows.push(["الكتب", (state.repBooks || []).length]);
     if (can("inventory.view")) rows.push(["أصناف المخزون", (state.repItems || []).length]);
-    rows.push(["الموظفون", state.employees.length], ["مهام مفتوحة", state.tasks.filter((t) => t.status !== "done").length]);
+    if (can("employees.view")) rows.push(["الموظفون", state.employees.length]);
+    if (can("tasks.view")) rows.push(["مهام مفتوحة", state.tasks.filter((t) => t.status !== "done").length]);
     downloadCsv("safaqat-report.csv", rows);
   });
 }

@@ -51,7 +51,7 @@ function renderMain(container, ctx) {
                 ${saved.updatedBy ? `<span class="feature-desc">آخر تبديل: ${escapeHtml(saved.updatedBy)}</span>` : ""}
               </span>
               <label class="switch-control" aria-label="${escapeHtml(f.label)}">
-                <input type="checkbox" data-feature-key="${escapeHtml(f.key)}" ${flag(f.key) ? "checked" : ""} />
+                <input type="checkbox" data-feature-key="${escapeHtml(f.key)}" ${flag(f.key) ? "checked" : ""} ${f.key === "store.guest_checkout" ? "disabled title=\"ملغي بقرار الإدارة\"" : ""} />
                 <span class="switch-slider"></span>
               </label>
             </div>`;

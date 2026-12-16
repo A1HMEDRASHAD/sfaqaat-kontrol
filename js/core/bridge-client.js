@@ -78,11 +78,11 @@ export async function uploadToBridge(file, folder, { bookId = "", replaceKey = "
  * المطور ثم يحفظ في خزنة R2 الخاصة به، فلا سر حساب خدمة ولا قاعدة
  * Firestore منشورة لازمة، ويزامن نسخة Firestore عند الإمكان فقط.
  */
-export async function toggleFeatureViaBridge(key, on, flags) {
+export async function toggleFeatureViaBridge(key, on) {
   return await authorizedFetch("/admin/features", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key, on: on === true, flags })
+    body: JSON.stringify({ key, on: on === true })
   });
 }
 

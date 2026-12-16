@@ -1,5 +1,5 @@
 /* مساعد الكنترول الذكي: يدل على أي إعداد بأي صيغة وينفذ ضمن صلاحية المستخدم فقط. */
-import { auth, onAuthStateChanged } from "./core/firebase-client.js";
+import { auth, onAuthStateChanged, getFreshIdToken } from "./core/firebase-client.js";
 import { getAccessState, can, isDeveloper, logAudit } from "./core/permissions.js";
 import { FEATURE_CATALOG } from "./core/catalog.js";
 import { setFeatureFlag, flag } from "./core/features.js";
@@ -44,21 +44,31 @@ function actionBtn(label, fn) {
   b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { add(e.message || "تعذر التنفيذ."); } };
   msgs.append(b); msgs.scrollTop = msgs.scrollHeight;
 }
+const ROUTE_GROUP = {
+  home: "home", books: "content", categories: "content", authors: "content",
+  accessories: "content", contracts: "content", orders: "sales",
+  subscriptions: "sales", "customer-updates": "sales", coupons: "sales",
+  events: "sales", distribution: "sales", settings: "system", team: "system",
+  internal: "system", features: "system", access: "system", "dev-studio": "system"
+};
 function navigate(route) {
   const pill = document.querySelector(`[data-subtab-id="${route}"]`);
   if (pill) { pill.click(); return true; }
-  // تبويبة داخل مجموعة أخرى: افتح مجموعتها من الشريط ثم التبويبة
-  document.querySelectorAll("[data-dock-id], .dock-item, .morph-dock-item").forEach((el) => el.click());
-  const again = document.querySelector(`[data-subtab-id="${route}"]`);
-  if (again) { again.click(); return true; }
-  return false;
+  // افتح مجموعة التبويبة وحدها من الشريط، ثم التبويبة بعد رسمها
+  const groupBtn = document.querySelector(`[data-dock-id="${ROUTE_GROUP[route] || ""}"]`);
+  if (!groupBtn) return false;
+  groupBtn.click();
+  setTimeout(() => document.querySelector(`[data-subtab-id="${route}"]`)?.click(), 350);
+  return true;
 }
 
 async function askAi(question, access) {
   try {
+    const token = await getFreshIdToken().catch(() => null);
     const r = await fetch("https://api.safaqatkitabiya.com/ai/chat", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: question, context: aiContext(access, can) })
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ message: question, mode: "kontrol", context: aiContext(access, can) })
     });
     const d = await r.json().catch(() => null);
     return r.ok ? (d?.reply || d?.text || "") : "";
@@ -115,9 +125,13 @@ panel.querySelector("#ka-form").onsubmit = (e) => {
   const q = input.value.trim(); if (!q) return;
   input.value = ""; handle(q);
 };
-onAuthStateChanged(auth, (user) => {
+function refreshAssistantVisibility() {
   const access = getAccessState();
-  const ok = user && access.role && !["denied", "guest"].includes(access.role);
-  btn.style.display = ok && flag("kontrol.assistant") !== false ? "inline-flex" : "none";
-  if (!user) { panel.classList.remove("open"); greeted = false; msgs.innerHTML = ""; }
-});
+  const ok = auth.currentUser && access.role && !["denied", "guest"].includes(access.role);
+  // المطور يراه دائماً للتجربة وإعادة التفعيل؛ غيره بمفتاحه فقط
+  btn.style.display = ok && (isDeveloper() || flag("kontrol.assistant")) ? "inline-flex" : "none";
+  if (!auth.currentUser) { panel.classList.remove("open"); greeted = false; msgs.innerHTML = ""; }
+}
+onAuthStateChanged(auth, refreshAssistantVisibility);
+// الصلاحيات والمفاتيح تُحسم بعد حدث الدخول؛ حدث التطبيق يعيد التقييم
+window.addEventListener("kontrol-access-ready", refreshAssistantVisibility);

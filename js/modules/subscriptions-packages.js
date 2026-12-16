@@ -10,7 +10,7 @@ import {
   serverTimestamp
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
-import { logAudit } from "../core/permissions.js";
+import { can, logAudit } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -290,7 +290,7 @@ function renderSubOrderDetail(container, ord, ctx) {
 
     <section class="glass-card section-card">
       <h4 class="section-title" style="margin-bottom:12px;"><i data-lucide="image"></i><span>إيصال التحويل المرفق</span></h4>
-      ${safeUrl(ord.receiptUrl) ? `
+      ${safeUrl(ord.receiptUrl) && can("subscriptions.view_receipts") ? `
         <div style="text-align:center;">
           <a href="${escapeHtml(safeUrl(ord.receiptUrl))}" target="_blank" rel="noopener">
             <img src="${escapeHtml(safeUrl(ord.receiptUrl))}" style="max-width:100%;max-height:420px;border-radius:16px;border:1px solid var(--glass-border);" alt="إيصال التحويل" />
@@ -305,6 +305,10 @@ function renderSubOrderDetail(container, ord, ctx) {
 }
 
 async function handleApproveSubOrder(ord, container, ctx) {
+  if (!can("subscriptions.approve")) return showToast("لا صلاحية اعتماد الاشتراكات.", "warning");
+  if (ord.status === "activated" || ord.subscriptionActivatedAt) {
+    return showToast("هذا الطلب مفعّل أصلاً؛ الاعتماد الثاني كان سيمدّد الاشتراك مرتين.", "warning");
+  }
   const email = (ord.targetEmail || "").toLowerCase().trim();
   if (!email) return showToast("لا يوجد بريد مستهدف في الطلب.", "danger");
 
@@ -358,6 +362,10 @@ async function handleApproveSubOrder(ord, container, ctx) {
 }
 
 async function handleRejectSubOrder(ord, container, ctx) {
+  if (!can("subscriptions.reject")) return showToast("لا صلاحية رفض الاشتراكات.", "warning");
+  if (ord.status === "activated" || ord.subscriptionActivatedAt) {
+    return showToast("طلب مفعّل لا يُرفض؛ أوقف الاشتراك من قائمة المشتركين إن لزم.", "warning");
+  }
   openModal({
     title: "رفض طلب الاشتراك",
     icon: "x-circle",
@@ -450,6 +458,7 @@ function renderSubscriptionDetail(container, sub, ctx) {
       onClick: async () => {
         const ok = await confirmAction({ title: "إيقاف الاشتراك", message: `هل تريد إيقاف اشتراك (${sub.email}) فوراً؟`, danger: true });
         if (!ok) return;
+        if (!can("subscriptions.approve")) return showToast("لا صلاحية إيقاف الاشتراكات.", "warning");
         await updateDoc(doc(db, "subscriptions", sub.email), { status: "revoked", updatedAt: serverTimestamp() });
         await logAudit("revoke_subscription", "subscription", sub.email, `إيقاف اشتراك ${sub.email}`);
         showToast("تم إيقاف الاشتراك.", "success");
@@ -540,6 +549,7 @@ function openSubGrantModal(sub, container, ctx) {
 
   document.getElementById("btn-sg-cancel").onclick = closeModal;
   document.getElementById("btn-sg-save").onclick = async () => {
+    if (!can("subscriptions.approve")) return showToast("لا صلاحية تفعيل/تعديل الاشتراكات.", "warning");
     const email = document.getElementById("sg-email").value.trim().toLowerCase();
     if (!email || !email.includes("@") || /\s/.test(email)) return showToast("أدخل بريداً صحيحاً.", "warning");
     const days = safeNumber(document.getElementById("sg-days").value, NaN);
@@ -618,6 +628,7 @@ function renderPackageDetail(container, pkg, ctx) {
       onClick: async () => {
         const ok = await confirmAction({ title: "حذف الباقة", message: `هل تريد حذف باقة «${pkg.name}»؟`, danger: true });
         if (!ok) return;
+        if (!can("subscriptions.edit_packages")) return showToast("لا صلاحية حذف الباقات.", "warning");
         await deleteDoc(doc(db, "packages", pkg.id));
         state.selectedId = null;
         showToast("تم حذف الباقة.", "success");
@@ -719,6 +730,7 @@ function openPackageModal(pkg, container, ctx) {
   bindFormDraft(draftKey, document.getElementById("pkg-form-root"));
   document.getElementById("btn-pk-cancel").onclick = closeModal;
   document.getElementById("btn-pk-save").onclick = async () => {
+    if (!can("subscriptions.edit_packages")) return showToast("لا صلاحية تعديل الباقات.", "warning");
     const name = document.getElementById("pk-name").value.trim();
     const durationDays = safeNumber(document.getElementById("pk-days").value, NaN);
     const price = safeNumber(document.getElementById("pk-price").value, NaN);
@@ -732,6 +744,12 @@ function openPackageModal(pkg, container, ctx) {
       return showToast("السعر قبل الخصم يجب أن يكون أكبر من سعر الباقة، أو اتركه فارغاً.", "warning");
     }
     if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return showToast("حد الأجهزة عدد صحيح بين 1 و20.", "warning");
+    const trialDays = safeNumber(document.getElementById("pk-trial").value, NaN);
+    const maxDownloads = safeNumber(document.getElementById("pk-downloads").value, NaN);
+    const graceDays = safeNumber(document.getElementById("pk-grace").value, NaN);
+    if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 90) return showToast("أيام التجربة عدد صحيح بين 0 و90.", "warning");
+    if (!Number.isInteger(maxDownloads) || maxDownloads < 0) return showToast("حد التنزيل عدد صحيح غير سالب.", "warning");
+    if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 30) return showToast("فترة السماح عدد صحيح بين 0 و30.", "warning");
 
     const features = document.getElementById("pk-features").value.split("\n").map((x) => x.trim()).filter(Boolean);
     const payload = {
@@ -742,9 +760,9 @@ function openPackageModal(pkg, container, ctx) {
       maxDevices,
       promoTagline: document.getElementById("pk-badge").value.trim(),
       features,
-      trialDays: safeNumber(document.getElementById("pk-trial").value, 0),
-      maxDownloads: safeNumber(document.getElementById("pk-downloads").value, 0),
-      graceDays: safeNumber(document.getElementById("pk-grace").value, 0),
+      trialDays,
+      maxDownloads,
+      graceDays,
       sortOrder: safeNumber(document.getElementById("pk-sort").value, 0),
       tier: document.getElementById("pk-tier").value,
       autoRenew: document.getElementById("pk-autorenew").checked,
@@ -815,6 +833,7 @@ function renderBankDetail(container, bank, ctx) {
         const ok = await confirmAction({ title: "حذف طريقة الدفع", message: `هل تريد حذف «${bank.bankName}»؟`, danger: true });
         if (!ok) return;
         if (bank.iconKey) await deleteFromBridge(bank.iconKey).catch(() => {});
+        if (!can("subscriptions.edit_packages")) return showToast("لا صلاحية حذف وسائل الدفع.", "warning");
         await deleteDoc(doc(db, "payment_methods", bank.id));
         state.selectedId = null;
         showToast("تم حذف طريقة الدفع.", "success");
@@ -909,6 +928,7 @@ function openBankModal(bank, container, ctx) {
 
   document.getElementById("btn-bkm-cancel").onclick = closeModal;
   document.getElementById("btn-bkm-save").onclick = async () => {
+    if (!can("subscriptions.edit_packages")) return showToast("لا صلاحية تعديل وسائل الدفع.", "warning");
     const bankName = document.getElementById("bk-m-name").value.trim();
     const accountHolder = document.getElementById("bk-m-holder").value.trim();
     const accountNumber = document.getElementById("bk-m-acc").value.trim();

@@ -1,7 +1,7 @@
 import { db, collection, getDocs } from "../core/firebase-client.js";
 import {
   PERMISSION_CATALOG, PERMISSION_TEMPLATES, templatePermissions,
-  expandLegacyPermissions, sanitizePermissions, normalizeEmail
+  expandLegacyPermissions, sanitizePermissions, normalizeEmail, adminDefaultPermissions
 } from "../core/catalog.js";
 import {
   isDeveloper, grantAccess, setAccessActive, revokeAccess, PRIMARY_DEV_EMAIL
@@ -101,7 +101,13 @@ function permissionGroupsHtml(current) {
 }
 
 function openGrantModal(account, container, ctx) {
-  const current = account ? expandLegacyPermissions(account.permissions || {}) : {};
+  let current = account ? expandLegacyPermissions(account.permissions || {}) : {};
+  if (account?.role === "admin") {
+    current = { ...adminDefaultPermissions(), ...current };
+    for (const [k, v] of Object.entries(account.permissions || {})) {
+      if (v === false) delete current[k];
+    }
+  }
   openModal({
     title: account ? `صلاحيات ${account.email}` : "منح صلاحيات ببريد",
     icon: "shield-check",
@@ -181,14 +187,18 @@ function openGrantModal(account, container, ctx) {
     const email = normalizeEmail(document.getElementById("acc-email").value);
     if (!email) return showToast("اكتب بريداً صالحاً.", "warning");
     const permissions = {};
+    const role = document.getElementById("acc-role").value;
+    const defaults = role === "admin" ? adminDefaultPermissions() : {};
     body.querySelectorAll("[data-perm-key]").forEach((cb) => {
-      if (cb.checked) permissions[cb.getAttribute("data-perm-key")] = true;
+      const key = cb.getAttribute("data-perm-key");
+      if (cb.checked) permissions[key] = true;
+      else if (defaults[key]) permissions[key] = false; // سحب صريح من افتراضي الإدارة
     });
     try {
       const diff = await grantAccess(email, {
         name: document.getElementById("acc-name").value,
         jobTitle: document.getElementById("acc-job").value,
-        role: document.getElementById("acc-role").value,
+        role,
         gender: document.getElementById("acc-gender").value,
         permissions: sanitizePermissions(permissions)
       });

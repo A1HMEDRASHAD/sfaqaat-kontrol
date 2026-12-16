@@ -199,6 +199,15 @@ export async function grantAccess(emailRaw, { name = "", jobTitle = "", role = "
   if (email === PRIMARY_DEV_EMAIL) throw new Error("حساب المطور الرئيسي لا يحتاج منحاً ولا يُعدَّل من هنا.");
 
   const clean = sanitizePermissions(permissions);
+  // سحب صريح من افتراضي إدارة الدار: false يُحفظ كما هو حتى لا تعود
+  // الصلاحية من الافتراضي عند كل دخول (sanitize وحدها تسقط false).
+  if (role === "admin" && permissions && typeof permissions === "object") {
+    for (const [k, v] of Object.entries(permissions)) {
+      if (v === false && k.includes(".") && !k.startsWith("access.") && k !== "features.toggle") {
+        clean[k] = false;
+      }
+    }
+  }
   const ref = doc(db, "staff_accounts", email);
   const before = await getDoc(ref).catch(() => null);
   const beforePerms = before?.exists() ? expandLegacyPermissions(before.data().permissions || {}) : {};

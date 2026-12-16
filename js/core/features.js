@@ -1,6 +1,6 @@
 import { toggleFeatureViaBridge } from "./bridge-client.js";
 import { AppStore } from "./store.js";
-import { featureMeta, resolveFlag } from "./catalog.js";
+import { featureMeta, resolveFlag, paymentToggleError } from "./catalog.js";
 import { isDeveloper, getAccessState, logAudit } from "./permissions.js";
 
 /**
@@ -27,6 +27,11 @@ export async function setFeatureFlag(key, on) {
   if (!isDeveloper()) throw new Error("تبديل مفاتيح الميزات للمطور وحده.");
   const meta = featureMeta(key);
   if (!meta) throw new Error("مفتاح ميزة غير معروف.");
+  if (key === "store.guest_checkout" && on) {
+    throw new Error("الشراء كضيف ملغي بقرار الإدارة؛ الشراء بحساب وبريد موثّق فقط.");
+  }
+  const payErr = paymentToggleError(AppStore.features, AppStore.paymentSettings, key, on === true);
+  if (payErr) throw new Error(payErr);
   const actor = getAccessState();
   const next = {
     ...AppStore.features,
@@ -38,10 +43,9 @@ export async function setFeatureFlag(key, on) {
       updatedAt: new Date().toISOString()
     }
   };
-  // الكتابة عبر الجسر لا مباشرة في Firestore (القواعد الحية ترفض المباشرة).
-  // تُرسل خريطة المفاتيح كاملة حتى لا تُطمس مفاتيح أخرى، والجسر يتحقق من
-  // كل مفتاح مقابل سجله ويفرض إطفاء الشراء كضيف مهما أُرسل.
-  const saved = await toggleFeatureViaBridge(key, on === true, next);
+  // الكتابة عبر الجسر لا مباشرة في Firestore. يُرسل المفتاح وحده؛
+  // حالة الخادم هي الحقيقة ولا تُقبل خريطة عميل قد تقلب مفاتيح أخرى.
+  const saved = await toggleFeatureViaBridge(key, on === true);
   // حالة الخادم هي الحقيقة بعد الحفظ (قد تفرض إطفاء مفاتيح ملغاة مثلاً)
   AppStore.features = saved?.flags && typeof saved.flags === "object"
     ? { ...next, ...saved.flags }

@@ -630,9 +630,11 @@ onAuthStateChanged(auth, async (user) => {
 
     showScreen("dashboard");
     refreshIcons(els.dashboardShell);
+    window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
 
     loadCategoriesAndTags().catch(() => {});
     await settingsReady;
+    window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
     await navigateTo("home");
   } catch (err) {
     console.error("Boot error:", err);
