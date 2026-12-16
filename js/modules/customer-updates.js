@@ -35,10 +35,16 @@ import {
  *   GET/PUT /notifications/provider-config | POST /notifications/provider-config/test (للمطور فقط)
  *   POST /notifications/send | /notifications/retry | /notifications/test
  *   POST /notifications/event (notifyOrderEvent) | /invoices/email
+ *   GET /notifications/internal-alerts | PUT .../recipients | POST .../test|retry|ack
+ *   POST /notifications/manual-log (تسجيل واتساب يدوي اختياري)
  *
  * صدق النتائج: sent تعني أُرسل، وqueued_provider تعني محفوظ في طابور
  * المزود ولم يُرسل بعد، وfailed تعني فشل. لا تُعرض أي حالة بغير معناها.
- * الإرسال اليدوي عبر wa.me خيار صريح منفصل، لا يحدث تلقائياً أبداً.
+ * واتساب يدوي بالكامل بقرار أحمد: زر لكل تحديث/حالة يفتح wa.me برقم
+ * العميل والنص المؤسسي جاهزاً والموظف يضغط إرسال؛ لا API ولا ربط،
+ * والتسجيل اليدوي اختياري بحالة manual_sent/manual_opened بصدق.
+ * الفاتورة والتحديثات محفوظة في حساب العميل وتُرسل بريداً في الوقت نفسه؛
+ * عند نفاد حصة البريد تبقى في الطابور ومحفوظة عنده.
  */
 
 const TEMPLATE_KEYS = [
@@ -111,12 +117,21 @@ const SEND_STATUS = {
   sent: { label: "أُرسل", cls: "badge-success", icon: "check-circle-2" },
   queued_provider: { label: "في طابور المزود — لم يُرسل بعد", cls: "badge-warning", icon: "clock" },
   queued: { label: "في الطابور — لم يُرسل بعد", cls: "badge-warning", icon: "clock" },
+  saved: { label: "محفوظ في حساب العميل", cls: "badge-info", icon: "save" },
+  manual_sent: { label: "أُرسل يدوياً بواتساب (أكّد الموظف)", cls: "badge-success", icon: "message-circle" },
+  manual_opened: { label: "فُتح واتساب يدوياً — لم يُؤكَّد الإرسال", cls: "badge-warning", icon: "message-circle" },
+  skipped: { label: "تُخطي", cls: "badge-neutral", icon: "skip-forward" },
   failed: { label: "فشل الإرسال", cls: "badge-danger", icon: "alert-octagon" }
 };
 
-const CHANNEL_LABELS = { email: "البريد الإلكتروني", whatsapp: "واتساب" };
-const CHANNEL_ICONS = { email: "mail", whatsapp: "message-circle" };
-const KIND_LABELS = { order: "طلب", subscription: "اشتراك", customer: "عميل" };
+const CHANNEL_LABELS = { email: "البريد الإلكتروني", whatsapp: "واتساب", whatsapp_manual: "واتساب يدوي" };
+const CHANNEL_ICONS = { email: "mail", whatsapp: "message-circle", whatsapp_manual: "message-circle" };
+const KIND_LABELS = { order: "طلب", subscription: "اشتراك", customer: "عميل", invoice: "فاتورة", internal_alert: "تنبيه داخلي" };
+const INTERNAL_EVENT_LABELS = {
+  new_order: "طلب جديد", payment_confirmed: "دفع مؤكد",
+  new_subscription: "اشتراك جديد", test: "اختبار تنبيه داخلي"
+};
+const EMAIL_PROVIDER_NAMES = { resend: "Resend", brevo: "Brevo", mailjet: "Mailjet", mail_webhook: "Webhook", none: "لا مزود" };
 const OFFICIAL_SUPPORT_EMAIL = "info@safaqatkitabiya.com";
 const EMAIL_LOGO_URL = "https://api.safaqatkitabiya.com/email/safaqat-logo.jpg";
 const EMAIL_BRAND_NAME = "دار صفقات كتابية للنشر والتوزيع";
@@ -190,7 +205,7 @@ const state = {
   templateKey: "general",
   templates: null,
   templatesError: "",
-  composer: { subject: "", body: "", channels: { email: true, whatsapp: true }, attachInvoice: true, dirty: false },
+  composer: { subject: "", body: "", channels: { email: true, whatsapp: false }, attachInvoice: true, dirty: false },
   lastResults: null,
   sending: false,
   status: null,
@@ -200,7 +215,10 @@ const state = {
   tplDraft: null,
   log: null,
   logError: "",
-  logSearch: ""
+  logSearch: "",
+  internalAlerts: null,
+  internalAlertsError: "",
+  iaDraft: null
 };
 
 /* ==========================================================================
@@ -235,7 +253,8 @@ export async function notifyOrderEvent(kind, orderId, event) {
     if (!flag("notifications.auto")) return false;
     await bridgeFetch("/notifications/event", {
       method: "POST",
-      body: { kind, orderId: String(orderId), event: String(event) }
+      // بريد فقط: واتساب يدوي من أزرار المركز، لا إرسال API تلقائي
+      body: { kind, orderId: String(orderId), event: String(event), channels: ["email"] }
     });
     return true;
   } catch (_) {
@@ -494,6 +513,80 @@ function unknownVars(text, vars) {
   return [...found];
 }
 
+/* واتساب يدوي محسّن: نص مؤسسي جاهز ببيانات الطلب والفاتورة لكل حالة */
+const MANUAL_WA_KEYS = {
+  order: ["order_confirmed", "payment_received", "invoice_issued", "preparing",
+    "shipped", "delivered", "delayed", "cancelled", "refunded", "general"],
+  subscription: ["subscription_activated", "subscription_renewed", "subscription_expiring",
+    "payment_received", "invoice_issued", "cancelled", "refunded", "general"],
+  customer: ["general"]
+};
+
+function manualWaText(entry, templateKey) {
+  const tpl = state.templates?.[templateKey] || FALLBACK_TEMPLATES[templateKey] || FALLBACK_TEMPLATES.general;
+  const vars = templateVars(entry);
+  let text = substitute(tpl.body, vars);
+  const extra = [];
+  if (entry.kind !== "customer") {
+    if (vars.invoiceNumber && !text.includes(vars.invoiceNumber)) {
+      extra.push(`رقم الفاتورة: ${vars.invoiceNumber}`);
+    }
+    if (vars.orderNumber && !text.includes(vars.orderNumber)) {
+      extra.push(`رقم الطلب: ${vars.orderNumber}`);
+    }
+    if (vars.total && !text.includes(vars.total)) extra.push(`الإجمالي: ${vars.total}`);
+  }
+  if (!text.includes(OFFICIAL_SUPPORT_EMAIL)) {
+    extra.push(`لأي استفسار: ${OFFICIAL_SUPPORT_EMAIL} — ${vars.storeName}`);
+  }
+  if (extra.length) text = `${text}\n\n${extra.join("\n")}`;
+  return text.slice(0, 4000);
+}
+
+async function openManualWhatsApp(entry, templateKey, customText = "") {
+  const waDigits = normalizeWhatsAppNumber(entry.phone || "");
+  if (!waDigits) return showToast("لا رقم جوال صالح للعميل لفتح واتساب.", "warning");
+  const text = (customText || manualWaText(entry, templateKey)).slice(0, 4000);
+  // الفتح مباشرة من نقرة الموظف؛ هو من يضغط إرسال داخل واتساب بنفسه
+  window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  if (entry.kind === "customer") {
+    showToast("فُتح واتساب بالنص الجاهز؛ أرسله بنفسك من رقمك.", "info", 6000);
+    return;
+  }
+  const recordSent = await confirmAction({
+    title: "تسجيل واتساب اليدوي (اختياري)",
+    message: `فُتح واتساب ${entry.name} بنص «${TEMPLATE_LABELS[templateKey] || templateKey}» جاهزاً. بعد أن تضغط إرسال داخل واتساب، هل نسجّل ذلك في سجل المركز وحساب العميل كإرسال يدوي مؤكد منك؟`
+  });
+  let confirmedSent = null;
+  if (recordSent) confirmedSent = true;
+  else {
+    const recordOpened = await confirmAction({
+      title: "تسجيل الفتح فقط؟",
+      message: "نسجّل أنك فتحت واتساب فقط دون تأكيد إرسال؟ (إلغاء = لا تسجيل إطلاقاً)"
+    });
+    if (recordOpened) confirmedSent = false;
+  }
+  if (confirmedSent === null) {
+    showToast("لم يُسجَّل شيء؛ الإرسال اليدوي بيدك داخل واتساب.", "info", 6000);
+    return;
+  }
+  try {
+    const data = await bridgeFetch("/notifications/manual-log", {
+      method: "POST",
+      body: {
+        kind: entry.kind, orderId: entry.id, templateKey,
+        customBody: text, confirmedSent, idempotencyKey: idempotencyKey()
+      }
+    });
+    state.log = null;
+    await logAudit("manual_whatsapp", entry.kind, entry.id,
+      `واتساب يدوي ${templateKey} لطلب ${entry.code}: ${data.status}`);
+    showToast(data.message || "سُجّل واتساب اليدوي في السجل.", "success", 6000);
+  } catch (err) {
+    showToast(`فُتح واتساب لكن تعذر التسجيل: ${err.message || err}`, "warning", 8000);
+  }
+}
+
 function selectedEntry() {
   return state.entries.find((e) => e.key === state.selectedKey) || null;
 }
@@ -594,7 +687,7 @@ export async function render(container, ctx = {}) {
   // القنوات الافتراضية من إعدادات الجسر (بريد+واتساب معاً ما لم تُغيَّر)
   const defaults = state.status?.settings?.defaultChannels;
   if (Array.isArray(defaults) && defaults.length && !state.defaultsApplied) {
-    state.composer.channels = { email: defaults.includes("email"), whatsapp: defaults.includes("whatsapp") };
+    state.composer.channels = { email: defaults.includes("email"), whatsapp: false }; // واتساب يدوي فقط
     state.defaultsApplied = true;
   }
   // قالب افتراضي يناسب نوع المحدد، ما لم يحرر المستخدم النص
@@ -609,6 +702,10 @@ export async function render(container, ctx = {}) {
 
 function visibleTabs() {
   const tabs = [{ key: "send", label: "الإرسال", icon: "send" }];
+  if (can("notifications.alerts_view") || isAdminOrDev()) {
+    const unresolved = Number(state.status?.internalAlerts?.unresolved || 0);
+    tabs.push({ key: "alerts", label: unresolved ? `التنبيهات الداخلية (${unresolved})` : "التنبيهات الداخلية", icon: "bell-ring" });
+  }
   if (can("notifications.templates")) tabs.push({ key: "templates", label: "القوالب", icon: "layout-template" });
   if (can("notifications.settings")) tabs.push({ key: "settings", label: "الإعدادات التلقائية", icon: "settings-2" });
   if (can("notifications.log")) tabs.push({ key: "log", label: "السجل والإحصاءات", icon: "scroll-text" });
@@ -627,6 +724,8 @@ function renderShell(container, ctx) {
     state.templates = null;
     state.status = null;
     state.log = null;
+    state.internalAlerts = null;
+    state.iaDraft = null;
     await render(container, { ...ctx, forceReload: true });
     showToast("تم تحديث بيانات مركز التحديثات.", "info");
   });
@@ -654,7 +753,8 @@ function renderShell(container, ctx) {
   });
 
   const body = container.querySelector("#cu-tab-body");
-  if (state.tab === "templates") renderTemplatesTab(body, container, ctx);
+  if (state.tab === "alerts") renderInternalAlertsTab(body, container, ctx);
+  else if (state.tab === "templates") renderTemplatesTab(body, container, ctx);
   else if (state.tab === "settings") renderSettingsTab(body, container, ctx);
   else if (state.tab === "log") renderLogTab(body, container, ctx);
   else renderSendTab(body, container, ctx);
@@ -871,12 +971,26 @@ function renderDetail(detailEl, body, container, ctx) {
         <button type="button" class="btn btn-ghost btn-sm" id="cu-copy-link">
           <i data-lucide="link"></i><span>نسخ رابط الطلب/التتبع</span>
         </button>
-        ${waDigits && canSendChannel("whatsapp") ? `
-          <button type="button" class="btn btn-ghost btn-sm" id="cu-manual-wa">
-            <i data-lucide="message-circle"></i><span>فتح واتساب يدوياً (احتياطي)</span>
-          </button>` : ""}
       </div>
-      <p class="form-hint">فتح واتساب اليدوي خيار احتياطي صريح يفتح محادثة wa.me بنص الرسالة؛ الإرسال الرسمي يكون بزر «إرسال التحديث» عبر الجسر ويُسجَّل في السجل.</p>
+    </section>
+
+    <section class="glass-card section-card">
+      <h4 class="section-title"><i data-lucide="message-circle"></i><span>واتساب يدوي — زر لكل تحديث/حالة</span></h4>
+      ${waDigits && canSendChannel("whatsapp") ? `
+        <p class="form-hint">واتساب يدوي بالكامل: كل زر يفتح محادثة العميل (<span class="ltr-text">${escapeHtml(entry.phone || "")}</span>) والنص المؤسسي جاهز ببيانات الطلب والفاتورة، وأنت تضغط إرسال داخل واتساب. لا API ولا ربط. التسجيل في السجل وحساب العميل اختياري بعد الإرسال.</p>
+        <div class="cu-manual-wa-grid">
+          ${(MANUAL_WA_KEYS[entry.kind] || MANUAL_WA_KEYS.order).map((key) => `
+            <button type="button" class="btn btn-ghost btn-sm" data-cu-manual-wa="${key}">
+              <i data-lucide="message-circle"></i><span>${escapeHtml(TEMPLATE_LABELS[key] || key)}</span>
+            </button>`).join("")}
+          <button type="button" class="btn btn-dark btn-sm" id="cu-manual-wa-current">
+            <i data-lucide="pen-line"></i><span>النص الحالي في المحرر</span>
+          </button>
+        </div>
+        ${prefs.whatsapp === false ? `<p class="form-hint">تنبيه: العميل أوقف واتساب في تفضيلاته؛ الإرسال اليدوي يبقى بقرارك وتأكيدك.</p>` : ""}
+      ` : `<p class="form-hint">${waDigits
+        ? "لا صلاحية واتساب يدوي لحسابك (notifications.send_whatsapp)."
+        : "لا رقم جوال صالح مسجل للعميل؛ أضف رقمه في الطلب/حسابه لتظهر أزرار واتساب اليدوي."}</p>`}
     </section>
 
     <section class="glass-card section-card">
@@ -923,7 +1037,6 @@ function renderDetail(detailEl, body, container, ctx) {
       </div>
       <div class="cu-channels">
         ${channelRow("email")}
-        ${channelRow("whatsapp")}
         <label class="cu-channel ${entry.kind === "customer" ? "is-disabled" : ""}">
           <input type="checkbox" id="cu-attach" ${state.composer.attachInvoice ? "checked" : ""} ${entry.kind === "customer" ? "disabled" : ""} />
           <span class="cu-channel-main">
@@ -969,9 +1082,9 @@ function resultsHtml(results) {
 }
 
 function chosenChannels(entry) {
-  return ["email", "whatsapp"].filter((ch) =>
-    state.composer.channels[ch] && canSendChannel(ch) &&
-    (ch === "email" ? entry.email : normalizeWhatsAppNumber(entry.phone || ""))
+  // عبر الجسر: بريد فقط. واتساب يدوي بأزرار wa.me أدناه، لا API.
+  return ["email"].filter((ch) =>
+    state.composer.channels[ch] && canSendChannel(ch) && entry.email
   );
 }
 
@@ -1024,16 +1137,12 @@ function bindDetailActions(detailEl, body, container, ctx, entry) {
   detailEl.querySelector("#cu-copy-link")?.addEventListener("click", () =>
     copyText(orderLink(entry), "تم نسخ رابط الطلب/التتبع."));
 
-  detailEl.querySelector("#cu-manual-wa")?.addEventListener("click", async () => {
-    const waDigits = normalizeWhatsAppNumber(entry.phone || "");
-    if (!waDigits) return;
-    const ok = await confirmAction({
-      title: "فتح واتساب يدوياً",
-      message: "سيُفتح واتساب بنص الرسالة الحالي لترسله بنفسك من رقمك. هذا الإرسال اليدوي لا يمر بالجسر ولا يُسجَّل في سجل المركز. متابعة؟"
-    });
-    if (!ok) return;
-    window.open(`https://wa.me/${waDigits}?text=${encodeURIComponent(state.composer.body)}`, "_blank", "noopener");
+  detailEl.querySelectorAll("[data-cu-manual-wa]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      openManualWhatsApp(entry, btn.getAttribute("data-cu-manual-wa")));
   });
+  detailEl.querySelector("#cu-manual-wa-current")?.addEventListener("click", () =>
+    openManualWhatsApp(entry, state.templateKey, state.composer.body));
 
   detailEl.querySelector("#cu-resend-invoice")?.addEventListener("click", async (ev) => {
     const ok = await confirmAction({
@@ -1303,16 +1412,13 @@ function renderTemplatesTab(body, container, ctx) {
 }
 
 /* ==========================================================================
- * بطاقة إعداد مزودي واتساب والبريد — للمطور فقط
+ * بطاقة إعداد مزود البريد — للمطور فقط
  * الأسرار تُرسل للجسر مرة واحدة عند الحفظ وتُحفظ مشفرة في خادمه؛
  * لا تعود للواجهة أبداً (فقط حالة ومصدر وآخر 4 مقنّعة)، ولا تُحفظ في
  * المتصفح ولا تُكتب في سجل التدقيق (أسماء الحقول فقط).
  * ======================================================================== */
 
 const PROVIDER_SECRET_LABELS = {
-  whatsappToken: "مفتاح WhatsApp API الرئيسي (توكن دائم)",
-  whatsappVerifyToken: "Verify Token للـWebhook (اختياري)",
-  whatsappAppSecret: "App Secret لتوقيع الـWebhook (اختياري)",
   resendApiKey: "مفتاح Resend API",
   brevoApiKey: "مفتاح Brevo API",
   mailjetApiKey: "مفتاح Mailjet API Key",
@@ -1350,14 +1456,12 @@ function renderProviderConfigCard() {
   if (!pc) {
     return `
     <section class="glass-card section-card">
-      <h4 class="section-title"><i data-lucide="key-round"></i><span>إعداد مزودي واتساب والبريد (للمطور فقط)</span></h4>
+      <h4 class="section-title"><i data-lucide="key-round"></i><span>إعداد مزود البريد (للمطور فقط)</span></h4>
       <p class="form-hint">تعذر جلب إعداد المزودين من الجسر الآن؛ حدّث الصفحة بعد التأكد من نشر أحدث جسر. لا تُدخل أي مفتاح قبل ظهور البطاقة كاملة.</p>
     </section>`;
   }
-  const w = pc.config?.whatsapp || {};
   const e = pc.config?.email || {};
   const enc = pc.encryption || {};
-  const usage = pc.effective?.email?.usage || null;
   const switchField = (id, label, checked) => `
     <div class="form-group">
       <label class="perm-check">
@@ -1376,41 +1480,15 @@ function renderProviderConfigCard() {
 
   return `
     <section class="glass-card section-card" id="cu-provider-card">
-      <h4 class="section-title"><i data-lucide="key-round"></i><span>إعداد مزودي واتساب والبريد (للمطور فقط)</span></h4>
-      <p class="form-hint">بطاقة واحدة: الصق المفاتيح هنا مرة واحدة، تُحفظ مشفرة في خادم الجسر فقط ولا تعود للواجهة أبداً. عند اكتمال الإعداد يعمل الإرسال اليدوي والتلقائي فوراً، وتُعاد محاولة رسائل الطابور من تبويب السجل.</p>
+      <h4 class="section-title"><i data-lucide="key-round"></i><span>إعداد مزود البريد (للمطور فقط)</span></h4>
+      <p class="form-hint">الأسرار في بيئة Worker فقط أو هنا مرة واحدة مشفرة في خادم الجسر ولا تعود للواجهة أبداً. اختيار البيئة EMAIL_PROVIDER يلزم وحده ويتقدم على هذه البطاقة، وEMAIL_ENABLED=false مفتاح إيقاف فوري. عند نفاد الحصة تبقى الرسائل في الطابور وتُعاد محاولتها من السجل، ونسختها محفوظة في حساب العميل.</p>
       ${enc.configured
         ? `<div class="alert-box alert-success">تشفير الأسرار مهيأ في بيئة Worker${enc.secretsStored ? " وهناك أسرار محفوظة مشفرة" : ""}${enc.decryptOk === false ? " — لكن فك التشفير فشل: تغيّر سر التشفير غالباً، أعد لصق المفاتيح" : ""}.</div>`
         : `<div class="alert-box alert-warning">قبل لصق أي مفتاح: أضف سر التشفير <span class="ltr-text">${escapeHtml(enc.envName || "PROVIDER_CONFIG_ENCRYPTION_KEY")}</span> (قيمة عشوائية 32 حرفاً فأكثر) في بيئة Worker في Cloudflare. بدونه يرفض الجسر حفظ الأسرار رفضاً صريحاً، ولا تُحفظ مكشوفة أبداً. الإعداد غير السري والمفاتيح التشغيلية يمكن حفظها الآن.</div>`}
       ${pc.storage?.r2 === false ? `<div class="alert-box alert-warning">خزنة R2 الخاصة بالجسر غير مربوطة؛ لن يُحفظ الإعداد حتى تُربط.</div>` : ""}
 
-      <h5 class="cu-pc-subtitle"><i data-lucide="message-circle"></i> واتساب الأعمال الرسمي (Meta Cloud API)</h5>
-      <div class="cu-pc-grid">
-        ${switchField("cu-pc-wa-enabled", "تفعيل إرسال واتساب", w.enabled !== false)}
-        ${providerSecretField(pc, "whatsappToken", "التوكن الدائم من Meta Business (System User). يُحفظ مشفراً ولا يظهر مجدداً.")}
-        ${textField("cu-pc-wa-phone-id", "Phone Number ID", w.phoneNumberId, "معرّف رقم الهاتف في Meta، أرقام فقط.")}
-        ${textField("cu-pc-wa-waba-id", "WABA ID (معرّف حساب واتساب الأعمال)", w.wabaId, "يلزم لفحص القوالب في اختبار الاتصال.")}
-        ${textField("cu-pc-wa-template", "اسم قالب utility الافتراضي خارج نافذة 24 ساعة", w.templateName, "قالب معتمد من Meta؛ معاملاته: اسم العميل، رقم الطلب، الحالة.")}
-        ${textField("cu-pc-wa-template-lang", "لغة القالب", w.templateLang || "ar", "مثال ar أو ar_EG أو en_US.")}
-        ${switchField("cu-pc-wa-template-link", "القالب يحمل معاملاً رابعاً: رابط الفاتورة الموقّع", w.templateIncludesInvoiceLink === true)}
-        ${providerSecretField(pc, "whatsappVerifyToken", "اختياري: قيمة تختارها وتضعها نفسها في إعداد Webhook عند Meta.")}
-        ${providerSecretField(pc, "whatsappAppSecret", "اختياري موصى به: للتحقق من توقيع Webhook الوارد.")}
-      </div>
-      <details class="cu-pc-details">
-        <summary>قوالب utility لكل حدث (اختياري — الفارغ يستخدم الافتراضي)</summary>
-        <div class="cu-pc-grid">
-          ${TEMPLATE_KEYS.map((key) => textField(
-            `cu-pc-wa-tpl-${key}`, `${TEMPLATE_LABELS[key]} (${key})`, w.templates?.[key] || ""
-          )).join("")}
-        </div>
-      </details>
-      <p class="form-hint">رابط Webhook لضبطه عند Meta: <span class="ltr-text">${escapeHtml(pc.webhookUrl || "")}</span> — به تُحدَّث حالة التسليم وتُتتبع نافذة 24 ساعة: داخلها نص حر + مستند فاتورة، وخارجها قالب utility فقط.</p>
-      <p class="form-hint">أثر التعايش باختصار: ربط رقم الدار بـCloud API عبر «التعايش» (Coexistence) يبقي تطبيق واتساب الأعمال على الهاتف عاملاً مع الإرسال الرسمي من الجسر، لكن بعض مزايا التطبيق قد تتقيد (مثل الرسائل المؤقتة/المجموعات بحسب Meta) وتخضع الرسائل الرسمية لرسوم قوالب Meta خارج نافذة 24 ساعة. لا يُربط الرقم من هنا؛ الربط خطوة منفصلة عند Meta.</p>
-      <div class="cu-actions-row">
-        <button type="button" class="btn btn-ghost" data-cu-pc-test="whatsapp">
-          <i data-lucide="plug-zap"></i><span>اختبار اتصال واتساب (بلا إرسال)</span>
-        </button>
-      </div>
-      ${state.pcTest?.whatsapp ? `<div class="alert-box ${state.pcTest.whatsapp.ok ? "alert-success" : "alert-warning"}">${escapeHtml(state.pcTest.whatsapp.text)}</div>` : ""}
+      <h5 class="cu-pc-subtitle"><i data-lucide="message-circle"></i> واتساب يدوي بالكامل</h5>
+      <div class="alert-box alert-info">بقرار أحمد: واتساب يدوي كما كان لكن مطوراً ومحسناً — زر لكل تحديث/حالة في تبويب الإرسال يفتح محادثة العميل والنص المؤسسي جاهز ببيانات الطلب والفاتورة والموظف يضغط إرسال، مع تسجيل يدوي اختياري في السجل. لا API ولا ربط ولا خانة مفتاح واتساب هنا، وأي إعداد قديم محفوظ يبقى مطفأً ولا يُنفَّذ.</div>
 
       <h5 class="cu-pc-subtitle"><i data-lucide="mail"></i> مزود البريد القابل للتبديل</h5>
       <div class="cu-pc-grid">
@@ -1439,7 +1517,9 @@ function renderProviderConfigCard() {
         ${textField("cu-pc-email-webhook-url", "رابط Webhook بريد عام (https، اختياري)", e.mailWebhookUrl)}
         ${providerSecretField(pc, "mailWebhookToken", "")}
       </div>
-      ${usage ? `<p class="form-hint">استهلاك البريد المسجل في الجسر: اليوم ${usage.dayCount}${usage.dailyLimit ? ` / ${usage.dailyLimit}` : ""}، هذا الشهر ${usage.monthCount}${usage.monthlyLimit ? ` / ${usage.monthlyLimit}` : ""}${usage.exhausted ? " — الحصة مستنفدة، الرسائل الجديدة في الطابور" : ""}.</p>` : ""}
+      ${Array.isArray(pc.effective?.email?.providers) ? `<p class="form-hint">استهلاك كل مزود: ${pc.effective.email.providers.map((pr) =>
+        `${EMAIL_PROVIDER_NAMES[pr.id] || pr.id}: اليوم ${pr.usage?.dayCount ?? 0}${pr.usage?.dailyLimit ? `/${pr.usage.dailyLimit}` : ""}، الشهر ${pr.usage?.monthCount ?? 0}${pr.usage?.monthlyLimit ? `/${pr.usage.monthlyLimit}` : ""}${pr.usage?.exhausted ? " (مستنفد)" : ""}${pr.available ? "" : " (غير مهيأ)"}`).join(" · ")}.</p>` : ""}
+      ${pc.effective?.email?.envOverride?.provider ? `<p class="form-hint">اختيار البيئة EMAIL_PROVIDER=${escapeHtml(pc.effective.email.envOverride.provider)} يلزم وحده ويتقدم على اختيار البطاقة.</p>` : ""}
       <div class="cu-actions-row">
         <button type="button" class="btn btn-ghost" data-cu-pc-test="email">
           <i data-lucide="plug-zap"></i><span>اختبار اتصال البريد (بلا إرسال)</span>
@@ -1462,21 +1542,10 @@ function bindProviderConfigCard(body, container, ctx) {
   const checked = (id) => body.querySelector(`#${id}`)?.checked === true;
 
   body.querySelector("#cu-pc-save")?.addEventListener("click", async (ev) => {
-    const templates = {};
-    for (const key of TEMPLATE_KEYS) {
-      const name = val(`cu-pc-wa-tpl-${key}`);
-      if (name) templates[key] = name;
-    }
+    const prevWa = state.status?.providerConfig?.config?.whatsapp || {};
     const config = {
-      whatsapp: {
-        enabled: checked("cu-pc-wa-enabled"),
-        phoneNumberId: val("cu-pc-wa-phone-id"),
-        wabaId: val("cu-pc-wa-waba-id"),
-        templateName: val("cu-pc-wa-template"),
-        templateLang: val("cu-pc-wa-template-lang") || "ar",
-        templates,
-        templateIncludesInvoiceLink: checked("cu-pc-wa-template-link")
-      },
+      // واتساب يدوي فقط: يُحفظ أي إعداد قديم كما هو لكن مطفأً ولا يُنفَّذ
+      whatsapp: { ...prevWa, enabled: false },
       email: {
         enabled: checked("cu-pc-email-enabled"),
         provider: val("cu-pc-email-provider") || "auto",
@@ -1512,7 +1581,7 @@ function bindProviderConfigCard(body, container, ctx) {
       }
       // أسماء الحقول فقط في سجل التدقيق، بلا أي قيمة سرية أبداً
       await logAudit("update_provider_config", "notifications", "provider-config",
-        `إعداد مزودين: واتساب ${config.whatsapp.enabled ? "مفعّل" : "موقوف"}، بريد ${config.email.enabled ? "مفعّل" : "موقوف"} (${config.email.provider})، حقول سرية: ${changedNames.join("، ") || "لا تغيير"}`);
+        `إعداد مزود بريد: ${config.email.enabled ? "مفعّل" : "موقوف"} (${config.email.provider})، واتساب يدوي فقط، حقول سرية: ${changedNames.join("، ") || "لا تغيير"}`);
       showToast(data.message || "حُفظ إعداد المزودين مشفراً في الجسر.", "success", 6000);
       renderSettingsTab(body, container, ctx); // إعادة رسم تمسح خانات الأسرار من الشاشة
     } catch (err) {
@@ -1543,6 +1612,293 @@ function bindProviderConfigCard(body, container, ctx) {
       renderSettingsTab(body, container, ctx);
     }
   }));
+}
+
+/* ==========================================================================
+ * تبويب التنبيهات الداخلية للموظفين — بريد + إشعار كنترول فقط
+ * طلب جديد/دفع مؤكد/اشتراك جديد. لا واتساب في هذا المسار إطلاقاً.
+ * ======================================================================== */
+
+async function loadInternalAlerts() {
+  try {
+    state.internalAlerts = await bridgeFetch("/notifications/internal-alerts");
+    state.internalAlertsError = "";
+    if (!state.iaDraft) {
+      state.iaDraft = (state.internalAlerts.recipients || []).map((r) => ({
+        ...r, events: { ...(r.events || {}) }
+      }));
+    }
+  } catch (err) {
+    state.internalAlerts = null;
+    state.internalAlertsError = `تعذر جلب التنبيهات الداخلية من الجسر (${err.message}).`;
+  }
+}
+
+function iaCan(perm) {
+  return Boolean(state.internalAlerts?.permissions?.[perm]) || isAdminOrDev();
+}
+
+function renderInternalAlertsTab(body, container, ctx) {
+  if (!state.internalAlerts && !state.internalAlertsError) {
+    body.innerHTML = `<div class="glass-card empty-state"><i data-lucide="loader-circle"></i><p>جارٍ جلب التنبيهات الداخلية...</p></div>`;
+    refreshIcons(body);
+    loadInternalAlerts().then(() => { if (state.tab === "alerts") renderInternalAlertsTab(body, container, ctx); });
+    return;
+  }
+  const data = state.internalAlerts || {};
+  const events = Array.isArray(data.events) && data.events.length
+    ? data.events
+    : Object.entries(INTERNAL_EVENT_LABELS).filter(([id]) => id !== "test")
+      .map(([id, label]) => ({ id, label }));
+  const canEdit = iaCan("edit");
+  const canTest = iaCan("test");
+  const draft = state.iaDraft || [];
+  const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+  const log = Array.isArray(data.log) ? data.log : [];
+  const email = data.email || {};
+  const providers = Array.isArray(email.providers) ? email.providers : [];
+
+  body.innerHTML = `
+    ${state.internalAlertsError ? `<div class="alert-box alert-warning">${escapeHtml(state.internalAlertsError)} حدّث بعد التأكد من نشر أحدث جسر.</div>` : ""}
+    ${data.enabled === false ? `<div class="alert-box alert-warning">التنبيهات الداخلية مطفأة بمفتاح ميزتها (kontrol.internal_alerts)؛ المستلمون والسجل محفوظان ولا يُرسل تنبيه جديد حتى تُفعَّل.</div>` : ""}
+    <section class="glass-card section-card">
+      <h4 class="section-title"><i data-lucide="bell-ring"></i><span>تنبيهات الموظفين الداخلية</span></h4>
+      <p class="form-hint">عند طلب جديد أو دفع مؤكد أو اشتراك جديد يصل تنبيه فوري للموظفين المسؤولين <strong>بالبريد وإشعار داخل الكنترول فقط</strong> (لا واتساب). إشعار الكنترول يظهر هنا حتى بلا مزود بريد؛ وبلا مزود أو عند نفاد الحصة يبقى البريد في الطابور بلا ادعاء إرسال ويُعاد من السجل أدناه.</p>
+      <div class="detail-info-grid">
+        <div class="info-tile"><small>مزود البريد</small><strong>${email.configured
+          ? `<span class="badge badge-success">مهيأ: ${escapeHtml(EMAIL_PROVIDER_NAMES[email.provider] || email.provider || "")}</span>`
+          : `<span class="badge badge-warning">غير مهيأ — التنبيهات في الطابور وإشعار الكنترول يعمل</span>`}</strong>
+          ${email.enabled === false ? `<small>إرسال البريد موقوف بمفتاح الإيقاف.</small>` : ""}
+          ${email.envOverride?.provider ? `<small>اختيار البيئة EMAIL_PROVIDER=${escapeHtml(email.envOverride.provider)} يلزم وحده.</small>` : ""}
+        </div>
+        <div class="info-tile"><small>إشعارات كنترول غير مغلقة</small><strong>${Number(data.unresolved || 0)}</strong></div>
+        <div class="info-tile"><small>مستلمون مفعّلون</small><strong>${draft.filter((r) => r.enabled).length}</strong>
+          ${data.recipientsSource === "default" ? `<small>افتراضياً إدارة الدار والمطور حتى تحفظ قائمتك.</small>` : ""}</div>
+      </div>
+      ${providers.length ? `
+        <div class="data-table-wrap"><table class="data-table cu-log-table">
+          <thead><tr><th>مزود البريد المجاني</th><th>اليوم</th><th>هذا الشهر</th><th>الحالة</th></tr></thead>
+          <tbody>${providers.map((pr) => `
+            <tr>
+              <td><strong>${escapeHtml(EMAIL_PROVIDER_NAMES[pr.id] || pr.id)}</strong></td>
+              <td>${pr.usage ? `${pr.usage.dayCount}${pr.usage.dailyLimit ? ` / ${pr.usage.dailyLimit}` : ""}` : "—"}</td>
+              <td>${pr.usage ? `${pr.usage.monthCount}${pr.usage.monthlyLimit ? ` / ${pr.usage.monthlyLimit}` : ""}` : "—"}</td>
+              <td>${pr.available
+                ? (pr.usage?.exhausted
+                  ? `<span class="badge badge-warning">الحصة مستنفدة — طابور</span>`
+                  : `<span class="badge badge-success">متاح</span>`)
+                : `<span class="badge badge-neutral">غير مهيأ</span>`}</td>
+            </tr>`).join("")}
+          </tbody></table></div>
+        <p class="form-hint">الحصص الافتراضية للخطط المجانية: Resend ‏100 يومياً/3000 شهرياً، Brevo ‏300 يومياً/9000 شهرياً، Mailjet ‏200 يومياً/6000 شهرياً. الأسرار في بيئة Worker فقط أو بطاقة المطور القائمة؛ لا خانة مفتاح جديدة هنا.</p>` : ""}
+    </section>
+
+    <section class="glass-card section-card">
+      <div class="section-header">
+        <h4 class="section-title"><i data-lucide="users"></i><span>مستلمو التنبيهات</span></h4>
+        <div class="cu-actions-row" style="margin:0;">
+          <button type="button" class="btn btn-ghost btn-sm" id="cu-ia-refresh"><i data-lucide="refresh-cw"></i><span>تحديث</span></button>
+          ${canEdit ? `<button type="button" class="btn btn-ghost btn-sm" id="cu-ia-add"><i data-lucide="user-plus"></i><span>إضافة مستلم</span></button>
+          <button type="button" class="btn btn-primary btn-sm" id="cu-ia-save"><i data-lucide="save"></i><span>حفظ المستلمين</span></button>` : ""}
+        </div>
+      </div>
+      ${canEdit ? "" : `<p class="form-hint">عرض فقط؛ التحرير يحتاج صلاحية «تحرير مستلمي التنبيهات الداخلية» وإرسال الاختبار يحتاج صلاحيته.</p>`}
+      ${draft.length === 0 ? `<div class="empty-state"><i data-lucide="inbox"></i><p>لا مستلمين؛ إشعارات الكنترول تظهر أدناه على أي حال. أضف بريد الموظف المسؤول.</p></div>` : `
+      <div class="data-table-wrap"><table class="data-table cu-ia-table">
+        <thead><tr><th>الاسم</th><th>البريد</th>${events.map((e) => `<th>${escapeHtml(e.label)}</th>`).join("")}<th>مفعّل</th><th></th></tr></thead>
+        <tbody>
+          ${draft.map((r, i) => `
+            <tr data-cu-ia-row="${i}">
+              <td><input type="text" class="form-control" data-cu-ia-field="name" value="${escapeHtml(r.name || "")}" ${canEdit ? "" : "disabled"} placeholder="اسم الموظف" /></td>
+              <td><input type="email" class="form-control ltr-text" data-cu-ia-field="email" value="${escapeHtml(r.email || "")}" ${canEdit ? "" : "disabled"} placeholder="staff@example.com" /></td>
+              ${events.map((e) => `
+                <td><label class="switch-control" aria-label="${escapeHtml(e.label)}">
+                  <input type="checkbox" data-cu-ia-event="${e.id}" ${r.events?.[e.id] ? "checked" : ""} ${canEdit ? "" : "disabled"} />
+                  <span class="switch-slider"></span></label></td>`).join("")}
+              <td><label class="switch-control" aria-label="مفعّل">
+                <input type="checkbox" data-cu-ia-field="enabled" ${r.enabled ? "checked" : ""} ${canEdit ? "" : "disabled"} />
+                <span class="switch-slider"></span></label></td>
+              <td><div class="cu-actions-row" style="margin:0;">
+                ${canTest && r.email ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-ia-test="${i}"><i data-lucide="flask-conical"></i><span>اختبار</span></button>` : ""}
+                ${canEdit ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-ia-del="${i}"><i data-lucide="trash-2"></i><span>حذف</span></button>` : ""}
+              </div></td>
+            </tr>`).join("")}
+        </tbody></table></div>`}
+      ${data.recipientsUpdatedAt ? `<p class="form-hint">آخر حفظ: ${escapeHtml(formatDateArabic(data.recipientsUpdatedAt))}${data.recipientsUpdatedBy ? ` بواسطة <span class="ltr-text">${escapeHtml(data.recipientsUpdatedBy)}</span>` : ""}.</p>` : ""}
+    </section>
+
+    <section class="glass-card section-card">
+      <h4 class="section-title"><i data-lucide="bell"></i><span>إشعارات الكنترول</span></h4>
+      ${alerts.length === 0 ? `<div class="empty-state"><i data-lucide="inbox"></i><p>لا تنبيهات داخلية بعد؛ أول طلب/دفع/اشتراك سيظهر هنا فوراً حتى بلا بريد.</p></div>` : `
+      <div class="data-table-wrap"><table class="data-table cu-log-table">
+        <thead><tr><th>الوقت</th><th>الحدث</th><th>الطلب</th><th>الإجمالي</th><th>البريد</th><th>الحالة</th><th></th></tr></thead>
+        <tbody>
+          ${alerts.map((a) => `
+            <tr>
+              <td>${formatDateArabic(a.createdAt)}</td>
+              <td><strong>${escapeHtml(INTERNAL_EVENT_LABELS[a.event] || a.event || "")}</strong>${a.packageName ? `<br /><small class="text-muted">${escapeHtml(a.packageName)}</small>` : ""}</td>
+              <td><span class="ltr-text">${escapeHtml(a.orderNumber || a.orderId || "")}</span></td>
+              <td>${a.total !== null && a.total !== undefined ? escapeHtml(formatCurrency(a.total, currencyLabel(a.currency || "EGP"))) : "—"}</td>
+              <td><small>أُرسل ${Number(a.emailSummary?.sent || 0)} · طابور ${Number(a.emailSummary?.queued_provider || 0)} · فشل ${Number(a.emailSummary?.failed || 0)}</small></td>
+              <td>${a.resolved
+                ? `<span class="badge badge-neutral">مغلق${a.resolvedBy ? ` — ${escapeHtml(a.resolvedBy)}` : ""}</span>`
+                : `<span class="badge badge-warning">جديد</span>`}</td>
+              <td><div class="cu-actions-row" style="margin:0;">
+                <button type="button" class="btn btn-ghost btn-sm" data-cu-ia-open="${escapeHtml(a.orderId || "")}" data-cu-ia-kind="${escapeHtml(a.kind || "order")}"><i data-lucide="external-link"></i><span>فتح الطلب</span></button>
+                ${canEdit && !a.resolved ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-ia-ack="${escapeHtml(a.id)}"><i data-lucide="check"></i><span>إغلاق</span></button>` : ""}
+              </div></td>
+            </tr>`).join("")}
+        </tbody></table></div>`}
+    </section>
+
+    <section class="glass-card section-card">
+      <h4 class="section-title"><i data-lucide="scroll-text"></i><span>سجل بريد التنبيهات</span></h4>
+      ${log.length === 0 ? `<div class="empty-state"><i data-lucide="inbox"></i><p>لا إدخالات بعد.</p></div>` : `
+      <div class="data-table-wrap"><table class="data-table cu-log-table">
+        <thead><tr><th>الوقت</th><th>الحدث</th><th>الطلب</th><th>المستلم</th><th>الحالة</th><th>المزود/الخطأ</th><th></th></tr></thead>
+        <tbody>
+          ${log.map((l) => `
+            <tr>
+              <td>${formatDateArabic(l.createdAt)}</td>
+              <td>${escapeHtml(INTERNAL_EVENT_LABELS[l.event] || l.event || "")}</td>
+              <td><span class="ltr-text">${escapeHtml(l.orderNumber || l.orderId || "")}</span></td>
+              <td><small class="ltr-text">${escapeHtml(l.recipientMasked || "—")}</small></td>
+              <td>${sendStatusBadge(l.status)}</td>
+              <td><small class="text-muted">${escapeHtml(EMAIL_PROVIDER_NAMES[l.provider] || l.provider || "")}${l.error ? ` — ${escapeHtml(l.error)}` : ""} · محاولات ${Number(l.attempts || 0)}</small></td>
+              <td>${(l.status === "queued_provider" || l.status === "failed") && (canEdit || can("notifications.log"))
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-ia-retry="${escapeHtml(l.id)}"><i data-lucide="rotate-ccw"></i><span>إعادة محاولة</span></button>` : ""}</td>
+            </tr>`).join("")}
+        </tbody></table></div>`}
+    </section>
+  `;
+
+  const syncDraft = () => {
+    body.querySelectorAll("[data-cu-ia-row]").forEach((row) => {
+      const i = Number(row.getAttribute("data-cu-ia-row"));
+      if (!state.iaDraft[i]) return;
+      state.iaDraft[i].name = row.querySelector('[data-cu-ia-field="name"]')?.value || "";
+      state.iaDraft[i].email = row.querySelector('[data-cu-ia-field="email"]')?.value || "";
+      state.iaDraft[i].enabled = row.querySelector('[data-cu-ia-field="enabled"]')?.checked === true;
+      row.querySelectorAll("[data-cu-ia-event]").forEach((box) => {
+        state.iaDraft[i].events[box.getAttribute("data-cu-ia-event")] = box.checked;
+      });
+    });
+  };
+  body.querySelectorAll("[data-cu-ia-row] input").forEach((input) =>
+    input.addEventListener("change", syncDraft));
+
+  body.querySelector("#cu-ia-refresh")?.addEventListener("click", async () => {
+    syncDraft();
+    state.internalAlerts = null;
+    state.internalAlertsError = "";
+    const keepDraft = state.iaDraft;
+    await loadInternalAlerts();
+    state.iaDraft = keepDraft;
+    renderInternalAlertsTab(body, container, ctx);
+  });
+  body.querySelector("#cu-ia-add")?.addEventListener("click", () => {
+    syncDraft();
+    state.iaDraft.push({
+      id: "", name: "", email: "", enabled: true,
+      events: { new_order: true, payment_confirmed: true, new_subscription: true }
+    });
+    renderInternalAlertsTab(body, container, ctx);
+  });
+  body.querySelectorAll("[data-cu-ia-del]").forEach((btn) => btn.addEventListener("click", () => {
+    syncDraft();
+    state.iaDraft.splice(Number(btn.getAttribute("data-cu-ia-del")), 1);
+    renderInternalAlertsTab(body, container, ctx);
+  }));
+  body.querySelector("#cu-ia-save")?.addEventListener("click", async (ev) => {
+    syncDraft();
+    const ok = await confirmAction({
+      title: "حفظ مستلمي التنبيهات الداخلية",
+      message: "تُحفظ القائمة في الجسر وتسري على الطلبات/المدفوعات/الاشتراكات القادمة. متابعة؟"
+    });
+    if (!ok) return;
+    ev.currentTarget.disabled = true;
+    try {
+      const saved = await bridgeFetch("/notifications/internal-alerts/recipients", {
+        method: "PUT", body: { recipients: state.iaDraft }
+      });
+      state.iaDraft = (saved.recipients || []).map((r) => ({ ...r, events: { ...(r.events || {}) } }));
+      await logAudit("update_internal_alert_recipients", "notifications", "internal-alerts",
+        `مستلمو تنبيهات داخلية: ${state.iaDraft.length}${saved.dropped ? ` (رُفض ${saved.dropped} غير صالح/مكرر)` : ""}`);
+      showToast(saved.message || "حُفظ المستلمون.", "success", 6000);
+      state.internalAlerts = null;
+      await loadInternalAlerts();
+      renderInternalAlertsTab(body, container, ctx);
+    } catch (err) {
+      showToast(err.message || "تعذر حفظ المستلمين.", "danger", 8000);
+      ev.currentTarget.disabled = false;
+    }
+  });
+  body.querySelectorAll("[data-cu-ia-test]").forEach((btn) => btn.addEventListener("click", async () => {
+    syncDraft();
+    const recipient = state.iaDraft[Number(btn.getAttribute("data-cu-ia-test"))];
+    if (!recipient?.email) return;
+    const ok = await confirmAction({
+      title: "اختبار تنبيه داخلي",
+      message: `إرسال بريد اختبار تنبيه داخلي إلى ${recipient.email} فقط؟ إن لم يُهيأ مزود البريد سيُحفظ في الطابور ولن يُدّعى مرسلاً.`
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    try {
+      const result = await bridgeFetch("/notifications/internal-alerts/test", {
+        method: "POST", body: { recipientId: recipient.id, email: recipient.email }
+      });
+      await logAudit("test_internal_alert", "notifications", "internal-alerts",
+        `اختبار تنبيه داخلي: ${result.summary?.sent ? "sent" : "queued_provider"}`);
+      showToast(result.message || "اكتمل الاختبار.", result.summary?.sent ? "success" : "warning", 7000);
+      state.internalAlerts = null;
+      await loadInternalAlerts();
+      renderInternalAlertsTab(body, container, ctx);
+    } catch (err) {
+      showToast(err.message || "تعذر الاختبار. احفظ المستلمين أولاً إن كان المستلم جديداً.", "danger", 8000);
+      btn.disabled = false;
+    }
+  }));
+  body.querySelectorAll("[data-cu-ia-open]").forEach((btn) => btn.addEventListener("click", () => {
+    const orderId = btn.getAttribute("data-cu-ia-open");
+    const kind = btn.getAttribute("data-cu-ia-kind");
+    if (ctx.navigateTo && orderId) {
+      ctx.navigateTo(kind === "subscription" ? "subscriptions" : "orders", { focusId: orderId });
+    }
+  }));
+  body.querySelectorAll("[data-cu-ia-ack]").forEach((btn) => btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      await bridgeFetch("/notifications/internal-alerts/ack", {
+        method: "POST", body: { alertId: btn.getAttribute("data-cu-ia-ack") }
+      });
+      state.internalAlerts = null;
+      await loadInternalAlerts();
+      if (state.status?.internalAlerts) {
+        state.status.internalAlerts.unresolved = state.internalAlerts?.unresolved || 0;
+      }
+      renderInternalAlertsTab(body, container, ctx);
+    } catch (err) {
+      showToast(err.message || "تعذر إغلاق الإشعار.", "danger");
+      btn.disabled = false;
+    }
+  }));
+  body.querySelectorAll("[data-cu-ia-retry]").forEach((btn) => btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      const result = await bridgeFetch("/notifications/internal-alerts/retry", {
+        method: "POST", body: { logId: btn.getAttribute("data-cu-ia-retry") }
+      });
+      showToast(`إعادة المحاولة: ${SEND_STATUS[result.status]?.label || result.status}`,
+        result.status === "sent" ? "success" : "warning", 6000);
+      state.internalAlerts = null;
+      await loadInternalAlerts();
+      renderInternalAlertsTab(body, container, ctx);
+    } catch (err) {
+      showToast(err.message || "تعذرت إعادة المحاولة.", "danger");
+      btn.disabled = false;
+    }
+  }));
+  refreshIcons(body);
 }
 
 /* ==========================================================================
@@ -1598,8 +1954,12 @@ function renderSettingsTab(body, container, ctx) {
     <section class="glass-card section-card">
       <h4 class="section-title"><i data-lucide="server-cog"></i><span>حالة المزودين</span></h4>
       <div class="detail-info-grid">
-        ${providerCard("email", emailCfg.configured, emailCfg.provider ? `المزود: ${emailCfg.provider}` : "")}
-        ${providerCard("whatsapp", waCfg.configured, waCfg.provider ? `المزود: ${waCfg.provider}` : "")}
+        ${providerCard("email", emailCfg.configured, emailCfg.provider ? `المزود: ${EMAIL_PROVIDER_NAMES[emailCfg.provider] || emailCfg.provider}` : "")}
+        <div class="info-tile cu-provider">
+          <small><i data-lucide="message-circle"></i> واتساب العملاء</small>
+          <strong><span class="badge badge-info">يدوي بالكامل</span></strong>
+          <small>زر لكل تحديث/حالة يفتح محادثة العميل بالنص الجاهز والموظف يرسل بنفسه؛ لا API ولا ربط.</small>
+        </div>
       </div>
       ${flags.length ? `
         <div class="cu-flags">
@@ -1608,7 +1968,7 @@ function renderSettingsTab(body, container, ctx) {
       <p class="form-hint">بلا مزود مهيأ لا تُدّعى أي رسالة مرسلة؛ تُحفظ في طابور واضح بحالة «في طابور المزود» حتى تكتمل التهيئة في الجسر.</p>
       <p class="form-hint">بريد الدعم الرسمي الموحّد في القوالب واللوحة والفاتورة: <span class="ltr-text">${OFFICIAL_SUPPORT_EMAIL}</span> (إعداد واحد في الجسر).</p>
       ${state.status?.flags?.["kontrol.customer_updates"] === false ? `<div class="alert-box alert-warning">مفتاح المركز مطفأ: الوحدة مخفية عن غير المطور، وظهورها لك معاينة مطور فقط.</div>` : ""}
-      ${(state.status?.flags?.["notifications.auto_email"] === false || state.status?.flags?.["notifications.auto_whatsapp"] === false) ? `<div class="alert-box alert-warning">قناة تلقائية مطفأة بمفتاحها: مصفوفة الأحداث أدناه نية إعداد فقط ولا تُرسل عبر القناة المطفأة، وبلا مزود تبقى الرسائل في الطابور دون ادعاء إرسال.</div>` : ""}
+      ${state.status?.flags?.["notifications.auto_email"] === false ? `<div class="alert-box alert-warning">البريد التلقائي مطفأ بمفتاحه: مصفوفة الأحداث أدناه نية إعداد فقط، وبلا مزود تبقى الرسائل في الطابور ومحفوظة في حساب العميل دون ادعاء إرسال.</div>` : ""}
     </section>
 
     ${renderProviderConfigCard()}
@@ -1618,7 +1978,7 @@ function renderSettingsTab(body, container, ctx) {
       <p class="form-hint">عند تغير حالة الطلب أو الدفع أو الاشتراك يُرسل الحدث المفعّل عبر قنواته المحددة متى كانت مفاتيح القنوات مفعّلة والمزود مهيأً، مع احترام تفضيلات العميل؛ غير ذلك يُحفظ في الطابور أو لا يُرسل تلقائياً. الإرسال اليدوي من تبويب الإرسال لا يتأثر بهذه المصفوفة.</p>
       <div class="data-table-wrap">
         <table class="data-table cu-matrix">
-          <thead><tr><th>الحدث</th><th>مفعّل تلقائياً</th><th>بريد</th><th>واتساب</th></tr></thead>
+          <thead><tr><th>الحدث</th><th>مفعّل تلقائياً</th><th>بريد</th><th>واتساب يدوي</th></tr></thead>
           <tbody>
             ${TEMPLATE_KEYS.map((key) => {
               const e = draft.events[key];
@@ -1630,16 +1990,16 @@ function renderSettingsTab(body, container, ctx) {
                 </label>`;
               return `<tr>
                 <td><strong>${escapeHtml(state.templates?.[key]?.label || TEMPLATE_LABELS[key])}</strong><br /><small class="text-muted ltr-text">${key}</small></td>
-                <td>${cell("enabled")}</td><td>${cell("email")}</td><td>${cell("whatsapp")}</td>
+                <td>${cell("enabled")}</td><td>${cell("email")}</td><td><small class="text-muted">زر يدوي في تبويب الإرسال</small></td>
               </tr>`;
             }).join("")}
           </tbody>
         </table>
       </div>
       <div class="form-group" style="margin-top:14px;">
-        <label class="form-label">القنوات الافتراضية للإرسال اليدوي</label>
+        <label class="form-label">القناة الافتراضية عبر الجسر (واتساب يدوي دائماً)</label>
         <div class="cu-prefs-grid">
-          ${["email", "whatsapp"].map((ch) => `
+          ${["email"].map((ch) => `
             <label class="perm-check">
               <input type="checkbox" data-cu-default-channel="${ch}"
                 ${draft.defaultChannels[ch] ? "checked" : ""} ${editable ? "" : "disabled"} />
@@ -1662,7 +2022,7 @@ function renderSettingsTab(body, container, ctx) {
   }));
 
   body.querySelector("#cu-settings-save")?.addEventListener("click", async (ev) => {
-    const defaultChannels = ["email", "whatsapp"].filter((ch) => draft.defaultChannels[ch]);
+      const defaultChannels = ["email"].filter((ch) => draft.defaultChannels[ch]);
     if (!defaultChannels.length) return showToast("اختر قناة افتراضية واحدة على الأقل.", "warning");
     const ok = await confirmAction({
       title: "حفظ الإعدادات التلقائية",
@@ -1674,7 +2034,7 @@ function renderSettingsTab(body, container, ctx) {
       const settings = { events: draft.events, defaultChannels };
       await bridgeFetch("/notifications/settings", { method: "PUT", body: { settings } });
       if (state.status) state.status.settings = settings;
-      state.composer.channels = { email: defaultChannels.includes("email"), whatsapp: defaultChannels.includes("whatsapp") };
+      state.composer.channels = { email: defaultChannels.includes("email"), whatsapp: false };
       await logAudit("update_notification_settings", "notifications", "settings",
         `إعدادات تلقائية: ${Object.entries(draft.events).filter(([, e]) => e.enabled).length} حدثاً مفعّلاً، افتراضي ${defaultChannels.join("+")}`);
       showToast("حُفظت الإعدادات التلقائية في الجسر.", "success");
@@ -1720,7 +2080,9 @@ function renderSettingsTab(body, container, ctx) {
 async function loadLog() {
   try {
     const data = await bridgeFetch("/notifications/log?limit=100");
-    state.log = Array.isArray(data.entries) ? data.entries : [];
+    const rawLog = Array.isArray(data.items) ? data.items
+      : Array.isArray(data.entries) ? data.entries : [];
+    state.log = rawLog.map((e) => ({ ...e, sentBy: e.sentBy || e.actorEmail || "" }));
     state.logError = "";
   } catch (err) {
     state.log = [];
@@ -1753,7 +2115,7 @@ function renderLogTab(body, container, ctx) {
     { label: "في الطابور", value: count((e) => e.status === "queued_provider" || e.status === "queued"), icon: "clock", cls: "blue" },
     { label: "فشل", value: count((e) => e.status === "failed"), icon: "alert-octagon", cls: "" },
     { label: "بريد", value: count((e) => e.channel === "email"), icon: "mail", cls: "blue" },
-    { label: "واتساب", value: count((e) => e.channel === "whatsapp"), icon: "message-circle", cls: "green" }
+    { label: "واتساب يدوي", value: count((e) => e.channel === "whatsapp_manual" || e.channel === "whatsapp"), icon: "message-circle", cls: "green" }
   ];
 
   body.innerHTML = `
@@ -1784,13 +2146,13 @@ function renderLogTab(body, container, ctx) {
             <thead><tr><th>الوقت</th><th>النوع/الفاتورة</th><th>القناة</th><th>القالب</th><th>الحالة</th><th>أرسله</th><th>الخطأ</th><th></th></tr></thead>
             <tbody>
               ${entries.map((e) => {
-                const retryable = (e.status === "failed" || e.status === "queued_provider" || e.status === "queued") &&
-                  canSendChannel(e.channel);
+                const retryable = (e.status === "failed" || e.status === "queued_provider" || e.status === "queued" || e.status === "saved") &&
+                  e.channel === "email" && canSendChannel("email");
                 return `<tr>
                   <td>${formatDateArabic(e.createdAt)}</td>
                   <td>${escapeHtml(KIND_LABELS[e.kind] || e.kind || "")}<br /><small class="text-muted ltr-text">${escapeHtml(e.invoiceNumber || e.orderId || "")}</small></td>
                   <td><i data-lucide="${CHANNEL_ICONS[e.channel] || "send"}"></i> ${escapeHtml(CHANNEL_LABELS[e.channel] || e.channel || "")}</td>
-                  <td>${escapeHtml(state.templates?.[e.templateKey]?.label || TEMPLATE_LABELS[e.templateKey] || e.templateKey || "")}</td>
+                  <td>${escapeHtml(state.templates?.[e.templateKey]?.label || TEMPLATE_LABELS[e.templateKey] || INTERNAL_EVENT_LABELS[e.templateKey] || e.templateKey || "")}</td>
                   <td>${sendStatusBadge(e.status)}</td>
                   <td><small class="ltr-text">${escapeHtml(e.sentBy || "—")}</small></td>
                   <td><small class="text-muted">${escapeHtml(e.error || "—")}</small></td>

@@ -349,3 +349,15 @@
 .alert-box.alert-success {
   border-radius: 14px;
 }
+
+/* واتساب يدوي: زر لكل تحديث/حالة + تنبيهات داخلية */
+.cu-manual-wa-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.cu-manual-wa-grid .btn { border-radius: 999px; }
+.cu-ia-table input[type="text"],
+.cu-ia-table input[type="email"] { min-width: 150px; }
+.cu-ia-table td { vertical-align: middle; }

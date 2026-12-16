@@ -40,6 +40,9 @@ export const FEATURE_CATALOG = [
   { key: "notifications.auto_whatsapp", scope: "kontrol", critical: false, defaultOn: true,
     label: "إشعارات واتساب تلقائية عند تغير الحالة",
     desc: "قناة واتساب في الإرسال التلقائي؛ يفرضها الجسر خادمياً فوق مصفوفة الأحداث." },
+  { key: "kontrol.internal_alerts", scope: "kontrol", critical: false, defaultOn: true,
+    label: "التنبيهات الداخلية للموظفين",
+    desc: "تنبيه فوري للموظفين المسؤولين عند طلب جديد أو دفع مؤكد أو اشتراك جديد، بالبريد وإشعار داخل الكنترول فقط (لا واتساب). إطفاؤها توقف التنبيهات دون حذف المستلمين أو السجل." },
   { key: "notifications.bulk", scope: "kontrol", critical: true, defaultOn: false,
     label: "إرسال جماعي للعملاء",
     desc: "إرسال قالب واحد لعدة عملاء دفعة واحدة. مطفأ افتراضياً؛ يحتاج صلاحية notifications.bulk فوق المفتاح." },
@@ -78,9 +81,9 @@ export const FEATURE_CATALOG = [
   { key: "store.guest_checkout", scope: "public", critical: true, defaultOn: false,
     label: "الشراء كضيف",
     desc: "ملغي بقرار الإدارة (2026-12-16): الشراء والاشتراك بحساب وبريد موثّق فقط. يبقى مطفأً ولا يُفعَّل إلا بقرار جديد من أحمد." },
-  { key: "store.invoice_email", scope: "public", critical: false, defaultOn: false,
+  { key: "store.invoice_email", scope: "public", critical: false, defaultOn: true,
     label: "فاتورة PDF آلية إلى بريد العميل",
-    desc: "إرسال الفاتورة تلقائياً بعد الطلب بكلام مؤسسي وبيانات تسجيل العميل. يحتاج خدمة إرسال في الجسر قبل التفعيل." },
+    desc: "الفاتورة تُحفظ في حساب العميل بالموقع وتُرسل بريداً في الوقت نفسه بعد الطلب/الدفع؛ عند غياب مزود البريد أو نفاد حصته تبقى في الطابور ومحفوظة عند العميل. إطفاؤها يوقف البريد فقط لا الحفظ في الحساب." },
   { key: "payments.cod", scope: "public", critical: true, defaultOn: true,
     label: "الدفع عند الاستلام",
     desc: "قائم في الإنتاج (واتساب/عند الاستلام للورقي). إطفاؤه يزيله من خيارات الدفع فوراً؛ لا يُطفأ إن لم توجد وسيلة دفع فعّالة أخرى." },
@@ -235,7 +238,10 @@ export const PERMISSION_CATALOG = [
     A("view", "عرض المركز والعملاء"), A("send_email", "إرسال تحديث بالبريد"),
     A("send_whatsapp", "إرسال تحديث بواتساب"), A("templates", "تحرير القوالب"),
     A("bulk", "إرسال جماعي"), A("log", "رؤية سجل الإرسال وتصديره"),
-    A("settings", "إعدادات الأحداث والمزودين")
+    A("settings", "إعدادات الأحداث والمزودين"),
+    A("alerts_view", "عرض التنبيهات الداخلية ومستلميها"),
+    A("alerts_edit", "تحرير مستلمي التنبيهات الداخلية وإغلاقها"),
+    A("alerts_test", "إرسال اختبار تنبيه داخلي")
   ]},
   { module: "settings", label: "إعدادات التشغيل", actions: [
     A("view", "عرض"), A("edit", "تعديل الواتساب والأقسام والصفحات")
@@ -307,7 +313,8 @@ export const PERMISSION_TEMPLATES = [
   { id: "orders_shipping", label: "طلبات وشحن", permissions: [
     "orders.view", "orders.edit_status", "orders.view_receipts",
     "subscriptions.view", "inventory.view", "books.view",
-    "notifications.view", "notifications.send_email", "notifications.send_whatsapp", "notifications.log"
+    "notifications.view", "notifications.send_email", "notifications.send_whatsapp", "notifications.log",
+    "notifications.alerts_view"
   ]},
   { id: "accountant", label: "محاسب", permissions: [
     "accounting.view", "accounting.create_entry", "accounting.view_reports",

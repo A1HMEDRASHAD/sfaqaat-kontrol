@@ -644,7 +644,14 @@ onAuthStateChanged(auth, async (user) => {
     loadCategoriesAndTags().catch(() => {});
     await settingsReady;
     window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
-    await navigateTo("home");
+    // رابط عميق من بريد التنبيه الداخلي: ?view=orders|subscriptions|customer-updates&focus=<id>
+    const deep = new URLSearchParams(window.location.search);
+    const deepView = deep.get("view");
+    if (["orders", "subscriptions", "customer-updates"].includes(deepView)) {
+      await navigateTo(deepView, { focusId: deep.get("focus") || undefined });
+    } else {
+      await navigateTo("home");
+    }
   } catch (err) {
     console.error("Boot error:", err);
     setAuthError(`خطأ في التحقق من الصلاحيات (${err?.code || err?.message || "Firestore"})`);
