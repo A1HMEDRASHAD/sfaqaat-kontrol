@@ -55,6 +55,7 @@ import * as AppNotifications from "./modules/app-notifications.js";
 import * as SettingsCenter from "./modules/settings-center.js";
 import { kontrolFeatureVisible } from "./core/features.js";
 import { uploadToBridge } from "./core/bridge-client.js";
+import { normalizeSearchText, rankSearchItems, buildSmartSuggestions } from "./core/search-logic.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
 hydrateFromLocalCache();
@@ -478,7 +479,10 @@ function openSearchOverlay() {
   els.searchOverlay.classList.remove("hidden");
   els.searchInput.value = "";
   els.searchInput.focus();
-  ensureSearchIndex();
+  renderSmartSearchResults();
+  ensureSearchIndex().then(() => {
+    if (!els.searchOverlay.classList.contains("hidden")) renderSmartSearchResults();
+  });
 }
 
 function closeSearchOverlay() {
@@ -486,98 +490,148 @@ function closeSearchOverlay() {
 }
 
 function renderSmartSearchResults() {
-  const q = els.searchInput.value.trim().toLowerCase();
+  const rawQ = els.searchInput.value.trim();
+  const q = normalizeSearchText(rawQ);
   if (q.length < 2) {
+    const tags = [...new Set((AppStore.cache.books || []).flatMap((b) => b.tags || []))].slice(0, 10);
     els.searchResults.innerHTML = `
       <div class="empty-state" style="padding:24px 12px;">
         <i data-lucide="sparkles"></i>
-        <p>اكتب حرفين على الأقل للبحث الفوري في الكتب، المؤلفين، الفواتير، وطلبات الاشتراك</p>
+        <p>اكتب حرفين بس وهتلاقي اقتراحات وكتباً بأغلفتها ومؤلفين ببطاقاتهم وأقسام الكنترول فوراً</p>
+        ${tags.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px">${tags.map((t) => `<button type="button" class="ss-term" data-ss-term="${escapeHtml(t)}" style="width:auto;border:1px solid rgba(155,28,28,.18)"><i data-lucide="hash"></i><span class="ss-term-text">${escapeHtml(t)}</span></button>`).join("")}</div>` : ""}
       </div>
     `;
+    els.searchResults.querySelectorAll("[data-ss-term]").forEach((b) => b.addEventListener("click", () => {
+      els.searchInput.value = b.getAttribute("data-ss-term") || "";
+      renderSmartSearchResults();
+      els.searchInput.focus();
+    }));
     refreshIcons(els.searchResults);
     return;
   }
 
-  const tokens = q.split(/\s+/).filter(Boolean);
   const pool = [];
 
-  AppStore.cache.books.forEach((b) => {
+  (AppStore.cache.books || []).forEach((b) => {
     pool.push({
-      route: "books",
-      id: b.id,
+      type: "book", route: "books", id: b.id,
       title: b.title || "كتاب",
       subtitle: `كتاب • ${b.authorName || ""} • ${b.category || ""}`,
       image: b.coverUrl || "",
-      hay: `${b.title || ""} ${b.authorName || ""} ${b.category || ""} ${(b.tags || []).join(" ")} ${b.isbn || ""}`.toLowerCase()
+      tags: b.tags || [],
+      suggestions: [b.title, b.authorName, b.category, b.branchName || b.branch],
+      fields: [["العنوان", b.title, 100], ["المؤلف", b.authorName, 75], ["التصنيف", b.category, 48], ["الفرع", b.branchName || b.branch, 48], ["الوسوم", b.tags || [], 58], ["ISBN", b.isbn, 90]]
     });
   });
 
-  AppStore.cache.authors.forEach((a) => {
+  (AppStore.cache.authors || []).forEach((a) => {
     pool.push({
-      route: "authors",
-      id: a.id,
+      type: "author", route: "authors", id: a.id,
       title: a.name || "مؤلف",
-      subtitle: `مؤلف • ${a.linkedEmail || "بدون بريد"}`,
+      subtitle: "مؤلف لدى الدار",
       image: authorAvatarSrc(a),
-      hay: `${a.name || ""} ${a.linkedEmail || ""}`.toLowerCase()
+      suggestions: [a.name],
+      fields: [["الاسم", a.name, 100], ["النبذة", a.bio || "", 30]]
     });
   });
 
-  AppStore.cache.orders.forEach((o) => {
+  (AppStore.cache.orders || []).forEach((o) => {
     const code = String(o.orderNumber || o.id.slice(0, 10)).replace(/^#/, "");
     pool.push({
-      route: "orders",
-      id: o.id,
-      title: code,
+      type: "order", route: "orders", id: o.id, title: code,
       subtitle: `طلب متجر • ${o.customer?.name || o.userEmail || ""}`,
-      hay: `${code} ${o.customer?.name || ""} ${o.customer?.phone || ""} ${o.userEmail || ""}`.toLowerCase()
+      suggestions: [code, o.customer?.name],
+      fields: [["رقم الطلب", code, 100], ["العميل", o.customer?.name || "", 70], ["البريد", o.userEmail || "", 60], ["الهاتف", o.customer?.phone || "", 60]]
     });
   });
 
-  AppStore.cache.subOrders.forEach((so) => {
+  (AppStore.cache.subOrders || []).forEach((so) => {
     const code = String(so.ticketCode || so.id.slice(0, 10)).replace(/^#/, "");
     pool.push({
-      route: "subscriptions",
-      id: so.id,
-      title: code,
+      type: "suborder", route: "subscriptions", id: so.id, title: code,
       subtitle: `طلب اشتراك • ${so.targetEmail || ""}`,
-      hay: `${code} ${so.targetEmail || ""} ${so.customerName || ""}`.toLowerCase()
+      suggestions: [code, so.customerName],
+      fields: [["رقم التذكرة", code, 100], ["البريد", so.targetEmail || "", 70], ["العميل", so.customerName || "", 60]]
     });
   });
 
-  const scored = pool
-    .map((item) => {
-      let score = 0;
-      for (const tok of tokens) {
-        if (!item.hay.includes(tok)) return null;
-        score += item.title.toLowerCase().startsWith(tok) ? 10 : 4;
-      }
-      return { item, score };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 12);
+  // أقسام الكنترول نفسها قابلة للبحث بحسب صلاحية المستخدم
+  for (const group of DOCK_GROUPS) {
+    for (const st of group.subtabs) {
+      let allowed = false;
+      try { allowed = st.allowed(); } catch (_) { allowed = false; }
+      if (!allowed) continue;
+      pool.push({
+        type: "section", route: st.id, id: st.id, title: st.label,
+        subtitle: `${group.label} • ${st.subtitle || ""}`,
+        icon: st.icon,
+        suggestions: [st.label],
+        fields: [["القسم", st.label, 95], ["الوصف", `${group.label} ${st.subtitle || ""}`, 45]]
+      });
+    }
+  }
 
-  if (scored.length === 0) {
-    els.searchResults.innerHTML = `<div class="empty-state" style="padding:24px;"><p>لا توجد نتائج مطابقة لـ «${escapeHtml(q)}»</p></div>`;
+  const matches = rankSearchItems(pool, rawQ, 30);
+  const smartSuggestions = buildSmartSuggestions(pool, rawQ, { limit: 7 });
+
+  if (matches.length === 0 && smartSuggestions.length === 0) {
+    els.searchResults.innerHTML = `<div class="empty-state" style="padding:24px;"><p>لا توجد نتائج مطابقة لـ «${escapeHtml(rawQ)}»</p></div>`;
     return;
   }
 
-  els.searchResults.innerHTML = scored.map(({ item }, idx) => `
-    <div class="smart-item" data-sr-idx="${idx}">
-      ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" />`
-        : `<div class="smart-item-thumb">${escapeHtml((item.title || "ص").charAt(0))}</div>`
-      }
-      <div class="smart-item-info">
+  const boldRest = (text) => {
+    const t = String(text || "");
+    const i = t.toLowerCase().indexOf(rawQ.toLowerCase());
+    if (i < 0) return `<b>${escapeHtml(t)}</b>`;
+    return `${escapeHtml(t.slice(0, i + rawQ.length))}<b>${escapeHtml(t.slice(i + rawQ.length))}</b>`;
+  };
+  const byType = (type, n) => matches.filter(({ item }) => item.type === type).slice(0, n);
+  const authors = byType("author", 8);
+  const books = byType("book", 10);
+  const rest = matches.filter(({ item }) => item.type !== "author" && item.type !== "book").slice(0, 12);
+  const idxOf = (item) => matches.findIndex((m) => m.item === item);
+
+  els.searchResults.innerHTML = `
+    ${smartSuggestions.length ? `<div class="ss-terms" role="listbox" aria-label="اقتراحات البحث">${smartSuggestions.map((sg) => `
+      <button type="button" class="ss-term ss-focusable" data-ss-term="${escapeHtml(sg.text)}">
+        <i data-lucide="${sg.kind === "tag" ? "hash" : "search"}"></i>
+        <span class="ss-term-text">${boldRest(sg.text)}</span>
+        <span class="ss-term-kind">${sg.kind === "tag" ? "هاشتاق" : "اقتراح"}</span>
+      </button>`).join("")}</div>` : ""}
+    ${authors.length ? `<div class="ss-group-label">المؤلفون</div><div class="ss-authors">${authors.map(({ item }) => `
+      <button type="button" class="ss-author-card ss-focusable" data-sr-idx="${idxOf(item)}">
+        ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" loading="lazy" />` : `<span class="ss-author-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
+        <strong>${escapeHtml(item.title)}</strong>
+        <small>مؤلف لدى الدار</small>
+      </button>`).join("")}</div>` : ""}
+    ${books.length ? `<div class="ss-group-label">الكتب</div><div class="ss-books">${books.map(({ item }) => `
+      <button type="button" class="ss-book-card ss-focusable" data-sr-idx="${idxOf(item)}">
+        ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" loading="lazy" />` : `<span class="ss-book-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
         <strong>${escapeHtml(item.title)}</strong>
         <small>${escapeHtml(item.subtitle)}</small>
-      </div>
-    </div>
-  `).join("");
+      </button>`).join("")}</div>` : ""}
+    ${rest.length ? `<div class="ss-group-label">نتائج أخرى</div>${rest.map(({ item }) => `
+      <div class="smart-item ss-focusable" data-sr-idx="${idxOf(item)}" role="button" tabindex="0">
+        ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" loading="lazy" />`
+          : `<div class="smart-item-thumb"><i data-lucide="${escapeHtml(item.icon || "sparkles")}"></i></div>`}
+        <div class="smart-item-info">
+          <strong>${escapeHtml(item.title)}</strong>
+          <small>${escapeHtml(item.subtitle)}</small>
+        </div>
+      </div>`).join("")}` : ""}
+  `;
+  refreshIcons(els.searchResults);
 
+  els.searchResults.querySelectorAll("[data-ss-term]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      els.searchInput.value = btn.getAttribute("data-ss-term") || "";
+      renderSmartSearchResults();
+      els.searchInput.focus();
+    });
+  });
   els.searchResults.querySelectorAll("[data-sr-idx]").forEach((row) => {
     row.addEventListener("click", () => {
-      const chosen = scored[Number(row.getAttribute("data-sr-idx"))]?.item;
+      const chosen = matches[Number(row.getAttribute("data-sr-idx"))]?.item;
       closeSearchOverlay();
       if (chosen) navigateTo(chosen.route, { focusId: chosen.id });
     });
@@ -590,6 +644,21 @@ document.getElementById("btn-open-search-overlay")?.addEventListener("click", op
 document.getElementById("btn-close-search-overlay")?.addEventListener("click", closeSearchOverlay);
 els.searchOverlay?.addEventListener("click", (e) => { if (e.target === els.searchOverlay) closeSearchOverlay(); });
 els.searchInput?.addEventListener("input", renderSmartSearchResults);
+els.searchInput?.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const items = [...els.searchResults.querySelectorAll(".ss-focusable")];
+    if (!items.length) return;
+    e.preventDefault();
+    const cur = items.findIndex((el) => el.classList.contains("ss-active"));
+    const next = e.key === "ArrowDown" ? Math.min(items.length - 1, cur + 1) : Math.max(0, cur - 1);
+    items.forEach((el) => el.classList.remove("ss-active"));
+    items[next].classList.add("ss-active");
+    items[next].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter") {
+    const active = els.searchResults.querySelector(".ss-focusable.ss-active");
+    if (active) { e.preventDefault(); active.click(); }
+  }
+});
 
 document.getElementById("btn-pwa-install-now")?.addEventListener("click", triggerPwaInstall);
 document.getElementById("btn-install-pwa-menu")?.addEventListener("click", triggerPwaInstall);
