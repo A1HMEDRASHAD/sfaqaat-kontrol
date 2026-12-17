@@ -13,7 +13,7 @@ import {
   serverTimestamp
 } from "../core/firebase-client.js";
 import { authorAvatarSrc } from "../core/author-avatar.js";
-import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
+import { uploadToBridge, deleteFromBridge, refreshCatalogViaBridge } from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
 import { AppStore, loadCategoriesAndTags, registerTagsToIndex } from "../core/store.js";
 import {
@@ -987,7 +987,7 @@ function openBookWizardModal(book, container, ctx) {
       let savedBookId = isEdit ? book.id : "";
       const wasPublished = isEdit ? book.published !== false : false;
       if (isEdit) {
-        await updateDoc(doc(db, "books", book.id), payload);
+        await updateDoc(doc(db, "books", book.id), payload); refreshCatalogViaBridge();
         // بعد نجاح الحفظ فقط: احذف النسخ السابقة إن تغيّر مفتاحها،
         // حتى لا تتراكم أغلفة/ملفات قديمة في R2.
         for (const [oldKey, newKey] of [[book.coverKey, coverKey], [book.backCoverKey, backCoverKey], [book.ebookKey, ebookKey]]) {
@@ -1004,7 +1004,7 @@ function openBookWizardModal(book, container, ctx) {
           ratingCount: 0,
           ratingAvg: 0,
           createdAt: serverTimestamp()
-        });
+        }); refreshCatalogViaBridge();
         state.selectedId = ref.id;
         savedBookId = ref.id;
         await logAudit("create_book", "book", ref.id, `نشر كتاب ${title}`);
@@ -1106,7 +1106,7 @@ async function handleBulkBooks(publish, container, ctx) {
   });
   if (!ok) return;
   const results = await Promise.allSettled(books.map(async (book) => {
-    await updateDoc(doc(db, "books", book.id), { published: publish, updatedAt: serverTimestamp() });
+    await updateDoc(doc(db, "books", book.id), { published: publish, updatedAt: serverTimestamp() }); refreshCatalogViaBridge();
     await logAudit("toggle_book", "book", book.id, `${publish ? "نشر" : "إخفاء"} جماعي ${book.title}`);
     return book;
   }));
@@ -1139,7 +1139,7 @@ async function handleBulkDeleteBooks(container, ctx) {
     if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
     if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
     if (book.ebookKey) await deleteFromBridge(book.ebookKey).catch(() => {});
-    await deleteDoc(doc(db, "books", book.id));
+    await deleteDoc(doc(db, "books", book.id)); refreshCatalogViaBridge();
     await logAudit("delete_book", "book", book.id, `حذف جماعي كتاب ${book.title}`);
   }));
   const failed = results.filter((r) => r.status === "rejected").length;
@@ -1156,7 +1156,7 @@ async function handleToggleBook(book, container, ctx) {
     message: `هل تريد ${next ? "إظهار ونشر" : "إخفاء"} كتاب «${book.title}»؟`
   });
   if (!ok) return;
-  await updateDoc(doc(db, "books", book.id), { published: next, updatedAt: serverTimestamp() });
+  await updateDoc(doc(db, "books", book.id), { published: next, updatedAt: serverTimestamp() }); refreshCatalogViaBridge();
   await logAudit("toggle_book", "book", book.id, `${next ? "إظهار" : "إخفاء"} ${book.title}`);
   showToast("تم تحديث حالة الكتاب.", "success");
   if (next) {
@@ -1176,7 +1176,7 @@ async function handleDeleteBook(book, container, ctx) {
   if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
   if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
   if (book.ebookKey) await deleteFromBridge(book.ebookKey).catch(() => {});
-  await deleteDoc(doc(db, "books", book.id));
+  await deleteDoc(doc(db, "books", book.id)); refreshCatalogViaBridge();
   await logAudit("delete_book", "book", book.id, `حذف كتاب ${book.title}`);
   state.selectedId = null;
   showToast("تم حذف الكتاب.", "success");

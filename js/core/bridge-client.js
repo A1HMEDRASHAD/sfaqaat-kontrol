@@ -234,3 +234,16 @@ export async function testAdminShipping(payload) {
     body: JSON.stringify(payload || {})
   });
 }
+
+/* تحديث كتالوج الجسر وفهرس القارئ في R2 بعد حفظ/نشر/حذف كتاب:
+ * الجسر يخدم الكتالوج من R2 (TTL 6 ساعات) حمايةً لحصة Firestore،
+ * فهذا النداء يجعل تعديل الكنترول يظهر فوراً دون قراءات دورية.
+ * مُهدّأ: نداء واحد كل 10 ثوانٍ مهما تعددت العمليات، ولا يعطّل الحفظ. */
+let catalogRefreshTimer = null;
+export function refreshCatalogViaBridge() {
+  if (catalogRefreshTimer) return;
+  catalogRefreshTimer = setTimeout(() => {
+    catalogRefreshTimer = null;
+    authorizedFetch("/admin/catalog/refresh", { method: "POST" }).catch(() => {});
+  }, 3000);
+}
