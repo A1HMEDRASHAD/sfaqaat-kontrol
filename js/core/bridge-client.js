@@ -247,3 +247,12 @@ export function refreshCatalogViaBridge() {
     authorizedFetch("/admin/catalog/refresh", { method: "POST" }).catch(() => {});
   }, 3000);
 }
+
+/** نشر إصدار تطبيق عبر الجسر: يكتب app_releases ويرسل إشعار تحديث FCM فوراً */
+export async function publishAppRelease(payload) {
+  return authorizedFetch("/app/releases", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+}

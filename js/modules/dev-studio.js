@@ -14,7 +14,8 @@ import {
   deleteFromBridge,
   getBridgeHealth,
   getStorageStats,
-  listStorageFiles
+  listStorageFiles,
+  publishAppRelease
 } from "../core/bridge-client.js";
 import {
   isDeveloper,
@@ -934,16 +935,20 @@ function bindStorageReleasesTab(container, ctx) {
       if (!versionName || !Number.isInteger(versionCode) || versionCode < 1 || !url) {
         return showToast("أكمل بيانات الإصدار: رقم بناء صحيح موجب ورابط APK آمن (https).", "warning");
       }
-      await addDoc(collection(db, "app_releases"), {
-        versionName,
-        versionCode,
-        apkUrl: url,
-        apkKey,
+      const releasePayload = {
+        versionName, versionCode, apkUrl: url, apkKey,
         changelog: document.getElementById("rl-log").value.trim(),
-        mandatory: document.getElementById("rl-mand").checked,
-        active: true,
-        createdAt: serverTimestamp()
-      });
+        mandatory: document.getElementById("rl-mand").checked
+      };
+      try {
+        // عبر الجسر حصراً حتى يصل إشعار التحديث للمستخدمين فوراً
+        const res = await publishAppRelease(releasePayload);
+        if (res?.notify?.sent) showToast("أُرسل إشعار التحديث للمستخدمين.", "success");
+        else if (!res?.notify?.duplicate) showToast("نُشر الإصدار؛ إشعار التحديث لم يُرسل: " + (res?.notify?.error || "غير معروف"), "warning");
+      } catch (err) {
+        showToast("تعذر النشر عبر الجسر: " + err.message, "danger");
+        return;
+      }
       await savePublicSettings({ appLinks: { directApkUrl: url, directApkEnabled: true } });
       // استبدال لا تراكم: احذف ملفات APK للإصدارات السابقة من R2
       for (const rel of state.releases || []) {
