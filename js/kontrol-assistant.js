@@ -4,7 +4,7 @@ import { getAccessState, can, isDeveloper, logAudit } from "./core/permissions.j
 import { FEATURE_CATALOG } from "./core/catalog.js";
 import { setFeatureFlag, flag } from "./core/features.js";
 import { matchKnowledge, featureIntent, wantsNavigation, greeting, aiContext, directsPublicToKontrol, PUBLIC_GUARD_REPLY } from "./core/kontrol-assistant-brain.js";
-import { PERSONAS, getAssistantPersona, loadAssistantPersona, setAssistantPersona } from "./core/assistant-persona.js";
+import { PERSONAS, getAssistantPersona, loadAssistantPersona } from "./core/assistant-persona.js";
 
 const style = document.createElement("style");
 style.textContent = `
@@ -32,8 +32,7 @@ style.textContent = `
 .ka-act{align-self:flex-start;border:1px solid rgba(198,40,40,.4);background:#FFF5F5;color:#8E1414;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer;font-family:inherit}
 .ka-form{display:flex;gap:8px;padding:12px;background:#fff;border-top:1px solid rgba(0,0,0,.06)}
 .ka-form input{flex:1;min-width:0;border:1px solid rgba(0,0,0,.12);border-radius:999px;padding:11px 16px;font-family:inherit}
-.ka-persona{display:flex;gap:8px;padding:10px 14px;background:#fff;border-bottom:1px solid rgba(0,0,0,.06)}.ka-persona button{flex:1;border:1px solid rgba(198,40,40,.35);background:#FFF5F5;color:#8E1414;border-radius:999px;padding:8px;font-weight:800;cursor:pointer;font-family:inherit}.ka-persona button.on{background:#C62828;color:#fff}
-.ka-ava{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid #fff}.ka-head{display:flex;align-items:center;gap:10px}.ka-head .ka-ava{width:46px;height:46px;border-color:rgba(198,40,40,.35)}.ka-persona img{width:26px;height:26px;border-radius:50%;object-fit:cover;object-position:top;vertical-align:middle;margin-inline-end:6px}
+.ka-ava{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid #fff}.ka-head{display:flex;align-items:center;gap:10px}.ka-head .ka-ava{width:46px;height:46px;border-color:rgba(198,40,40,.35)}
 .ka-form button{border:0;border-radius:999px;padding:11px 18px;background:#C62828;color:#fff;font-weight:800;cursor:pointer;font-family:inherit}`;
 document.head.append(style);
 const btn = document.createElement("button");
@@ -43,12 +42,12 @@ btn.setAttribute("aria-haspopup", "dialog");
 btn.setAttribute("aria-expanded", "false");
 btn.setAttribute("aria-controls", "ka-panel");
 let persona = getAssistantPersona();
-function paintPersona() { const p = PERSONAS[persona]; btn.innerHTML = `<img class="ka-ava" src="${p.avatar}" alt=""><span>${p.name}</span>`; btn.title = `${p.label} — مساعد الكنترول والمتجر`; btn.setAttribute("aria-label", `فتح ${p.label}، مساعد الكنترول`); const av=panel.querySelector("#ka-avatar"); if(av){av.src=p.avatar;av.alt=p.name;} const h = panel.querySelector("#ka-title"); if (h) h.textContent = `${p.label} — مساعد الكنترول والمتجر`; panel.querySelectorAll("[data-ka-persona]").forEach((b) => b.classList.toggle("on", b.getAttribute("data-ka-persona") === persona)); }
+function paintPersona() { const p = PERSONAS[persona]; btn.innerHTML = `<img class="ka-ava" src="${p.avatar}" alt=""><span>${p.name}</span>`; btn.title = `${p.label} — مساعد الكنترول والمتجر`; btn.setAttribute("aria-label", `فتح ${p.label}، مساعد الكنترول`); const av=panel.querySelector("#ka-avatar"); if(av){av.src=p.avatar;av.alt=p.name;} const h = panel.querySelector("#ka-title"); if (h) h.textContent = `${p.label} — مساعد الكنترول والمتجر`; }
 const panel = document.createElement("section");
 panel.className = "ka-panel"; panel.dir = "rtl"; panel.id = "ka-panel";
 panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "false");
 panel.setAttribute("aria-label", "مساعد الكنترول مي وراوي");
-panel.innerHTML = `<div class="ka-head"><img class="ka-ava" id="ka-avatar" alt=""><div><b id="ka-title">مساعد الكنترول الذكي</b><small id="ka-sub"></small></div><button type="button" class="ka-close" id="ka-close" aria-label="إغلاق المساعد">×</button></div><div class="ka-persona" role="radiogroup" aria-label="اختيار المساعد"><button type="button" data-ka-persona="mai"><img src="${PERSONAS.mai.avatar}" alt="">مي</button><button type="button" data-ka-persona="rawi"><img src="${PERSONAS.rawi.avatar}" alt="">راوي</button></div>
+panel.innerHTML = `<div class="ka-head"><img class="ka-ava" id="ka-avatar" alt=""><div><b id="ka-title">مساعد الكنترول الذكي</b><small id="ka-sub"></small></div><button type="button" class="ka-close" id="ka-close" aria-label="إغلاق المساعد">×</button></div>
 <div class="ka-msgs" id="ka-msgs"></div>
 <form class="ka-form" id="ka-form"><input id="ka-input" placeholder="اسأل بأي صيغة: كيف أضيف كتاب؟ وين الرواتب؟" autocomplete="off"><button>اسأل</button></form>`;
 document.body.append(panel);
@@ -60,7 +59,6 @@ function mountInDock() {
 }
 mountInDock();
 paintPersona();
-panel.querySelectorAll("[data-ka-persona]").forEach((b) => { b.onclick = async () => { persona = await setAssistantPersona(b.getAttribute("data-ka-persona")); paintPersona(); add(`تمام، أنا ${PERSONAS[persona].name} من الآن، وحُفظ اختيارك لحسابك.`); }; });
 window.addEventListener("kontrol-assistant-persona", (e) => { if (e.detail?.persona) { persona = e.detail.persona; paintPersona(); } });
 const msgs = panel.querySelector("#ka-msgs");
 let greeted = false;
