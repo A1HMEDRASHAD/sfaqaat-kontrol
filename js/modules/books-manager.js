@@ -6,6 +6,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   query,
   orderBy,
   limit,
@@ -13,7 +14,14 @@ import {
   serverTimestamp
 } from "../core/firebase-client.js";
 import { authorAvatarSrc } from "../core/author-avatar.js";
-import { uploadToBridge, deleteFromBridge, refreshCatalogViaBridge } from "../core/bridge-client.js";
+import {
+  uploadToBridge,
+  deleteFromBridge,
+  refreshCatalogViaBridge,
+  saveBookPrivateViaBridge,
+  fetchBookPrivateViaBridge,
+  deleteBookPrivateViaBridge
+} from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
 import { AppStore, loadCategoriesAndTags, registerTagsToIndex } from "../core/store.js";
 import {
@@ -66,6 +74,27 @@ async function autoNotifyNewBook(book, opts) {
     return result;
   } catch (_) {
     return { attempted: true, ok: false, status: "failed" };
+  }
+}
+
+/**
+ * حذف ملف النسخة الرقمية من الخزنة + بيانات الكتاب الخاصة عند الجسر.
+ * المفتاح من الخاص (GET) مع رجوع احتياطي لقيمة book القديمة قبل الترحيل.
+ * فشل حذف الخاص (غير 404) يرمي خطأ حتى لا تُحذف الوثيقة ويبقى خاص يتيم.
+ */
+async function deleteBookVaultAndPrivate(book) {
+  let ebookKey = book?.ebookKey || "";
+  try {
+    const priv = await fetchBookPrivateViaBridge(book.id);
+    if (priv?.ebookKey) ebookKey = priv.ebookKey;
+  } catch (err) {
+    if (err?.status !== 404 && !ebookKey) throw err;
+  }
+  if (ebookKey) await deleteFromBridge(ebookKey).catch(() => {});
+  try {
+    await deleteBookPrivateViaBridge(book.id);
+  } catch (err) {
+    if (err?.status !== 404) throw err;
   }
 }
 
@@ -409,7 +438,7 @@ function renderBookDetailPage(container, book, ctx) {
       </div>
       <div class="info-tile">
         <small>ملف النسخة الرقمية</small>
-        <strong>${book.ebookKey ? "مرفوع بالخزنة المحمية" : "غير مرفوع"}</strong>
+        <strong id="bk-detail-ebook-status">${book.ebookKey ? "مرفوع بالخزنة المحمية" : "جارٍ التحقق…"}</strong>
       </div>
       <div class="info-tile">
         <small>المشاهدات / القراءات / التقييم</small>
@@ -429,6 +458,17 @@ function renderBookDetailPage(container, book, ctx) {
   `;
 
   refreshIcons(container);
+
+  // حالة الملف الرقمي من الخاص عند الجسر؛ قيمة book القديمة رجوع احتياطي فقط
+  fetchBookPrivateViaBridge(book.id)
+    .then((priv) => {
+      const el = document.getElementById("bk-detail-ebook-status");
+      if (el) el.textContent = (priv?.ebookKey || book.ebookKey) ? "مرفوع بالخزنة المحمية" : "غير مرفوع";
+    })
+    .catch(() => {
+      const el = document.getElementById("bk-detail-ebook-status");
+      if (el) el.textContent = book.ebookKey ? "مرفوع بالخزنة المحمية" : "غير مرفوع";
+    });
 }
 
 /* ============================================================================
@@ -444,12 +484,19 @@ function openBookWizardModal(book, container, ctx) {
   let coverKey = book?.coverKey || "";
   let backCoverUrl = book?.backCoverUrl || "";
   let backCoverKey = book?.backCoverKey || "";
-  let ebookKey = book?.ebookKey || "";
-  let ebookUrl = book?.ebookUrl || "";
+  // الخاص (مفتاح الملف + بريد المؤلف) لا يعيش في وثيقة books: يبدأ من قيم
+  // الكتاب القديمة قبل الترحيل كرجوع احتياطي، ثم يُستبدل بجلب الجسر بعد فتح
+  // النافذة، ويُحفظ عند الجسر فقط بعد حفظ الوثيقة العامة.
+  const legacyEbookKey = book?.ebookKey || "";
+  const legacyAuthorEmail = book?.authorEmail || "";
+  let ebookKey = legacyEbookKey;
+  let originalEbookKey = legacyEbookKey;
+  let privateLoadFailed = false;
+  let persistedBookId = isEdit ? book.id : "";
 
   let selectedAuthorId = book?.authorId || "";
   let selectedAuthorName = book?.authorName || "";
-  let selectedAuthorEmail = book?.authorEmail || "";
+  let selectedAuthorEmail = legacyAuthorEmail;
   let selectedTags = Array.isArray(book?.tags) ? [...book.tags] : [];
 
   const bodyHtml = `
@@ -617,7 +664,7 @@ function openBookWizardModal(book, container, ctx) {
           <label class="form-label">ملف الكتاب الرقمي المحمي (PDF أو EPUB لتطبيق ص فقط)</label>
           <div class="upload-box">
             <input type="file" id="bk-ebook-file" accept=".pdf,.epub,application/pdf,application/epub+zip" class="form-control" />
-            <small id="bk-ebook-txt" class="form-hint">${ebookKey ? `الملف الحالي: ${escapeHtml(ebookKey)}` : "لم يتم رفع ملف رقمي بعد."}</small>
+            <small id="bk-ebook-txt" class="form-hint">${ebookKey ? `الملف الحالي: ${escapeHtml(ebookKey)}` : (isEdit ? "جارٍ التحقق من الملف الرقمي الحالي…" : "لم يتم رفع ملف رقمي بعد.")}</small>
             <div id="bk-ebook-prog-wrap" class="hidden">
               <div class="progress-track"><div id="bk-ebook-prog" class="progress-fill"></div></div>
               <small id="bk-ebook-prog-txt" class="form-hint"></small>
@@ -644,6 +691,41 @@ function openBookWizardModal(book, container, ctx) {
   });
 
   bindFormDraft(draftKey, document.getElementById("book-wizard-form"));
+
+  // فتح التحرير: اجلب الخاص من الجسر لعرض حالة الملف والمفتاح الحالي.
+  // لا نطمس ما غيّره المستخدم أثناء الجلب (رفع جديد/اختيار مؤلف آخر).
+  const privateLoad = isEdit
+    ? fetchBookPrivateViaBridge(book.id)
+        .then((priv) => {
+          const fetchedKey = priv?.ebookKey || "";
+          if (fetchedKey) originalEbookKey = fetchedKey;
+          if (ebookKey === legacyEbookKey) ebookKey = fetchedKey || legacyEbookKey;
+          if (selectedAuthorId === (book?.authorId || "") && selectedAuthorEmail === legacyAuthorEmail) {
+            selectedAuthorEmail = priv?.authorEmail || legacyAuthorEmail;
+          }
+          const txt = document.getElementById("bk-ebook-txt");
+          if (txt && ebookKey === (fetchedKey || legacyEbookKey)) {
+            txt.textContent = ebookKey ? `الملف الحالي: ${ebookKey}` : "لم يتم رفع ملف رقمي بعد.";
+          }
+        })
+        .catch((err) => {
+          if (err?.status === 404) {
+            // لا خاص بعد (قبل الترحيل): القيم القديمة في الكتاب هي المرجع
+            const txt = document.getElementById("bk-ebook-txt");
+            if (txt && ebookKey === legacyEbookKey) {
+              txt.textContent = ebookKey ? `الملف الحالي: ${ebookKey}` : "لم يتم رفع ملف رقمي بعد.";
+            }
+            return;
+          }
+          privateLoadFailed = true;
+          const txt = document.getElementById("bk-ebook-txt");
+          if (txt && ebookKey === legacyEbookKey) {
+            txt.textContent = legacyEbookKey
+              ? `الملف الحالي: ${legacyEbookKey} (تعذّر التحقق من الجسر)`
+              : "تعذّر جلب حالة الملف الرقمي من الجسر؛ أعد فتح التحرير قبل الحفظ.";
+          }
+        })
+    : Promise.resolve();
 
   // تبديل الخطوات
   const switchStep = (n) => {
@@ -869,9 +951,8 @@ function openBookWizardModal(book, container, ctx) {
         replaceKey: book?.id ? `books/${book.id}${ext}` : "",
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `جاري رفع الكتاب... ${p}%`; }
       });
-      if (ebookKey && ebookKey !== book?.ebookKey && ebookKey !== res.key) deleteFromBridge(ebookKey).catch(() => {});
+      if (ebookKey && ebookKey !== originalEbookKey && ebookKey !== res.key) deleteFromBridge(ebookKey).catch(() => {});
       ebookKey = res.key;
-      ebookUrl = safeUrl(res.url);
       document.getElementById("bk-ebook-txt").textContent = `تم الرفع بنجاح: ${res.key}`;
       txt.textContent = "اكتمل الرفع في الخزنة المحمية.";
     } catch (err) {
@@ -945,6 +1026,12 @@ function openBookWizardModal(book, container, ctx) {
       return showToast("لا يمكن نشر كتاب بلا غلاف أمامي واضح. ارفع الغلاف أولاً أو ألغِ «نشر الكتاب فوراً».", "warning");
     }
 
+    // لا حفظ قبل حسم الخاص الحالي، حتى لا يُرسل فراغ يمسح مفتاحاً قائماً
+    await privateLoad;
+    if (privateLoadFailed && !legacyEbookKey && !legacyAuthorEmail && !(ebookKey && selectedAuthorEmail)) {
+      return showToast("تعذّر جلب بيانات الكتاب الخاصة من الجسر، فأُوقف الحفظ حتى لا تُمسح. تحقق من الاتصال وأعد فتح التحرير.", "danger");
+    }
+
     const catObj = AppStore.categories.find((c) => c.id === catSelect.value);
     const branchObj = (catObj?.branches || []).find((br) => br.id === branchSelect.value);
 
@@ -952,7 +1039,6 @@ function openBookWizardModal(book, container, ctx) {
       title,
       authorId: selectedAuthorId,
       authorName: selectedAuthorName,
-      authorEmail: selectedAuthorEmail.toLowerCase(),
       categoryId: catObj?.id || "",
       category: catObj?.name || "",
       branchId: branchObj?.id || "",
@@ -971,8 +1057,6 @@ function openBookWizardModal(book, container, ctx) {
       coverKey,
       backCoverUrl: safeUrl(backCoverUrl),
       backCoverKey,
-      ebookKey,
-      ebookUrl: safeUrl(ebookUrl),
       published,
       isFeatured: document.getElementById("bk-featured").checked,
       isKids: document.getElementById("bk-kids").checked,
@@ -984,16 +1068,15 @@ function openBookWizardModal(book, container, ctx) {
     btnSave.disabled = true;
 
     try {
-      let savedBookId = isEdit ? book.id : "";
       const wasPublished = isEdit ? book.published !== false : false;
-      if (isEdit) {
-        await updateDoc(doc(db, "books", book.id), payload); refreshCatalogViaBridge();
-        // بعد نجاح الحفظ فقط: احذف النسخ السابقة إن تغيّر مفتاحها،
-        // حتى لا تتراكم أغلفة/ملفات قديمة في R2.
-        for (const [oldKey, newKey] of [[book.coverKey, coverKey], [book.backCoverKey, backCoverKey], [book.ebookKey, ebookKey]]) {
-          if (oldKey && oldKey !== newKey) await deleteFromBridge(oldKey).catch(() => {});
-        }
-        await logAudit("update_book", "book", book.id, `تعديل كتاب ${title}`);
+      if (persistedBookId) {
+        // وثيقة books العامة بلا أي خاص إطلاقاً، وحذف بقايا ما قبل الترحيل
+        await updateDoc(doc(db, "books", persistedBookId), {
+          ...payload,
+          ebookKey: deleteField(),
+          authorEmail: deleteField(),
+          ebookUrl: deleteField()
+        }); refreshCatalogViaBridge();
       } else {
         const ref = await addDoc(collection(db, "books"), {
           ...payload,
@@ -1006,8 +1089,32 @@ function openBookWizardModal(book, container, ctx) {
           createdAt: serverTimestamp()
         }); refreshCatalogViaBridge();
         state.selectedId = ref.id;
-        savedBookId = ref.id;
-        await logAudit("create_book", "book", ref.id, `نشر كتاب ${title}`);
+        persistedBookId = ref.id;
+      }
+      const savedBookId = persistedBookId;
+      // الخاص إلى الجسر فقط، بعد حفظ الوثيقة العامة. فشله ليس نجاحاً كاملاً:
+      // تبقى النافذة مفتوحة وإعادة الحفظ تحدّث نفس الكتاب (لا نسخة مكررة).
+      try {
+        await saveBookPrivateViaBridge({
+          bookId: savedBookId,
+          ebookKey,
+          authorEmail: selectedAuthorEmail.toLowerCase()
+        });
+      } catch (privErr) {
+        btnSave.disabled = false;
+        showToast(`حُفظت بيانات الكتاب العامة، لكن فشل حفظ بياناته الخاصة (ملف النسخة الرقمية وبريد المؤلف) في الجسر: ${privErr.message || privErr} — لم يكتمل الحفظ، أعد الضغط على الحفظ للمحاولة مجدداً.`, "danger");
+        return;
+      }
+      refreshCatalogViaBridge();
+      if (isEdit) {
+        // بعد نجاح الحفظ والخاص فقط: احذف النسخ السابقة إن تغيّر مفتاحها،
+        // حتى لا تتراكم أغلفة/ملفات قديمة في R2 ولا ينكسر مفتاح الخاص الحالي.
+        for (const [oldKey, newKey] of [[book.coverKey, coverKey], [book.backCoverKey, backCoverKey], [originalEbookKey, ebookKey]]) {
+          if (oldKey && oldKey !== newKey) await deleteFromBridge(oldKey).catch(() => {});
+        }
+        await logAudit("update_book", "book", book.id, `تعديل كتاب ${title}`);
+      } else {
+        await logAudit("create_book", "book", savedBookId, `نشر كتاب ${title}`);
       }
       // كتاب جديد منشور، أو مخفي حُوّل لمنشور بالتعديل: إشعار صاد تلقائياً
       await autoNotifyNewBook(
@@ -1138,7 +1245,7 @@ async function handleBulkDeleteBooks(container, ctx) {
   const results = await Promise.allSettled(books.map(async (book) => {
     if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
     if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
-    if (book.ebookKey) await deleteFromBridge(book.ebookKey).catch(() => {});
+    await deleteBookVaultAndPrivate(book);
     await deleteDoc(doc(db, "books", book.id)); refreshCatalogViaBridge();
     await logAudit("delete_book", "book", book.id, `حذف جماعي كتاب ${book.title}`);
   }));
@@ -1173,10 +1280,15 @@ async function handleDeleteBook(book, container, ctx) {
     danger: true
   });
   if (!ok) return;
-  if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
-  if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
-  if (book.ebookKey) await deleteFromBridge(book.ebookKey).catch(() => {});
-  await deleteDoc(doc(db, "books", book.id)); refreshCatalogViaBridge();
+  try {
+    if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
+    if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
+    await deleteBookVaultAndPrivate(book);
+    await deleteDoc(doc(db, "books", book.id)); refreshCatalogViaBridge();
+  } catch (err) {
+    showToast(`لم يكتمل حذف الكتاب: ${err.message || err}`, "danger");
+    return;
+  }
   await logAudit("delete_book", "book", book.id, `حذف كتاب ${book.title}`);
   state.selectedId = null;
   showToast("تم حذف الكتاب.", "success");

@@ -256,3 +256,28 @@ export async function publishAppRelease(payload) {
     body: JSON.stringify(payload)
   });
 }
+
+/* ============================================================================
+ * بيانات الكتاب الخاصة (books_private عند الجسر): مفتاح ملف النسخة الرقمية
+ * وبريد المؤلف المرتبط لا يُكتبان في وثيقة books العامة إطلاقاً، بل هنا فقط
+ * بتوكن Firebase (authorizedFetch يضيف Authorization: Bearer).
+ * ========================================================================== */
+
+/** حفظ/تحديث الخاص: POST /admin/books-private {bookId, ebookKey, authorEmail} */
+export async function saveBookPrivateViaBridge({ bookId, ebookKey = "", authorEmail = "" } = {}) {
+  return await authorizedFetch("/admin/books-private", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bookId, ebookKey: ebookKey || "", authorEmail: authorEmail || "" })
+  });
+}
+
+/** جلب الخاص: GET /admin/books-private/{id} → {ok, ebookKey, authorEmail} */
+export async function fetchBookPrivateViaBridge(bookId) {
+  return await authorizedFetch(`/admin/books-private/${encodeURIComponent(bookId)}`, { method: "GET" });
+}
+
+/** حذف الخاص: DELETE /admin/books-private/{id} */
+export async function deleteBookPrivateViaBridge(bookId) {
+  return await authorizedFetch(`/admin/books-private/${encodeURIComponent(bookId)}`, { method: "DELETE" });
+}

@@ -11,7 +11,12 @@ import {
   writeBatch,
   serverTimestamp
 } from "../core/firebase-client.js";
-import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
+import {
+  uploadToBridge,
+  deleteFromBridge,
+  saveBookPrivateViaBridge,
+  fetchBookPrivateViaBridge
+} from "../core/bridge-client.js";
 import { logAudit } from "../core/permissions.js";
 import { planAuthorLinkFix } from "../core/author-link-fix.js";
 import { inferGenderFromName, authorAvatarSrc, authorBannerSrc } from "../core/author-avatar.js";
@@ -433,15 +438,39 @@ function openAuthorModal(author, container, ctx) {
       updatedAt: serverTimestamp()
     };
 
+    let privateSyncFailed = 0;
+    let privateSyncTotal = 0;
     if (isEdit) {
       await updateDoc(doc(db, "authors", author.id), payload);
       if (author.avatarKey && author.avatarKey !== avatarKey) await deleteFromBridge(author.avatarKey).catch(() => {});
       if (author.bannerKey && author.bannerKey !== bannerKey) await deleteFromBridge(author.bannerKey).catch(() => {});
       const snap = await getDocs(query(collection(db, "books"), where("authorId", "==", author.id)));
       if (!snap.empty) {
+        // وثائق books العامة: authorName فقط، لا authorEmail إطلاقاً
         const batch = writeBatch(db);
-        snap.docs.forEach((bDoc) => batch.update(bDoc.ref, { authorName: name, authorEmail: linkedEmail }));
+        snap.docs.forEach((bDoc) => batch.update(bDoc.ref, { authorName: name }));
         await batch.commit();
+        // البريد الجديد إلى خاص كل كتاب عند الجسر، مع الحفاظ على ebookKey
+        // الحالي بجلب الخاص أولاً (رجوع لقيمة الكتاب القديمة قبل الترحيل).
+        // فشل الجلب لغير 404 يعني تخطي الكتاب لا مسح مفتاحه بفراغ.
+        privateSyncTotal = snap.docs.length;
+        for (let i = 0; i < snap.docs.length; i += 5) {
+          const results = await Promise.allSettled(snap.docs.slice(i, i + 5).map(async (bDoc) => {
+            let currentKey = bDoc.data()?.ebookKey || "";
+            try {
+              const priv = await fetchBookPrivateViaBridge(bDoc.id);
+              if (priv?.ebookKey) currentKey = priv.ebookKey;
+            } catch (err) {
+              if (err?.status !== 404) throw err;
+            }
+            await saveBookPrivateViaBridge({
+              bookId: bDoc.id,
+              ebookKey: currentKey,
+              authorEmail: linkedEmail
+            });
+          }));
+          privateSyncFailed += results.filter((r) => r.status === "rejected").length;
+        }
       }
       await logAudit("update_author", "author", author.id, `تحديث المؤلف ${name}`);
     } else {
@@ -451,7 +480,11 @@ function openAuthorModal(author, container, ctx) {
     }
 
     closeModal();
-    showToast("تم حفظ بيانات المؤلف ومزامنتها.", "success");
+    if (privateSyncFailed) {
+      showToast(`حُفظ المؤلف وحُدّث اسمه في كتبه، لكن فشل تحديث بريده الخاص في الجسر لـ ${privateSyncFailed} من ${privateSyncTotal} كتاب؛ لم تكتمل المزامنة، أعد حفظ المؤلف للمحاولة مجدداً.`, "danger");
+    } else {
+      showToast("تم حفظ بيانات المؤلف ومزامنتها.", "success");
+    }
     await loadAuthorsData();
     const fresh = authorsList.find((a) => a.id === (author?.id || selectedAuthorId));
     if (fresh && selectedAuthorId) renderAuthorDetailPage(container, fresh, ctx);
