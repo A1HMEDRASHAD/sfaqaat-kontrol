@@ -344,7 +344,7 @@ function renderOrderDetailPage(container, order, ctx) {
     if (!can("orders.edit_status")) return showToast("لا صلاحية تغيير حالة الطلبات.", "warning");
     const newStatus = container.querySelector("#ord-status-sel").value;
     if (["cancelled", "canceled"].includes(newStatus) && !can("orders.cancel")) {
-      return showToast("إلغاء الطلب يحتاج صلاحية orders.cancel.", "warning");
+      return showToast("إلغاء الطلب يحتاج صلاحيتي orders.edit_status وorders.cancel معاً.", "warning");
     }
     if (newStatus === "refunded" && !can("orders.refund")) {
       return showToast("الاسترداد يحتاج صلاحية orders.refund.", "warning");
