@@ -198,7 +198,7 @@ function refreshAssistantVisibility() {
   const access = getAccessState();
   const ok = auth.currentUser && access.role && !["denied", "guest"].includes(access.role);
   // المطور يراه دائماً للتجربة وإعادة التفعيل؛ غيره بمفتاحه فقط
-  const visible = Boolean(ok && (isDeveloper() || flag("kontrol.assistant")));
+  const visible = Boolean(ok && (isDeveloper() || (flag("kontrol.assistant") && flag("assistant.surface.kontrol") && flag("assistant.audience.employees"))));
   mountInDock();
   btn.style.display = visible ? "flex" : "none";
   document.getElementById("bottom-dock")?.classList.toggle("ka-dock-has-assistant", visible);

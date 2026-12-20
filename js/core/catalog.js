@@ -104,6 +104,23 @@ export const FEATURE_CATALOG = [
   { key: "assistant.quotes", scope: "public", critical: false, defaultOn: true,
     label: "الاقتباسات المتداولة (إيقاف صيانة فوري)",
     desc: "شريط الاقتباسات/مقتطفات الكتّاب الموثقين الحي أصلاً في الموقع والتطبيق. إطفاؤها يخفيها من الموقع والتطبيق مباشرة ويفرّغ /catalog/quotes.json في الجسر، دون حذف أي مقتطف؛ وإعادة تشغيلها تعيدها فوراً." },
+  // جمهور المساعد وسطحه: إطفاء فئة يخفيه عنها كلياً (شريط/إعدادات/محادثة/API)
+  { key: "assistant.audience.public", scope: "public", critical: false, defaultOn: true,
+    label: "المساعد للعامة (بلا حساب)", desc: "إطفاؤه يخفي مي/راوي تماماً عمّن لا حساب له." },
+  { key: "assistant.audience.accounts", scope: "public", critical: false, defaultOn: true,
+    label: "المساعد لأصحاب الحسابات", desc: "إطفاؤه يخفيه عن الحسابات العادية؛ المؤلف/الموظف يبقى بمفتاح فئته." },
+  { key: "assistant.audience.authors", scope: "public", critical: false, defaultOn: true,
+    label: "المساعد للمؤلفين فقط/أيضاً", desc: "المؤلف المرتبط بريده بحسابه. للمؤلفين وحدهم: أطفئ العامة والحسابات والموظفين." },
+  { key: "assistant.audience.employees", scope: "public", critical: false, defaultOn: true,
+    label: "المساعد للموظفين والإدارة", desc: "فريق الدار في المتجر والتطبيق والكنترول." },
+  { key: "assistant.surface.store", scope: "public", critical: false, defaultOn: true,
+    label: "المساعد في المتجر/الموقع", desc: "إطفاؤه يخفيه من الموقع وحده." },
+  { key: "assistant.surface.app", scope: "public", critical: false, defaultOn: true,
+    label: "المساعد في تطبيق SAAD", desc: "إطفاؤه يخفيه من التطبيق وحده (يصل مع النسخة القادمة)." },
+  { key: "assistant.surface.landing", scope: "public", critical: false, defaultOn: true,
+    label: "المساعد في صفحة الهبوط", desc: "إطفاؤه يخفيه من صفحة التطبيق التعريفية وحدها." },
+  { key: "assistant.surface.kontrol", scope: "kontrol", critical: false, defaultOn: true,
+    label: "المساعد في الكنترول وحده", desc: "مع مفتاح مساعد الكنترول؛ إطفاء أيهما يخفيه عن الفريق." },
 
   // أقسام المتجر القائمة (تهاجر من settings/public.visibility تدريجياً)
   { key: "store.section.paperBooks", scope: "public", critical: false, defaultOn: true, label: "قسم الكتب الورقية", desc: "قائم في الإنتاج." },
