@@ -1174,28 +1174,62 @@ function openBankModal(bank, container, ctx) {
 function buildSubOrderInvoicePdf(ord) {
   const currency = AppStore.publicSettings.currency || "ج.م";
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
-  const brandColor = safeColor(AppStore.branding.primaryColor);
-  const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
+  const logoUrl = AppStore.branding.logoUrl || "";
+  const ticket = String(ord.invoiceNumber || ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
+  const payStatus = ord.paymentStatus === "paid" || ord.status === "paid" || ord.status === "activated" ? "مدفوع" : "";
 
   return `
-    <div dir="rtl" style="max-width:760px;margin:0 auto;border:1px solid #E5DFDD;border-radius:18px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;">
-      <div style="background:${brandColor};color:#fff;padding:22px 26px;display:flex;justify-content:space-between;align-items:center;">
-        <div>
-          <h1 style="font-size:19px;margin:0;color:#fff;">${escapeHtml(siteName)}</h1>
-          <div style="font-size:12px;opacity:0.9;">وثيقة وفاتورة اشتراك رقمي معتمدة</div>
+    <div dir="rtl" class="sfq-invoice" style="max-width:794px;margin:0 auto;background:#FFFFFF;border:1.5px solid rgba(200,16,46,0.45);border-radius:14px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;color:#18181B;letter-spacing:0;font-variant-numeric:tabular-nums;">
+      <div class="sfq-invoice-banner" style="margin:14px 14px 0;background:linear-gradient(135deg,rgba(255,255,255,0.72),rgba(254,242,244,0.88));backdrop-filter:blur(18px) saturate(165%);-webkit-backdrop-filter:blur(18px) saturate(165%);border:1.5px solid rgba(200,16,46,0.55);border-radius:14px;box-shadow:0 10px 30px rgba(200,16,46,0.10),inset 0 1px 0 rgba(255,255,255,0.9);padding:18px 22px;min-height:104px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:14px;min-width:0;">
+          ${safeUrl(logoUrl) ? `<img src="${escapeHtml(safeUrl(logoUrl))}" alt="${escapeHtml(siteName)}" style="height:46px;width:auto;max-width:152px;object-fit:contain;display:block;" />` : ""}
+          <div>
+            <h1 style="font-size:20px;font-weight:800;margin:0;color:#990D24;line-height:1.35;">${escapeHtml(siteName)}</h1>
+            <div style="font-size:12.5px;color:#4B5563;margin-top:3px;">وثيقة وفاتورة اشتراك رقمي معتمدة</div>
+          </div>
         </div>
-        <div style="text-align:left;">
-          <div style="font-size:16px;font-weight:800;" dir="ltr">${escapeHtml(ticket)}</div>
-          <div style="font-size:12px;">${formatDateArabic(ord.createdAt)}</div>
+        <div style="text-align:left;background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.45);border-radius:12px;padding:10px 14px;min-width:185px;">
+          <div style="font-size:11px;color:#6B7280;">رقم الفاتورة</div>
+          <div style="font-size:15px;font-weight:800;color:#990D24;margin:2px 0;" dir="ltr">${escapeHtml(ticket)}</div>
+          <div style="font-size:11.5px;color:#4B5563;">${formatDateArabic(ord.createdAt)}</div>
+          ${payStatus ? `<div style="display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:#FEF2F4;border:1px solid rgba(200,16,46,0.35);color:#990D24;font-size:11.5px;font-weight:700;">${payStatus}</div>` : ""}
         </div>
       </div>
-      <div style="padding:24px 26px;font-size:13.5px;line-height:2;">
-        <div><strong>العميل:</strong> ${escapeHtml(ord.customerName || "—")} | <strong>الجوال:</strong> <span dir="ltr">${escapeHtml(ord.customerPhone || "—")}</span></div>
-        <div><strong>البريد المستفيد من الاشتراك:</strong> <span dir="ltr">${escapeHtml(ord.targetEmail || "—")}</span></div>
-        <div><strong>الباقة المختارة:</strong> ${escapeHtml(ord.packageName || "—")} (${ord.durationDays || 30} يوماً)</div>
-        <div><strong>وسيلة السداد:</strong> ${escapeHtml(ord.paymentMethodName || "تحويل بنكي")}</div>
-        <div style="margin-top:14px;padding:12px 16px;background:#FAF7F5;border-radius:12px;font-size:16px;">
-          الإجمالي المسدد: <strong style="color:${brandColor};">${formatCurrency(ord.total || 0, currency)}</strong>
+      <div class="sfq-invoice-body" style="padding:20px 28px 28px;font-size:12.5px;line-height:1.9;">
+        <div class="sfq-invoice-parties" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;">
+          <div style="background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.32);border-radius:12px;padding:14px 16px;">
+            <div style="font-size:13.5px;font-weight:800;color:#C8102E;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(200,16,46,0.25);">بيانات المشترك</div>
+            <div>العميل: <strong>${escapeHtml(ord.customerName || "—")}</strong></div>
+            <div>الجوال: <strong dir="ltr">${escapeHtml(ord.customerPhone || "—")}</strong></div>
+            <div>البريد المستفيد من الاشتراك: <strong dir="ltr">${escapeHtml(ord.targetEmail || "—")}</strong></div>
+          </div>
+          <div style="background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.32);border-radius:12px;padding:14px 16px;">
+            <div style="font-size:13.5px;font-weight:800;color:#C8102E;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(200,16,46,0.25);">تفاصيل الاشتراك والدفع</div>
+            <div>الباقة المختارة: <strong>${escapeHtml(ord.packageName || "—")}</strong> (${ord.durationDays || 30} يوماً)</div>
+            ${ord.maxDevices ? `<div>الأجهزة المسموحة: <strong>${escapeHtml(String(ord.maxDevices))}</strong></div>` : ""}
+            <div>وسيلة السداد: <strong>${escapeHtml(ord.paymentMethodName || "تحويل بنكي")}</strong></div>
+            ${payStatus ? `<div>حالة الدفع: <strong>${payStatus}</strong></div>` : ""}
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-bottom:20px;">
+          <div style="width:330px;max-width:100%;background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.35);border-radius:12px;padding:14px 16px;">
+            ${Number(ord.discount || 0) > 0 ? `<div style="display:flex;justify-content:space-between;"><span style="color:#4B5563;">المجموع الفرعي:</span><strong>${formatCurrency(ord.subtotal || ord.total || 0, currency)}</strong></div>
+            <div style="display:flex;justify-content:space-between;color:#15803D;"><span>الخصم (${escapeHtml(ord.couponCode || "تلقائي")}):</span><strong>-${formatCurrency(ord.discount, currency)}</strong></div>` : ""}
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:10px 12px;background:#FEF2F4;border:1.5px solid rgba(200,16,46,0.85);border-radius:10px;font-size:19px;color:#C8102E;">
+              <strong>الإجمالي المسدد:</strong><strong>${formatCurrency(ord.total || 0, currency)}</strong>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:stretch;gap:14px;flex-wrap:wrap;">
+          <div style="font-size:11.5px;color:#4B5563;line-height:1.9;">
+            <div><span dir="ltr">info@safaqatkitabiya.com</span></div>
+            <div><span dir="ltr">safaqatkitabiya.com</span></div>
+            <div>شكراً لثقتكم بـ${escapeHtml(siteName)}.</div>
+          </div>
+          <div style="min-width:170px;min-height:76px;border:1.5px dashed rgba(200,16,46,0.55);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#990D24;font-size:11.5px;font-weight:700;padding:10px;">
+            <span>ختم / توقيع الدار</span>
+            <span style="font-weight:400;color:#6B7280;">فاتورة إلكترونية معتمدة</span>
+          </div>
         </div>
       </div>
     </div>

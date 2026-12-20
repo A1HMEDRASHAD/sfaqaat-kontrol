@@ -2311,6 +2311,40 @@ button.is-loading {
 .search-page-card{border:0;box-shadow:none;background:transparent;border-radius:0}
 .search-page-card img{aspect-ratio:2/3;object-fit:cover;border-radius:12px;width:100%}
 
+/* تباين أحمد 2026-12-20: لا أسود على أحمر ولا أسود على أسود ولا أبيض على فاتح — نصاً وأيقونة، فاتحاً وداكناً.
+   الأسطح الممتلئة (أحمر/داكن/أخضر) نصها وأيقونتها فاتحة دائماً، وأبناؤها يرثونها قسراً ضد أي قاعدة عامة لاحقة/سابقة. */
+.btn-primary,.btn-gold,.btn-crimson,.btn-dark,.cart-add-pill,.badge-solid,.feature-icon-orb.crimson,
+.pill-btn.active,.pill-btn[aria-selected="true"],.filter-chip.active,.filter-pill[aria-selected="true"],
+.chip.active,.cat-pill.active,.toggle-chip.active,.search-filter-chip.is-active,.subtab-pill[aria-selected="true"],
+.book-card-fav.active,.btn.is-done,.sa-msg-link-chip:hover,.btn-danger:hover,.btn-success:hover,
+.store-dock .dock-icon-btn.ctx-primary,.store-dock .dock-icon-btn.ctx-dark,
+.store-dock .dock-icon-btn.active,.store-dock .dock-icon-btn[aria-current="page"],
+.bottom-dock .dock-item.active,.bottom-dock .dock-item[aria-current="page"],
+.morphing-dock .dock-item.active,.morphing-dock .dock-item.dock-primary,.morphing-dock .dock-item.dock-dark,
+.mobile-action-dock .dock-cta-btn{color:#FFF8F4!important}
+.btn-dark,.store-dock .dock-icon-btn.ctx-dark,.morphing-dock .dock-item.dock-dark{background:#211417!important;border:1px solid rgba(245,236,230,.28)!important}
+.btn-primary :where(span,svg,i,strong,small),.btn-gold :where(span,svg,i,strong,small),
+.btn-crimson :where(span,svg,i,strong,small),.btn-dark :where(span,svg,i,strong,small),
+.cart-add-pill :where(span,svg,i,strong,small),.badge-solid :where(span,svg,i,strong,small),
+.pill-btn.active :where(span,svg,i,strong,small),.pill-btn[aria-selected="true"] :where(span,svg,i,strong,small),
+.filter-chip.active :where(span,svg,i),.filter-pill[aria-selected="true"] :where(span,svg,i),
+.chip.active :where(span,svg,i),.cat-pill.active :where(span,svg,i),.toggle-chip.active :where(span,svg,i),
+.search-filter-chip.is-active :where(span,svg,i),.subtab-pill[aria-selected="true"] :where(span,svg,i),
+.book-card-fav.active :where(span,svg,i),.btn.is-done :where(span,svg,i),
+.store-dock .dock-icon-btn.ctx-primary :where(span,svg,i),.store-dock .dock-icon-btn.ctx-dark :where(span,svg,i),
+.store-dock .dock-icon-btn.active :where(span,svg,i),
+.bottom-dock .dock-item.active :where(span,svg,i),
+.morphing-dock .dock-item.active :where(span,svg,i),.morphing-dock .dock-item.dock-primary :where(span,svg,i),
+.morphing-dock .dock-item.dock-dark :where(span,svg,i),
+.mobile-action-dock .dock-cta-btn :where(span,svg,i){color:#FFF8F4!important;opacity:1!important}
+.btn-primary svg,.btn-gold svg,.btn-crimson svg,.btn-dark svg,.cart-add-pill svg,
+.pill-btn.active svg,.filter-chip.active svg,.chip.active svg,.cat-pill.active svg,.toggle-chip.active svg,
+.search-filter-chip.is-active svg,.book-card-fav.active svg,
+.store-dock .dock-icon-btn.ctx-primary svg,.store-dock .dock-icon-btn.ctx-dark svg,
+.store-dock .dock-icon-btn.active svg,.bottom-dock .dock-item.active svg,
+.morphing-dock .dock-item.active svg,.morphing-dock .dock-item.dock-primary svg,
+.morphing-dock .dock-item.dock-dark svg,.mobile-action-dock .dock-cta-btn svg{stroke:currentColor!important;opacity:1!important}
+
 /* بحث الجوال أحمد 2026-12-20: احتواء RTL كامل داخل الشاشة — لا نص مقصوص ولا صفحة أوسع من الجهاز.
    السبب: شبكة النتائج بلا minmax(0,1fr) فوسّعها صف الشرائح غير الملتف خارج الشاشة. */
 .search-page{width:100%;max-width:100%;height:auto;min-height:100dvh;max-height:none;overflow-x:clip;box-sizing:border-box}

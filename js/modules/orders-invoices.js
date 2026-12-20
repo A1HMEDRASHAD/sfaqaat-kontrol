@@ -459,14 +459,32 @@ function renderOrderDetailPage(container, order, ctx) {
 }
 
 /**
- * قالب الفاتورة الرسمية PDF بتصميم مؤسسي أنيق مع رابط موقع قابل للضغط
+ * قالب الفاتورة الرسمية — تصميم Gemini 2026-12-20: بانر زجاجي شفاف
+ * بإطار أحمر أنيق يُظهر الشعار الأحمر، بطاقات وجدول وملخص مؤطرة،
+ * أيقونات نصية SVG مضمّنة، A4 طباعة وجوال. لا بيانات مخترعة:
+ * السجل/الضريبة/QR لا تظهر إلا إن وُجدت فعلياً في الطلب.
  */
+const INV_ICON = (paths) =>
+  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#C8102E" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;">${paths}</svg>`;
+const INV_ICONS = {
+  user: INV_ICON('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
+  phone: INV_ICON('<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>'),
+  mail: INV_ICON('<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>'),
+  pin: INV_ICON('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>'),
+  hash: INV_ICON('<line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/>'),
+  calendar: INV_ICON('<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>'),
+  truck: INV_ICON('<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M15 8h4l3 5v4a1 1 0 0 1-1 1h-2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'),
+  card: INV_ICON('<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>'),
+  shield: INV_ICON('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>'),
+  globe: INV_ICON('<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>'),
+  stamp: INV_ICON('<path d="M5 22h14"/><path d="M19 22v-4a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v4"/><path d="M12 15V9"/><path d="M9 9h6a2 2 0 0 0 0-4h-1a2 2 0 0 1-2-2 2 2 0 0 0-2 2H9a2 2 0 0 0 0 4Z"/>')
+};
+
 export function buildInstitutionalInvoicePdf(order) {
   const currency = orderCurrencySymbol(order, AppStore.publicSettings.currency || "ج.م");
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
   const logoUrl = AppStore.branding.logoUrl || "";
-  const brandColor = safeColor(AppStore.branding.primaryColor);
-  const invCode = cleanInvoiceCode(order);
+  const invCode = String(order.invoiceNumber || cleanInvoiceCode(order)).replace(/^#/, "");
   const st = getStatusMeta(order.status);
   const mapsLat = safeNumber(order.location?.lat, NaN);
   const mapsLng = safeNumber(order.location?.lng, NaN);
@@ -474,68 +492,106 @@ export function buildInstitutionalInvoicePdf(order) {
     (Number.isFinite(mapsLat) && Number.isFinite(mapsLng)
       ? `https://maps.google.com/?q=${mapsLat},${mapsLng}`
       : "");
+  const payMethod = order.paymentMethodName || (String(order.paymentMode || "").includes("paypal") ? "PayPal" : order.paymentMode ? "الدفع عند الاستلام" : "");
+  const payStatus = order.paymentStatus === "paid" || order.status === "paid" ? "مدفوع" : "";
+  const payRef = order.paypalCaptureId || order.paymentId || order.paypalOrderId || "";
+  const shippingText = order.shippingStatus === "price_to_confirm" || order.shippingPriced === false
+    ? "يُؤكَّد قبل الشحن"
+    : formatCurrency(safeNumber(order.shipping), currency);
+  const row = (icon, label, value, ltr = false) => value ? `
+    <div style="display:flex;gap:7px;align-items:flex-start;margin-bottom:6px;">
+      <span style="flex-shrink:0;margin-top:2px;">${INV_ICONS[icon] || ""}</span>
+      <span style="color:#4B5563;">${label}: </span>
+      <strong ${ltr ? 'dir="ltr"' : ""}>${escapeHtml(value)}</strong>
+    </div>` : "";
 
   return `
-    <div dir="rtl" style="max-width:790px;margin:0 auto;border:1px solid #E5DFDD;border-radius:18px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;">
-      <div style="background:${brandColor};color:#fff;padding:24px 28px;display:flex;justify-content:space-between;align-items:center;">
-        <div style="display:flex;align-items:center;gap:14px;">
-          ${safeUrl(logoUrl) ? `<img src="${escapeHtml(safeUrl(logoUrl))}" style="height:44px;width:auto;object-fit:contain;" />` : ""}
+    <div dir="rtl" class="sfq-invoice" style="max-width:794px;margin:0 auto;background:#FFFFFF;border:1.5px solid rgba(200,16,46,0.45);border-radius:14px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;color:#18181B;letter-spacing:0;font-variant-numeric:tabular-nums;">
+      <div class="sfq-invoice-banner" style="margin:14px 14px 0;background:linear-gradient(135deg,rgba(255,255,255,0.72),rgba(254,242,244,0.88));backdrop-filter:blur(18px) saturate(165%);-webkit-backdrop-filter:blur(18px) saturate(165%);border:1.5px solid rgba(200,16,46,0.55);border-radius:14px;box-shadow:0 10px 30px rgba(200,16,46,0.10),inset 0 1px 0 rgba(255,255,255,0.9);padding:18px 22px;min-height:104px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:14px;min-width:0;">
+          ${safeUrl(logoUrl) ? `<img src="${escapeHtml(safeUrl(logoUrl))}" alt="${escapeHtml(siteName)}" style="height:46px;width:auto;max-width:152px;object-fit:contain;display:block;" />` : ""}
           <div>
-            <h1 style="font-size:19px;margin:0;color:#fff;">${escapeHtml(siteName)}</h1>
-            <div style="font-size:12px;opacity:0.88;">فاتورة مبيعات رسمية معتمدة</div>
+            <h1 style="font-size:20px;font-weight:800;margin:0;color:#990D24;line-height:1.35;">${escapeHtml(siteName)}</h1>
+            <div style="font-size:12.5px;color:#4B5563;margin-top:3px;">فاتورة مبيعات رسمية معتمدة</div>
           </div>
         </div>
-        <div style="text-align:left;">
-          <div style="font-size:16px;font-weight:800;letter-spacing:0.4px;" dir="ltr">${escapeHtml(invCode)}</div>
-          <div style="font-size:12px;opacity:0.9;">التاريخ: ${formatDateArabic(order.createdAt)}</div>
-          <div style="font-size:12px;font-weight:700;margin-top:3px;">الحالة: ${st.label}</div>
+        <div style="text-align:left;background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.45);border-radius:12px;padding:10px 14px;min-width:185px;">
+          <div style="font-size:11px;color:#6B7280;">${INV_ICONS.hash} رقم الفاتورة</div>
+          <div style="font-size:15px;font-weight:800;color:#990D24;margin:2px 0;" dir="ltr">${escapeHtml(invCode)}</div>
+          <div style="font-size:11.5px;color:#4B5563;">${INV_ICONS.calendar} ${formatDateArabic(order.createdAt)}</div>
+          <div style="display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:#FEF2F4;border:1px solid rgba(200,16,46,0.35);color:#990D24;font-size:11.5px;font-weight:700;">${escapeHtml(st.label)}</div>
         </div>
       </div>
 
-      <div style="padding:24px 28px;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;background:#FAF7F5;border:1px solid #EFE7E4;border-radius:12px;padding:14px;font-size:13px;margin-bottom:20px;">
-          <div>
-            <strong style="color:${brandColor};">بيانات العميل</strong><br/>
-            الاسم: ${escapeHtml(order.customer?.name || "—")}<br/>
-            الجوال: <span dir="ltr">${escapeHtml(order.customer?.phone || "—")}</span><br/>
-            البريد: <span dir="ltr">${escapeHtml(order.userEmail || "—")}</span>
+      <div class="sfq-invoice-body" style="padding:20px 28px 28px;">
+        <div class="sfq-invoice-parties" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;font-size:12.5px;line-height:1.65;">
+          <div style="background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.32);border-radius:12px;padding:14px 16px;">
+            <div style="font-size:13.5px;font-weight:800;color:#C8102E;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(200,16,46,0.25);">بيانات العميل</div>
+            ${row("user", "الاسم", order.customer?.name || "—")}
+            ${row("phone", "الجوال", order.customer?.phone, true)}
+            ${row("mail", "البريد", order.userEmail, true)}
           </div>
-          <div>
-            <strong style="color:${brandColor};">عنوان التوصيل</strong><br/>
-            ${escapeHtml(order.location?.address || order.customer?.address || "—")}<br/>
-            ${safeUrl(mapsUrl) ? `<a href="${escapeHtml(safeUrl(mapsUrl))}" style="color:${brandColor};font-weight:700;text-decoration:underline;">فتح الموقع الجغرافي على الخريطة</a>` : ""}
+          <div style="background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.32);border-radius:12px;padding:14px 16px;">
+            <div style="font-size:13.5px;font-weight:800;color:#C8102E;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(200,16,46,0.25);">التوصيل والدفع</div>
+            ${row("pin", "عنوان التوصيل", order.location?.address || order.customer?.address || "—")}
+            ${row("truck", "الشحن", shippingText)}
+            ${row("card", "طريقة الدفع", payMethod)}
+            ${row("shield", "حالة الدفع", payStatus)}
+            ${row("hash", "رقم العملية", payRef, true)}
+            ${safeUrl(mapsUrl) ? `<a href="${escapeHtml(safeUrl(mapsUrl))}" style="color:#C8102E;font-weight:700;text-decoration:underline;">${INV_ICONS.pin} فتح الموقع الجغرافي على الخريطة</a>` : ""}
           </div>
         </div>
 
-        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
+        <table class="sfq-invoice-table" style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:20px;border:1px solid rgba(200,16,46,0.35);border-radius:12px;overflow:hidden;">
           <thead>
-            <tr style="background:#FAF7F5;border-bottom:2px solid ${brandColor};color:#1C1616;">
-              <th style="padding:10px;text-align:right;">البند / الكتاب</th>
-              <th style="padding:10px;text-align:center;">الكمية</th>
-              <th style="padding:10px;text-align:center;">سعر الوحدة</th>
-              <th style="padding:10px;text-align:left;">الإجمالي</th>
+            <tr style="background:#FEF2F4;border-bottom:2px solid rgba(200,16,46,0.65);color:#990D24;">
+              <th style="padding:11px 12px;text-align:center;font-size:11.5px;">#</th>
+              <th style="padding:11px 12px;text-align:right;font-size:11.5px;">البند / الكتاب</th>
+              <th style="padding:11px 12px;text-align:center;font-size:11.5px;">الكمية</th>
+              <th style="padding:11px 12px;text-align:center;font-size:11.5px;">سعر الوحدة</th>
+              <th style="padding:11px 12px;text-align:left;font-size:11.5px;">الإجمالي</th>
             </tr>
           </thead>
           <tbody>
-            ${(order.items || []).map((it) => `
-              <tr style="border-bottom:1px solid #EFE7E4;">
-                <td style="padding:10px;">${escapeHtml(it.title)}</td>
-                <td style="padding:10px;text-align:center;">${safeNumber(it.qty, 1)}</td>
-                <td style="padding:10px;text-align:center;">${formatCurrency(it.unitPrice || 0, currency)}</td>
-                <td style="padding:10px;text-align:left;font-weight:700;">${formatCurrency(safeNumber(it.unitPrice) * safeNumber(it.qty, 1), currency)}</td>
+            ${(order.items || []).map((it, idx) => `
+              <tr style="background:${idx % 2 === 0 ? "#FFFFFF" : "#FAF8F8"};border-bottom:1px solid rgba(200,16,46,0.14);">
+                <td style="padding:10px 12px;text-align:center;color:#6B7280;">${idx + 1}</td>
+                <td style="padding:10px 12px;font-weight:700;">
+                  ${safeUrl(it.image) ? `<img src="${escapeHtml(safeUrl(it.image))}" alt="" width="36" height="48" style="width:36px;height:48px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-left:8px;" />` : ""}
+                  ${escapeHtml(it.title)}
+                </td>
+                <td style="padding:10px 12px;text-align:center;">${safeNumber(it.qty, 1)}</td>
+                <td style="padding:10px 12px;text-align:center;">${formatCurrency(it.unitPrice || 0, currency)}</td>
+                <td style="padding:10px 12px;text-align:left;font-weight:700;">${formatCurrency(safeNumber(it.unitPrice) * safeNumber(it.qty, 1), currency)}</td>
               </tr>
             `).join("")}
           </tbody>
         </table>
 
-        <div style="display:flex;justify-content:space-between;align-items:flex-end;border-top:2px solid #EFE7E4;padding-top:14px;">
-          <div style="font-size:12px;color:#7C7070;">
-            هذه الفاتورة صادرة إلكترونياً من منظومة ${escapeHtml(siteName)}.
+        <div style="display:flex;justify-content:flex-end;margin-bottom:20px;">
+          <div style="width:330px;max-width:100%;background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.35);border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.9;">
+            <div style="display:flex;justify-content:space-between;"><span style="color:#4B5563;">المجموع الفرعي:</span><strong>${formatCurrency(order.subtotal || order.total || 0, currency)}</strong></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:#4B5563;">${INV_ICONS.truck} الشحن:</span><strong>${escapeHtml(shippingText)}</strong></div>
+            ${order.discount > 0 ? `<div style="display:flex;justify-content:space-between;color:#15803D;"><span>الخصم (${escapeHtml(order.couponCode || "تلقائي")}):</span><strong>-${formatCurrency(order.discount, currency)}</strong></div>` : ""}
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:10px 12px;background:#FEF2F4;border:1.5px solid rgba(200,16,46,0.85);border-radius:10px;font-size:19px;color:#C8102E;">
+              <strong>الإجمالي النهائي:</strong><strong>${formatCurrency(order.total || 0, currency)}</strong>
+            </div>
           </div>
-          <div style="text-align:left;font-size:14px;line-height:1.9;">
-            <div>المجموع الفرعي: <strong>${formatCurrency(order.subtotal || order.total || 0, currency)}</strong></div>
-            ${order.discount > 0 ? `<div style="color:#15803D;">الخصم (${escapeHtml(order.couponCode || "تلقائي")}): <strong>-${formatCurrency(order.discount, currency)}</strong></div>` : ""}
-            <div style="font-size:18px;color:${brandColor};margin-top:4px;">الإجمالي النهائي: <strong>${formatCurrency(order.total || 0, currency)}</strong></div>
+        </div>
+
+        <div style="display:flex;align-items:flex-start;gap:8px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.88);border:1px solid rgba(200,16,46,0.32);font-size:11.5px;color:#4B5563;line-height:1.8;margin-bottom:14px;">
+          <span style="flex-shrink:0;margin-top:2px;">${INV_ICONS.shield}</span>
+          <div>هذه الفاتورة صادرة إلكترونياً من منظومة ${escapeHtml(siteName)}، وتحتفظ الدار بكامل السجل المرتبط برقمها.</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:stretch;gap:14px;flex-wrap:wrap;">
+          <div style="font-size:11.5px;color:#4B5563;line-height:1.9;">
+            <div>${INV_ICONS.mail} <span dir="ltr">info@safaqatkitabiya.com</span></div>
+            <div>${INV_ICONS.globe} <span dir="ltr">safaqatkitabiya.com</span></div>
+            <div>شكراً لثقتكم بـ${escapeHtml(siteName)}.</div>
+          </div>
+          <div style="min-width:170px;min-height:76px;border:1.5px dashed rgba(200,16,46,0.55);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#990D24;font-size:11.5px;font-weight:700;padding:10px;">
+            <span>${INV_ICONS.stamp}</span><span>ختم / توقيع الدار</span>
+            <span style="font-weight:400;color:#6B7280;">فاتورة إلكترونية معتمدة</span>
           </div>
         </div>
       </div>

@@ -968,3 +968,20 @@ textarea.form-control { min-height: 88px; resize: vertical; }
 /* شارة التوثيق القرمزية — نفس شكل شارة الموقع verified-crimson حرفياً */
 .verified-crimson{display:inline-flex;align-items:center;justify-content:center;color:var(--crimson-badge,#C4324B);flex-shrink:0}
 .verified-crimson i,.verified-crimson svg{width:16px;height:16px;fill:var(--crimson-badge,#C4324B);color:#fff}
+
+/* فاتورة Gemini: زجاجي شفاف بإطار أحمر — جوال وطباعة A4 */
+@media (max-width:767px){
+  .sfq-invoice-banner{margin:10px 10px 0!important;padding:14px!important}
+  .sfq-invoice-banner img{height:38px!important}
+  .sfq-invoice-body{padding:16px!important}
+  .sfq-invoice-parties{grid-template-columns:1fr!important}
+  .sfq-invoice-table{font-size:11.5px!important}
+  .sfq-invoice-table th,.sfq-invoice-table td{padding:8px 6px!important}
+}
+@media print{
+  @page{size:A4;margin:12mm 10mm 14mm}
+  .sfq-invoice{max-width:none!important;border-radius:0!important}
+  .sfq-invoice-banner{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:linear-gradient(135deg,#FFFFFF,#FEF2F4)!important;break-inside:avoid}
+  .sfq-invoice-table thead{display:table-header-group}
+  .sfq-invoice-table tr{break-inside:avoid}
+}
