@@ -1,10 +1,10 @@
 :root {
   /* متغيرات الهوية الديناميكية — Garnet (يتحكم بها استوديو المطور لحظياً) */
-  --brand-500: #9E1B32;
-  --brand-600: #7E1428;
-  --brand-400: #C13A52;
-  --brand-soft: rgba(158, 27, 50, 0.10);
-  --brand-glow: rgba(158, 27, 50, 0.24);
+  --brand-500: #C4324B;
+  --brand-600: #A3243A;
+  --brand-400: #D94F67;
+  --brand-soft: rgba(196, 50, 75, 0.10);
+  --brand-glow: rgba(196, 50, 75, 0.24);
 
   --glass-blur: 16px;
   --glass-opacity: 0.84;
@@ -44,11 +44,11 @@
   --font-literary: 'Amiri', Georgia, serif;
 
   /* الزوايا المعتدلة */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 16px;
-  --radius-pill: 999px;
+  --radius-sm: 14px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 26px;
+  --radius-pill: 9999px;
 
   --spring: cubic-bezier(0.22, 1, 0.36, 1);
   --transition-fast: 0.18s var(--spring);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>صفقات كنترول</title>
-  <meta name="theme-color" content="#9E1B32" />
+  <meta name="theme-color" content="#C4324B" />
   <script>
     /* تهيئة المظهر قبل الرسم الأول لمنع الوميض (فاتح ورقي افتراضي، داكن دافئ اختياري) */
     (function () {
@@ -13,7 +13,7 @@
         var theme = saved === "dark" ? "dark" : "light";
         document.documentElement.setAttribute("data-sfq-theme", theme);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", theme === "dark" ? "#140E10" : "#9E1B32");
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#140E10" : "#C4324B");
       } catch (_) {
         document.documentElement.setAttribute("data-sfq-theme", "light");
       }
@@ -36,24 +36,24 @@
   <meta property="og:image" content="https://kontrol.safaqatkitabiya.com/assets/icon-512.png" />
   <style>
     /* PWA: مؤشرا الاتصال والتحديث ومساعدة التثبيت (داخل index فقط) */
-    .pwa-pill{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:150;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:8px 14px;border-radius:12px;background:var(--sfq-ink,#211417);color:var(--sfq-bg,#FBF7F2);font-size:.84rem;font-weight:700;box-shadow:0 12px 32px rgba(33,20,23,.28);white-space:nowrap}
-    .pwa-pill button{min-height:36px;border:0;border-radius:8px;padding:6px 14px;background:var(--sfq-surface,#FFFFFF);color:var(--sfq-brand-strong,#7E1428);font:inherit;font-weight:700;cursor:pointer}
+    .pwa-pill{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:150;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:8px 16px;border-radius:9999px;background:var(--sfq-ink,#211417);color:var(--sfq-bg,#FBF7F2);font-size:.84rem;font-weight:700;box-shadow:0 12px 32px rgba(33,20,23,.28);white-space:normal;text-align:center;overflow-wrap:break-word}
+    .pwa-pill button{min-height:36px;border:0;border-radius:9999px;padding:6px 14px;background:var(--sfq-surface,#FFFFFF);color:var(--sfq-brand-strong,#A3243A);font:inherit;font-weight:700;cursor:pointer}
     .pwa-help-backdrop{position:fixed;inset:0;z-index:160;display:grid;place-items:center;padding:18px;background:rgba(20,14,16,.48);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-    .pwa-help-card{background:var(--sfq-surface,#FFFFFF);color:var(--sfq-ink,#211417);border:1px solid var(--sfq-border,rgba(33,20,23,.12));border-radius:16px;padding:24px 22px;max-width:420px;width:100%;box-shadow:0 24px 60px rgba(20,14,16,.28)}
-    .pwa-help-card h3{margin:0 0 10px;color:var(--sfq-brand,#9E1B32)}
+    .pwa-help-card{background:var(--sfq-surface,#FFFFFF);color:var(--sfq-ink,#211417);border:1px solid var(--sfq-border,rgba(33,20,23,.12));border-radius:26px;padding:24px 22px;max-width:420px;width:100%;box-shadow:0 24px 60px rgba(20,14,16,.28)}
+    .pwa-help-card h3{margin:0 0 10px;color:var(--sfq-brand,#C4324B)}
     .pwa-help-card ol{margin:0 0 18px;padding-inline-start:22px;line-height:1.95;color:var(--sfq-text-secondary,#5E4A4F)}
-    .pwa-help-card button{width:100%;min-height:44px;border:0;border-radius:8px;padding:10px 16px;background:var(--sfq-brand,#9E1B32);color:#FFF8F4;font:inherit;font-weight:700;cursor:pointer}
+    .pwa-help-card button{width:100%;min-height:44px;border:0;border-radius:16px;padding:10px 16px;background:var(--sfq-brand,#C4324B);color:#FFF8F4;font:inherit;font-weight:700;cursor:pointer}
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/variables.css?v=20261220p4" />
-  <link rel="stylesheet" href="./css/layout.css?v=20261220p4" />
-  <link rel="stylesheet" href="./css/components.css?v=20261220p4" />
-  <link rel="stylesheet" href="./css/customer-updates.css?v=20261220p4" />
-  <link rel="stylesheet" href="./css/editorial-sanctuary.css?v=20261220p4" />
-  <link rel="stylesheet" href="./css/sfq-tokens.css?v=20261220p4" />
-  <link rel="stylesheet" href="./css/kontrol-redesign.css?v=20261220p4" />
+  <link rel="stylesheet" href="./css/variables.css?v=20261220p8" />
+  <link rel="stylesheet" href="./css/layout.css?v=20261220p8" />
+  <link rel="stylesheet" href="./css/components.css?v=20261220p8" />
+  <link rel="stylesheet" href="./css/customer-updates.css?v=20261220p8" />
+  <link rel="stylesheet" href="./css/editorial-sanctuary.css?v=20261220p8" />
+  <link rel="stylesheet" href="./css/sfq-tokens.css?v=20261220p8" />
+  <link rel="stylesheet" href="./css/kontrol-redesign.css?v=20261220p8" />
   <!-- Lucide مثبّت الإصدار: لا @latest حتى لا تنكسر أسماء الأيقونات صامتاً -->
   <script defer src="https://unpkg.com/lucide@0.544.0/dist/umd/lucide.min.js"></script>
 </head>
@@ -86,6 +86,9 @@
 
   <!-- شاشة تسجيل الدخول -->
   <section id="auth-screen" class="auth-screen hidden">
+    <button id="btn-kontrol-auth-theme" class="banner-circle-btn auth-theme-toggle" type="button" aria-label="التبديل إلى الوضع الداكن الدافئ" aria-pressed="false" title="تبديل المظهر">
+      <i data-lucide="moon"></i>
+    </button>
     <div class="glass-card auth-card">
       <div class="auth-badge">
         <i data-lucide="shield-check"></i>

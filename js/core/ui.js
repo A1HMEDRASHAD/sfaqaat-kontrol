@@ -1,17 +1,29 @@
+const pendingIconRoots = new Set();
+let pendingIconTimer = null;
+
 export function refreshIcons(root = document) {
   if (window.lucide && typeof window.lucide.createIcons === "function") {
     window.lucide.createIcons({ root });
     return;
   }
-  // Lucide يُحمَّل بـ defer: إن لم يجهز بعد، أعد المحاولة حتى يصل (لا أيقونات مكسورة صامتاً)
+  // مؤقت واحد مشترك لمنع عاصفة المؤقتات ووميض إعادة الرسم عند تأخر Lucide
+  pendingIconRoots.add(root || document);
+  if (pendingIconTimer) return;
   let tries = 0;
-  const timer = setInterval(() => {
+  pendingIconTimer = setInterval(() => {
     tries += 1;
     if (window.lucide && typeof window.lucide.createIcons === "function") {
-      clearInterval(timer);
-      window.lucide.createIcons({ root });
+      clearInterval(pendingIconTimer);
+      pendingIconTimer = null;
+      const roots = Array.from(pendingIconRoots);
+      pendingIconRoots.clear();
+      for (const r of roots) {
+        if (r === document || r?.isConnected) window.lucide.createIcons({ root: r });
+      }
     } else if (tries >= 50) {
-      clearInterval(timer);
+      clearInterval(pendingIconTimer);
+      pendingIconTimer = null;
+      pendingIconRoots.clear();
     }
   }, 100);
 }
@@ -43,13 +55,13 @@ export function safeNumber(value, fallback = 0) {
   return Number.isFinite(num) ? num : fallback;
 }
 
-/** لون سداسي آمن للأنماط المضمّنة؛ غيره يعود للون الهوية Garnet. */
-export function safeColor(value, fallback = "#9E1B32") {
+/** لون سداسي آمن للأنماط المضمّنة؛ غيره يعود للون الهوية Garnet الأخف. */
+export function safeColor(value, fallback = "#C4324B") {
   const raw = String(value ?? "").trim();
   if (!/^#[0-9a-fA-F]{6}$/.test(raw)) return fallback;
   const up = raw.toUpperCase();
-  if (up === "#C62828" || up === "#9B1C1C" || up === "#B71C1C") return "#9E1B32";
-  if (up === "#A51D24" || up === "#8E1414" || up === "#8E161C") return "#7E1428";
+  if (up === "#C62828" || up === "#9B1C1C" || up === "#B71C1C" || up === "#9E1B32") return "#C4324B";
+  if (up === "#A51D24" || up === "#8E1414" || up === "#8E161C" || up === "#7E1428") return "#A3243A";
   return raw;
 }
 
@@ -109,10 +121,10 @@ export function renderMorphingDock(items, { activeId = null, mode = "main" } = {
     });
   });
 
-  // تحريك التظليل المنسحب إلى الزر النشط بسلاسة
+  // تحريك التظليل المنسحب فقط إن كان ظاهراً (بلا قراءات layout مهدرة)
   requestAnimationFrame(() => {
     const activeBtn = wrap.querySelector(".dock-item.active") || (mode === "contextual" ? wrap.querySelector(".dock-item.ctx-primary") : null);
-    if (activeBtn && mode === "main") {
+    if (activeBtn && mode === "main" && getComputedStyle(indicator).opacity !== "0") {
       moveDockIndicatorTo(activeBtn);
     } else {
       indicator.classList.remove("visible");
@@ -124,6 +136,7 @@ export function moveDockIndicatorTo(btnEl) {
   const indicator = document.getElementById("dock-pill-indicator");
   const dock = document.getElementById("bottom-dock");
   if (!indicator || !dock || !btnEl) return;
+  if (getComputedStyle(indicator).opacity === "0") return;
 
   const dockRect = dock.getBoundingClientRect();
   const btnRect = btnEl.getBoundingClientRect();
@@ -416,11 +429,16 @@ export function attachSmartSearch({
 
   inputEl.addEventListener("input", render);
   inputEl.addEventListener("focus", render);
-  document.addEventListener("click", (e) => {
+  const onOutsideSearchClick = (e) => {
+    if (!inputEl.isConnected || !dropdownEl.isConnected) {
+      document.removeEventListener("click", onOutsideSearchClick);
+      return;
+    }
     if (!inputEl.contains(e.target) && !dropdownEl.contains(e.target)) {
       dropdownEl.classList.add("hidden");
     }
-  });
+  };
+  document.addEventListener("click", onOutsideSearchClick);
 }
 
 /**

@@ -125,18 +125,18 @@ test("4C: هوية Garnet النظيفة والوضع الداكن الدافئ 
   assert.ok(!/#C62828|#8E1414/i.test(index));
 
   const store = read("../js/core/store.js");
-  assert.ok(store.includes('primaryColor: "#9E1B32"'));
-  assert.ok(store.includes('primaryDark: "#7E1428"'));
+  assert.ok(store.includes('primaryColor: "#C4324B"') || store.includes('sanitizeBrandHex(b.primaryColor, "#C4324B")'));
+  assert.ok(store.includes('sanitizeBrandHex(b.primaryDark, "#A3243A"'));
 
   const ui = read("../js/core/ui.js");
-  assert.ok(ui.includes('fallback = "#9E1B32"'));
+  assert.ok(ui.includes('fallback = "#C4324B"'));
   assert.ok(ui.includes("trapTabKey"));
   assert.ok(ui.includes('e.key === "Escape"'));
   assert.ok(ui.includes("restoreFocus"));
 
   const redesign = read("../css/kontrol-redesign.css");
-  assert.ok(redesign.includes("#9E1B32"));
-  assert.ok(redesign.includes("#7E1428"));
+  assert.ok(redesign.includes("#C4324B"));
+  assert.ok(redesign.includes("#A3243A"));
   assert.ok(redesign.includes("#FBF7F2"));
   assert.ok(redesign.includes("#211417"));
   assert.ok(redesign.includes('[data-sfq-theme="dark"]'));
@@ -150,7 +150,7 @@ test("4C: هوية Garnet النظيفة والوضع الداكن الدافئ 
   assert.equal(openBraces, closeBraces, "توازن أقواس kontrol-redesign.css");
 
   const manifest = read("../manifest.json");
-  assert.ok(manifest.includes('"theme_color": "#9E1B32"'));
+  assert.ok(manifest.includes('"theme_color": "#C4324B"'));
   assert.ok(manifest.includes('"background_color": "#FBF7F2"'));
 });
 

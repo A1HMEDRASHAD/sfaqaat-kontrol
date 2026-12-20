@@ -5,7 +5,7 @@
    - خطوط وأيقونات CDN المثبّتة: cache-first حتى تعمل الواجهة offline كاملة.
    - لا يُخزّن أبداً: غير GET، أو طلبات API/Firebase/Google، أو أي طلب بترويسة Authorization.
    - التحديث لا يفرض نفسه: ينتظر رسالة SKIP_WAITING من زر «تحديث» في الصفحة. */
-const VERSION = "2026-12-20-p4garnet";
+const VERSION = "2026-12-20-p8";
 const SHELL_CACHE = `safaqat-kontrol-shell-${VERSION}`;
 const RUNTIME_CACHE = `safaqat-kontrol-runtime-${VERSION}`;
 const SHELL_ASSETS = [
@@ -70,16 +70,16 @@ const CDN_CACHE_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com", "u
 const OFFLINE_HTML = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>صفقات كنترول — لا اتصال</title><style>
-:root{--bg:#FBF7F2;--card:#FFFFFF;--ink:#211417;--muted:#5E4A4F;--brand:#9E1B32;--brand-dark:#7E1428;--border:rgba(33,20,23,.12)}
-@media (prefers-color-scheme:dark){:root{--bg:#140E10;--card:#1F1619;--ink:#F5ECE6;--muted:#C9B3B8;--brand:#E0586F;--brand-dark:#C13A52;--border:rgba(245,236,230,.12)}}
+:root{--bg:#FBF7F2;--card:#FFFFFF;--ink:#211417;--muted:#5E4A4F;--brand:#C4324B;--brand-dark:#A3243A;--border:rgba(33,20,23,.12)}
+@media (prefers-color-scheme:dark){:root{--bg:#140E10;--card:#1F1619;--ink:#F5ECE6;--muted:#C9B3B8;--brand:#EC6B7E;--brand-dark:#C8374F;--border:rgba(245,236,230,.12)}}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--ink);
 font-family:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;padding:20px;box-sizing:border-box}
-.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px 24px;
+.card{background:var(--card);border:1px solid var(--border);border-radius:26px;padding:28px 24px;
 max-width:420px;text-align:center;box-shadow:0 16px 40px rgba(33,20,23,.14)}
-.mark{width:56px;height:56px;margin:0 auto 14px;border-radius:10px;display:grid;place-items:center;
+.mark{width:56px;height:56px;margin:0 auto 14px;border-radius:16px;display:grid;place-items:center;
 background:linear-gradient(135deg,var(--brand),var(--brand-dark));color:#FFF8F4;font-size:26px;font-weight:800}
 h1{margin:0 0 8px;font-size:1.25rem}p{margin:0 0 20px;line-height:1.8;color:var(--muted);font-size:.92rem}
-button{min-height:44px;border:0;border-radius:8px;padding:10px 24px;background:var(--brand);color:#FFF8F4;
+button{min-height:44px;border:0;border-radius:16px;padding:10px 24px;background:var(--brand);color:#FFF8F4;
 font:inherit;font-weight:700;cursor:pointer}</style></head><body><main class="card">
 <div class="mark">ص</div><h1>لا يوجد اتصال بالإنترنت</h1>
 <p>صفقات كنترول يحتاج اتصالاً لجلب بيانات الدار الحية. تحقق من الشبكة ثم أعد المحاولة؛

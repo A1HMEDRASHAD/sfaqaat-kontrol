@@ -272,9 +272,9 @@ async function renderAuthorDetailPage(container, au, ctx) {
     <section class="glass-card" style="overflow:hidden;">
       <img src="${escapeHtml(authorBannerSrc(au))}" style="width:100%;height:128px;object-fit:cover;display:block;" alt="" />
       <div style="padding:0 20px 20px;margin-top:-36px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;">
-        <img src="${escapeHtml(authorAvatarSrc(au))}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#fff;" alt="" />
-        <div style="flex:1;min-width:210px;padding-top:38px;">
-          <h3 style="font-size:1.35rem;display:flex;align-items:center;gap:7px;">
+        <img src="${escapeHtml(authorAvatarSrc(au))}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid var(--card-solid);background:var(--card-solid);" alt="" />
+        <div style="flex:1;min-width:180px;padding-top:38px;">
+          <h3 style="font-size:1.35rem;display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
             <span>${escapeHtml(au.name)}</span>
             ${verified ? `<span class="badge badge-brand"><i data-lucide="badge-check" style="width:14px;height:14px;"></i> موثّق قرمزي</span>` : ""}
           </h3>

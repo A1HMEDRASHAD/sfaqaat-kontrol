@@ -36,8 +36,8 @@ export const DEFAULT_LABELS = {
 
 export const DEFAULT_BRANDING = {
   // الهوية والألوان والزجاجية — خاصة باستوديو المطور فقط (Garnet)
-  primaryColor: "#9E1B32",
-  primaryDark: "#7E1428",
+  primaryColor: "#C4324B",
+  primaryDark: "#A3243A",
   glassBlurPx: 16,
   glassOpacity: 0.84,
   motifOpacity: 0.03,
@@ -354,16 +354,16 @@ export async function registerTagsToIndex(tags = []) {
   }, { merge: true }).catch(() => {});
 }
 
-export function sanitizeBrandHex(hex, fallback = "#9E1B32", darkFallback = "#7E1428") {
+export function sanitizeBrandHex(hex, fallback = "#C4324B", darkFallback = "#A3243A") {
   const raw = String(hex || "").trim().toUpperCase();
-  if (raw === "#C62828" || raw === "#9B1C1C" || raw === "#B71C1C") return "#9E1B32";
-  if (raw === "#A51D24" || raw === "#8E1414" || raw === "#8E161C") return "#7E1428";
-  return safeColor(raw, fallback === darkFallback ? darkFallback : fallback);
+  if (raw === "#C62828" || raw === "#9B1C1C" || raw === "#B71C1C" || raw === "#9E1B32") return "#C4324B";
+  if (raw === "#A51D24" || raw === "#8E1414" || raw === "#8E161C" || raw === "#7E1428") return "#A3243A";
+  return safeColor(raw, fallback);
 }
 
 function hexToRgba(hex, alpha) {
-  const clean = String(hex || "#9E1B32").replace("#", "");
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `rgba(158, 27, 50, ${alpha})`;
+  const clean = String(hex || "#C4324B").replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return `rgba(196, 50, 75, ${alpha})`;
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
@@ -373,18 +373,25 @@ function hexToRgba(hex, alpha) {
 export function applyDynamicThemeAndChrome() {
   const root = document.documentElement;
   const b = AppStore.branding;
+  const isDark = root.getAttribute("data-sfq-theme") === "dark";
 
-  const primary = sanitizeBrandHex(b.primaryColor, "#9E1B32");
-  const dark = sanitizeBrandHex(b.primaryDark, "#7E1428", "#7E1428");
-  root.style.setProperty("--brand-500", primary);
-  root.style.setProperty("--brand-600", dark);
-  root.style.setProperty("--brand-soft", hexToRgba(primary, 0.1));
-  root.style.setProperty("--brand-glow", hexToRgba(primary, 0.24));
+  const primary = sanitizeBrandHex(b.primaryColor, "#C4324B");
+  const dark = sanitizeBrandHex(b.primaryDark, "#A3243A", "#A3243A");
+  if (isDark) {
+    // في الوضع الداكن لا نطغى بمتغيرات الفاتح inline على :root[data-sfq-theme="dark"]
+    for (const prop of ["--brand-500", "--brand-600", "--brand-soft", "--brand-glow"]) {
+      root.style.removeProperty(prop);
+    }
+  } else {
+    root.style.setProperty("--brand-500", primary);
+    root.style.setProperty("--brand-600", dark);
+    root.style.setProperty("--brand-soft", hexToRgba(primary, 0.10));
+    root.style.setProperty("--brand-glow", hexToRgba(primary, 0.24));
+  }
   root.style.setProperty("--glass-blur", `${Math.min(40, Math.max(0, safeNumber(b.glassBlurPx, 16)))}px`);
   root.style.setProperty("--glass-opacity", String(Math.min(1, Math.max(0, safeNumber(b.glassOpacity, 0.84)))));
   root.style.setProperty("--motif-opacity", String(Math.min(0.14, Math.max(0, safeNumber(b.motifOpacity, 0.03)))));
 
-  const isDark = root.getAttribute("data-sfq-theme") === "dark";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", isDark ? "#140E10" : primary);
   document.title = AppStore.labels.controlTitle || "صفقات كنترول";
 

@@ -68,14 +68,16 @@ hydrateFromLocalCache();
 
 const THEME_KEY = "safaqat_kontrol_theme_v1";
 function syncThemeButton(theme) {
-  const btn = document.getElementById("btn-kontrol-theme");
-  if (!btn) return;
   const isDark = theme === "dark";
-  btn.setAttribute("aria-pressed", String(isDark));
-  btn.setAttribute("aria-label", isDark ? "التبديل إلى الوضع الفاتح الورقي" : "التبديل إلى الوضع الداكن الدافئ");
-  btn.title = isDark ? "الوضع الفاتح الورقي" : "الوضع الداكن الدافئ";
-  btn.innerHTML = `<i data-lucide="${isDark ? "sun" : "moon"}"></i>`;
-  refreshIcons(btn);
+  ["btn-kontrol-theme", "btn-kontrol-auth-theme"].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", String(isDark));
+    btn.setAttribute("aria-label", isDark ? "التبديل إلى الوضع الفاتح الورقي" : "التبديل إلى الوضع الداكن الدافئ");
+    btn.title = isDark ? "الوضع الفاتح الورقي" : "الوضع الداكن الدافئ";
+    btn.innerHTML = `<i data-lucide="${isDark ? "sun" : "moon"}"></i>`;
+    refreshIcons(btn);
+  });
 }
 function applyKontrolTheme(nextTheme) {
   const t = nextTheme === "dark" ? "dark" : "light";
@@ -102,9 +104,13 @@ async function pollFeaturesIfVisible({ force = false } = {}) {
   try {
     const remote = await fetchFeaturesViaBridge({ force });
     if (remote?.flags && typeof remote.flags === "object") {
-      AppStore.features = normalizeFeatureFlags(remote.flags);
+      const prevSig = JSON.stringify(AppStore.features || {});
+      const nextFlags = normalizeFeatureFlags(remote.flags);
+      AppStore.features = nextFlags;
       AppStore.featuresMeta = { updatedBy: remote.updatedBy || "", updatedAt: remote.updatedAt || null };
-      window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
+      if (JSON.stringify(nextFlags) !== prevSig) {
+        window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
+      }
     }
   } catch (_) {}
 }
@@ -693,9 +699,11 @@ function renderSmartSearchResults() {
 
 // ربط أحداث الواجهة
 document.getElementById("btn-banner-home")?.addEventListener("click", () => navigateTo("home"));
-document.getElementById("btn-kontrol-theme")?.addEventListener("click", () => {
-  const current = document.documentElement.getAttribute("data-sfq-theme") === "dark" ? "dark" : "light";
-  applyKontrolTheme(current === "dark" ? "light" : "dark");
+["btn-kontrol-theme", "btn-kontrol-auth-theme"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    const current = document.documentElement.getAttribute("data-sfq-theme") === "dark" ? "dark" : "light";
+    applyKontrolTheme(current === "dark" ? "light" : "dark");
+  });
 });
 syncThemeButton(document.documentElement.getAttribute("data-sfq-theme") === "dark" ? "dark" : "light");
 document.getElementById("btn-open-search-overlay")?.addEventListener("click", openSearchOverlay);
@@ -836,10 +844,13 @@ onAuthStateChanged(auth, async (user) => {
        ومع حذف الأفاتار القديم من R2 بعد نجاح الحفظ فقط */
     window.__kontrolPhotoUnsub?.();
     let currentAvatarKey = "";
+    let lastPhotoUrl = access.photoURL || "";
     window.__kontrolPhotoUnsub = onSnapshot(doc(db, "users", user.uid), (snap) => {
       const d = snap.data() || {};
       if (typeof d.avatarKey === "string") currentAvatarKey = d.avatarKey;
       const unified = d.avatarUrl || d.photoURL || access.photoURL || "";
+      if (unified === lastPhotoUrl) return;
+      lastPhotoUrl = unified;
       paintUnifiedPhoto(unified);
     }, () => {});
 
@@ -885,7 +896,6 @@ onAuthStateChanged(auth, async (user) => {
     showScreen("dashboard");
     refreshIcons(els.dashboardShell);
     startFeaturesPolling();
-    window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
 
     loadCategoriesAndTags().catch(() => {});
     await settingsReady;

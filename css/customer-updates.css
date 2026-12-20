@@ -148,7 +148,7 @@
 }
 
 .cu-channel:has(input:checked) {
-  border-color: rgba(158, 27, 50, 0.45);
+  border-color: rgba(196, 50, 75, 0.45);
   box-shadow: 0 0 0 2px var(--brand-soft);
 }
 
@@ -316,9 +316,9 @@
 .cu-email-preview { background:#fff; border:1px solid #ead9c2; border-radius:16px; overflow:hidden; }
 .cu-email-head { background:#fbf7ef; text-align:center; padding:18px 16px 10px; display:flex; flex-direction:column; align-items:center; gap:6px; }
 .cu-email-head img { width:170px; max-width:65%; height:auto; border-radius:12px; }
-.cu-email-head strong { color:#a31621; font-size:1rem; }
+.cu-email-head strong { color:#C4324B; font-size:1rem; }
 .cu-email-head small { color:#7a6a58; font-size:.78rem; }
-.cu-email-rule { height:4px; background:#a31621; }
+.cu-email-rule { height:4px; background:#C4324B; }
 .cu-email-preview .cu-preview-subject { padding:16px 20px 0; }
 .cu-email-preview .cu-preview-body { padding:0 20px 16px; line-height:1.9; }
 .cu-email-foot { background:#fbf7ef; color:#7a6a58; text-align:center; font-size:.8rem; padding:12px 16px; line-height:1.8; }

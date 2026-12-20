@@ -94,7 +94,7 @@ function previewHtml() {
   return `
     <div class="glass-card section-card" style="max-width:420px;">
       <small class="text-muted">معاينة كما تصل التطبيق</small>
-      ${img ? `<img src="${escapeHtml(img)}" alt="" style="width:100%;border-radius:16px;margin:8px 0;" />` : ""}
+      ${img ? `<img src="${escapeHtml(img)}" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--r-media,12px);margin:8px 0;" />` : ""}
       <strong>${escapeHtml(d.title.trim() || "عنوان الإشعار")}</strong>
       <p class="text-muted" style="white-space:pre-wrap;">${escapeHtml(d.body.trim() || "نص الإشعار يظهر هنا...")}</p>
       ${d.url.trim() ? `<small dir="ltr">${escapeHtml(d.url.trim())}</small>` : ""}

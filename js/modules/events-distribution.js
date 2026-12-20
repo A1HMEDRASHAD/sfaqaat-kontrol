@@ -218,7 +218,7 @@ function renderEventDetail(container, ev, ctx) {
 
   container.innerHTML = `
     <section class="glass-card section-card">
-      ${safeUrl(ev.imageUrl) ? `<img src="${escapeHtml(safeUrl(ev.imageUrl))}" style="width:100%;max-height:220px;object-fit:cover;border-radius:16px;margin-bottom:14px;" alt="" />` : ""}
+      ${safeUrl(ev.imageUrl) ? `<img src="${escapeHtml(safeUrl(ev.imageUrl))}" style="width:100%;aspect-ratio:16/9;max-height:220px;object-fit:cover;border-radius:var(--r-media,12px);margin-bottom:14px;" alt="" />` : ""}
       <h3>${escapeHtml(ev.title)}</h3>
       <div class="detail-info-grid" style="margin:12px 0;">
         <div class="info-tile"><small>التاريخ</small><strong>${escapeHtml(ev.dateLabel || "—")}</strong></div>

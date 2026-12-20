@@ -16,7 +16,7 @@ export function inferGenderFromName(name) {
   return "";
 }
 
-const SPINES = ["#7E1428", "#9E1B32", "#2E5E4E", "#1F3A5F", "#B8860B", "#5F2E7A", "#7A4A21", "#33691E"];
+const SPINES = ["#A3243A", "#C4324B", "#2E5E4E", "#1F3A5F", "#B8860B", "#5F2E7A", "#7A4A21", "#33691E"];
 function seedOf(s) { let h = 0; for (const c of String(s || "م")) h = (h * 31 + c.codePointAt(0)) >>> 0; return h; }
 const uri = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 
@@ -55,9 +55,9 @@ export function defaultAuthorAvatar(name, gender) {
     ${shelfRow(10, 62, 180, seed, 40)}${shelfRow(10, 112, 62, seed >> 2, 36)}${shelfRow(128, 112, 62, seed >> 4, 36)}
     <rect width="200" height="200" fill="url(#glow)"/>
     ${figure}
-    <path d="M128 168c14-16 26-24 40-27-3 15-12 28-27 38l-9 5 4-10Z" fill="#9E1B32" opacity=".92"/>
+    <path d="M128 168c14-16 26-24 40-27-3 15-12 28-27 38l-9 5 4-10Z" fill="#C4324B" opacity=".92"/>
     <circle cx="100" cy="100" r="97" fill="none" stroke="#D4A017" stroke-width="5"/>
-    <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(158,27,50,.35)" stroke-width="2"/>
+    <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(196,50,75,.35)" stroke-width="2"/>
   </svg>`;
   return uri(svg);
 }
@@ -83,9 +83,9 @@ export function defaultAuthorBanner(name) {
     ${shelfRow(784, 118, 380, seed >> 2, 74, 20)}${shelfRow(784, 216, 380, seed >> 4, 74, 20)}${shelfRow(784, 314, 380, seed >> 6, 74, 20)}
     <g stroke="#2B1B12" stroke-width="4"><path d="M250 0v54M950 0v54"/></g>
     <circle cx="250" cy="86" r="72" fill="url(#lamp)"/><circle cx="950" cy="86" r="72" fill="url(#lamp)"/>
-    <path d="M222 58h56l-10 34h-36Z" fill="#7E1428"/><path d="M922 58h56l-10 34h-36Z" fill="#7E1428"/>
-    <ellipse cx="600" cy="346" rx="330" ry="26" fill="#7E1428" opacity=".55"/>
-    <g><circle cx="600" cy="262" r="40" fill="#9E1B32" stroke="#F2C14E" stroke-width="5"/>
+    <path d="M222 58h56l-10 34h-36Z" fill="#A3243A"/><path d="M922 58h56l-10 34h-36Z" fill="#A3243A"/>
+    <ellipse cx="600" cy="346" rx="330" ry="26" fill="#A3243A" opacity=".55"/>
+    <g><circle cx="600" cy="262" r="40" fill="#C4324B" stroke="#F2C14E" stroke-width="5"/>
     <text x="600" y="280" text-anchor="middle" font-family="serif" font-size="52" font-weight="bold" fill="#FFF7E0">ص</text></g>
     <rect y="330" width="1200" height="30" fill="#2B1B12"/>
   </svg>`;

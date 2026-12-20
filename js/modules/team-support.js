@@ -320,7 +320,7 @@ async function renderTicketDetail(container, ticket, ctx) {
 
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
         ${messages.map((m) => `
-          <div class="info-tile" style="background:${m.senderRole === "staff" ? "var(--brand-soft)" : "#fff"};">
+          <div class="info-tile" style="background:${m.senderRole === "staff" ? "var(--brand-soft)" : "var(--surface-subtle)"};">
             <div style="display:flex;justify-content:space-between;font-size:0.78rem;">
               <strong>${escapeHtml(m.senderName || "رد")}</strong>
               <span class="text-muted">${formatDateArabic(m.createdAt)}</span>
