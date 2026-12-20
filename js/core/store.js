@@ -107,6 +107,8 @@ export const DEFAULT_PUBLIC_SETTINGS = {
   appLinks: {
     googlePlayUrl: "",
     googlePlayEnabled: false,
+    galaxyStoreUrl: "",
+    galaxyStoreEnabled: false,
     appGalleryUrl: "",
     appGalleryEnabled: false,
     directApkUrl: "",

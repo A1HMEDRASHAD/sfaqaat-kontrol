@@ -558,7 +558,11 @@ function renderAdminSettings() {
           <div class="form-group full-span"><label class="form-label">رابط الموقع العام الرئيسي (للمشاركة والفهرسة)</label><input type="url" id="set-web-url" class="form-control ltr-text" value="${escapeHtml(links.webBaseUrl || "")}" placeholder="https://safaqatkitabiya.com" /></div>
           <div class="form-group full-span">
             <div class="switch-row"><span>زر Google Play</span><label class="switch-control"><input type="checkbox" id="set-gp-on" ${links.googlePlayEnabled ? "checked" : ""} /><span class="switch-slider"></span></label></div>
-            <input type="url" id="set-gp-url" class="form-control ltr-text" value="${escapeHtml(links.googlePlayUrl || "")}" />
+            <input type="url" id="set-gp-url" class="form-control ltr-text" value="${escapeHtml(links.googlePlayUrl || "")}" placeholder="https://play.google.com/store/apps/details?id=com.safaqatkitabiya.saad" />
+          </div>
+          <div class="form-group full-span">
+            <div class="switch-row"><span>زر Galaxy Store</span><label class="switch-control"><input type="checkbox" id="set-galaxy-on" ${links.galaxyStoreEnabled ? "checked" : ""} /><span class="switch-slider"></span></label></div>
+            <input type="url" id="set-galaxy-url" class="form-control ltr-text" value="${escapeHtml(links.galaxyStoreUrl || "")}" placeholder="https://galaxystore.samsung.com/detail/com.safaqatkitabiya.saad" />
           </div>
           <div class="form-group full-span">
             <div class="switch-row"><span>زر التحميل المباشر APK</span><label class="switch-control"><input type="checkbox" id="set-apk-on" ${links.directApkEnabled !== false ? "checked" : ""} /><span class="switch-slider"></span></label></div>
@@ -620,6 +624,8 @@ function bindAdminSettings(container, ctx) {
         webBaseUrl: safeUrl(container.querySelector("#set-web-url").value.trim().replace(/\/+$/, "")).replace(/\/+$/, ""),
         googlePlayEnabled: container.querySelector("#set-gp-on").checked,
         googlePlayUrl: safeUrl(container.querySelector("#set-gp-url").value.trim()),
+        galaxyStoreEnabled: container.querySelector("#set-galaxy-on").checked,
+        galaxyStoreUrl: safeUrl(container.querySelector("#set-galaxy-url").value.trim()),
         directApkEnabled: container.querySelector("#set-apk-on").checked,
         directApkUrl: safeUrl(container.querySelector("#set-apk-url").value.trim())
       },
