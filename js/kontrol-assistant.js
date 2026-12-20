@@ -5,6 +5,7 @@ import { FEATURE_CATALOG } from "./core/catalog.js";
 import { setFeatureFlag, flag } from "./core/features.js";
 import { matchKnowledge, featureIntent, wantsNavigation, greeting, aiContext, directsPublicToKontrol, PUBLIC_GUARD_REPLY } from "./core/kontrol-assistant-brain.js";
 import { PERSONAS, getAssistantPersona, loadAssistantPersona } from "./core/assistant-persona.js";
+import { getLang } from "./i18n.js";
 
 const style = document.createElement("style");
 style.textContent = `
@@ -49,7 +50,7 @@ btn.setAttribute("aria-controls", "ka-panel");
 let persona = getAssistantPersona();
 function paintPersona() { const p = PERSONAS[persona]; const existingImg = btn.querySelector("img.ka-ava"); const existingLbl = btn.querySelector("span"); if (existingImg && existingLbl) { if (existingImg.getAttribute("src") !== p.avatar) existingImg.src = p.avatar; existingLbl.textContent = p.name; } else { btn.innerHTML = `<img class="ka-ava" src="${p.avatar}" alt=""><span>${p.name}</span>`; } btn.title = `${p.label} — مساعد الكنترول والمتجر`; btn.setAttribute("aria-label", `فتح ${p.label}، مساعد الكنترول`); const av=panel.querySelector("#ka-avatar"); if(av){if(av.getAttribute("src")!==p.avatar)av.src=p.avatar;av.alt=p.name;} const h = panel.querySelector("#ka-title"); if (h) h.textContent = `${p.label} — مساعد الكنترول والمتجر`; }
 const panel = document.createElement("section");
-panel.className = "ka-panel"; panel.dir = "rtl"; panel.id = "ka-panel";
+panel.className = "ka-panel"; panel.dir = getLang() === "ar" ? "rtl" : "ltr"; panel.id = "ka-panel";
 panel.setAttribute("role", "dialog"); panel.setAttribute("aria-modal", "true");
 panel.setAttribute("aria-label", "مساعد الكنترول مي وراوي");
 panel.innerHTML = `<aside class="ka-sidebar" aria-label="سجل المحادثات"><div><b>مساعد صفقات</b><br><small>وكيلك داخل الكنترول، بصلاحياتك أنت فقط</small></div><button type="button" id="ka-new">محادثة جديدة</button><small>اليوم</small><button type="button" class="ka-history-current" id="ka-history-current">محادثة حالية</button><small>تقرأ محادثتك الحالية حتى أثناء صيانة المساعد.</small></aside><div class="ka-main"><div class="ka-head"><button type="button" class="ka-sidebar-toggle" id="ka-sidebar-toggle" aria-label="إظهار سجل المحادثات" aria-expanded="false">☰</button><img class="ka-ava" id="ka-avatar" alt=""><div><b id="ka-title">مساعد الكنترول الذكي</b><small id="ka-sub"></small></div><button type="button" class="ka-close" id="ka-close" aria-label="إغلاق المساعد">×</button></div>
@@ -116,7 +117,7 @@ async function askAi(question, access) {
     const r = await fetch("https://api.safaqatkitabiya.com/ai/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ message: question, mode: "kontrol", persona, context: aiContext(access, can, persona) })
+      body: JSON.stringify({ message: question, mode: "kontrol", persona, language: getLang(), context: aiContext(access, can, persona) })
     });
     const d = await r.json().catch(() => null);
     if (!r.ok && d?.code === "AI_QUOTA") { maintenance={resetAt:d.resetAt||null,retryAfterSeconds:d.retryAfterSeconds||null}; paintMaintenance(); const resetMs = d.resetAt ? Date.parse(d.resetAt) : 0; const mins = resetMs > Date.now() ? Math.max(1, Math.ceil((resetMs - Date.now()) / 60000)) : 0; return "المساعد تحت الصيانة مؤقتاً الآن ولا يستطيع المساعدة في هذه اللحظة." + (mins ? ` العودة المتوقعة بعد نحو ${mins} دقيقة، وسيعمل تلقائياً عندها.` : " لا نعرف موعد العودة بدقة بعد؛ سيعمل تلقائياً متى عادت الخدمة."); }
