@@ -72,12 +72,14 @@ const str = (v, max = 160) => String(v ?? "").trim().slice(0, max);
 
 /** تنقية منطقة واحدة لعقد الجسر؛ السعر الفارغ يبقى null (غير مضبوط). */
 export function normalizeZone(raw = {}) {
-  const country = str(raw.country), region = str(raw.region), city = str(raw.city);
+  const country = str(raw.countryName) || str(raw.country), region = str(raw.region), city = str(raw.city);
+  const price = numOrNull(raw.price);
   return {
     id: str(raw.id, 120) || `zone-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     name: str(raw.name) || [country, region, city].filter(Boolean).join(" — "),
     country, region, city,
-    price: numOrNull(raw.price),
+    // الجسر يرسل price:0 مع configured:false لغير المضبوطة؛ لا يتحول لشحن مجاني
+    price: raw.configured === false && price === 0 ? null : price,
     freeAbove: numOrNull(raw.freeAbove),
     perItem: numOrNull(raw.perItem),
     perKg: numOrNull(raw.perKg),
@@ -154,9 +156,11 @@ export function applyBulk(zones, ids, patch = {}) {
   });
 }
 
-export function validateZone(z) {
+export function validateZone(z, { requirePlace = false } = {}) {
   if (!z.country) return "الدولة مطلوبة.";
-  if (!z.region && !z.city) return "المحافظة/المنطقة أو المدينة مطلوبة.";
+  // مناطق مستوى الدولة من بذرة الجسر (بلا محافظة/مدينة) صالحة عند الحفظ الجماعي؛
+  // اشتراط المكان يخص نموذج إضافة/تعديل منطقة بعينها فقط.
+  if (requirePlace && !z.region && !z.city) return "المحافظة/المنطقة أو المدينة مطلوبة.";
   if (z.enabled && !isConfigured(z)) return "لا تُفعَّل منطقة بسعر غير مضبوط؛ أدخل السعر أولاً (الصفر يعني شحناً مجانياً مقصوداً).";
   if (z.etaDaysMin !== null && z.etaDaysMax !== null && z.etaDaysMax < z.etaDaysMin)
     return "أقصى مدة توصيل لا تقل عن أدناها.";

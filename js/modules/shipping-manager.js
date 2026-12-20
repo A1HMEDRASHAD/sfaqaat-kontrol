@@ -248,7 +248,7 @@ function openZoneForm(container, ctx, zone) {
       enabled: document.getElementById("zf-enabled").checked,
       blocked: document.getElementById("zf-blocked").checked
     });
-    const err = validateZone(next);
+    const err = validateZone(next, { requirePlace: true });
     if (err) return showToast(err, "warning");
     ev.currentTarget.disabled = true;
     const nextZones = isNew ? [...zones, next] : zones.map((x) => x.id === next.id ? next : x);

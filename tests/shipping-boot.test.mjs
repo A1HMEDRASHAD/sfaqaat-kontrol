@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seedZones, mergeSeedZones, filterZones, applyBulk, validateZone, isConfigured, zoneStats, EGYPT_GOVERNORATES, ARAB_COUNTRIES } from "../js/core/shipping-zones.js";
+import { seedZones, mergeSeedZones, normalizeZone, filterZones, applyBulk, validateZone, isConfigured, zoneStats, EGYPT_GOVERNORATES, ARAB_COUNTRIES } from "../js/core/shipping-zones.js";
 import { FEATURE_CATALOG, PERMISSION_CATALOG, GRANTABLE_PERMISSION_KEYS, expandLegacyPermissions, templatePermissions } from "../js/core/catalog.js";
 import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -24,6 +24,24 @@ test("merge saved wins, filter and bulk copy price", () => {
   const bulk = applyBulk(merged, cairo.map((z) => z.id), { price: "90", etaDaysMin: "2", etaDaysMax: "5", enabled: true });
   assert.ok(bulk.filter((z) => cairo.some((c) => c.id === z.id)).every((z) => z.price === 90 && z.enabled));
   assert.match(validateZone({ ...seed[1], enabled: true }), /غير مضبوط/);
+});
+test("country-level bridge zones do not block adding a filled zone", () => {
+  // بذرة الجسر: منطقة مستوى دولة بلا محافظة/مدينة وسعر 0 غير مضبوط
+  const countryZone = { id: "sa", name: "السعودية", country: "SA", countryName: "السعودية",
+    region: "", city: "", price: 0, configured: false, enabled: false };
+  const merged = mergeSeedZones([countryZone]);
+  const added = normalizeZone({ name: "نجران", country: "المملكة العربية السعودية",
+    region: "محافظة شرورة", city: "Sharurah", price: "50", freeAbove: "500" });
+  assert.equal(validateZone(added, { requirePlace: true }), "");
+  assert.equal(added.price, 50);
+  // الحفظ الجماعي يتحقق من الكل: لا منطقة ترفض بسبب مستوى الدولة
+  assert.deepEqual([...merged, added].map((z) => validateZone(z)).filter(Boolean), []);
+  // غير المضبوطة لا تتحول لشحن مجاني، والدولة تعود باسمها العربي
+  const sa = merged.find((z) => z.id === "sa");
+  assert.equal(sa.price, null);
+  assert.equal(sa.country, "السعودية");
+  // النموذج وحده يشترط المكان
+  assert.match(validateZone({ country: "السعودية", region: "", city: "" }, { requirePlace: true }), /مطلوبة/);
 });
 test("feature keys and shipping permissions registered", () => {
   for (const key of ["kontrol.customer_updates", "kontrol.shipping"])

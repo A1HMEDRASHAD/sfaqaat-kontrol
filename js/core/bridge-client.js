@@ -256,12 +256,26 @@ export async function listStorageFiles(prefix = "", cursor = "") {
 
 /* مناطق الشحن (عقد الجسر): قراءة/حفظ/اختبار عنوان بلا إرسال لأي عميل. */
 export async function fetchAdminShipping() {
-  return await authorizedFetch("/admin/shipping", { method: "GET" });
+  // الجسر يصفح النتائج (الافتراضي 100)؛ اجلب كل الصفحات حتى لا تُفقد مناطق عند الحفظ
+  const first = await authorizedFetch("/admin/shipping?page=1&pageSize=500", { method: "GET" });
+  const zones = Array.isArray(first?.zones) ? [...first.zones] : [];
+  const pages = Math.max(1, Number(first?.pages) || 1);
+  for (let page = 2; page <= pages; page++) {
+    const next = await authorizedFetch(`/admin/shipping?page=${page}&pageSize=500`, { method: "GET" });
+    if (Array.isArray(next?.zones)) zones.push(...next.zones);
+  }
+  return { ...first, zones };
 }
 export async function saveAdminShipping(zones) {
+  // عقد الجسر: configured يميز السعر المضبوط (والصفر المجاني) عن غير المضبوط
+  const mapped = (zones || []).map((z) => ({
+    ...z,
+    configured: z.price !== null && z.price !== undefined && z.price !== "",
+    price: z.price ?? 0, perItem: z.perItem ?? 0, perKg: z.perKg ?? 0
+  }));
   return await authorizedFetch("/admin/shipping", {
     method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ zones })
+    body: JSON.stringify({ zones: mapped })
   });
 }
 export async function testAdminShipping(payload) {
