@@ -7,4 +7,5 @@ test("smart banner adaptive modes",()=>{
  assert(css.includes("prefers-reduced-motion"));
  assert(html.includes("smart-banner"));
  
+assert(css.includes("height:68px")&&css.includes("height:58px")&&css.includes("scale(.9)"),"logo enlarged");
 });
