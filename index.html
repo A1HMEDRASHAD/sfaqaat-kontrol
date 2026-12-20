@@ -215,40 +215,56 @@
     </nav>
   </div>
 
-  <!-- نافذة البحث الذكي: رأس واضح بزر إغلاق X بارز + حقل بحث مستقل + نتائج -->
-  <div id="search-overlay" class="modal-backdrop search-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="search-overlay-title">
-    <div class="glass-card search-overlay-card">
-      <div class="search-overlay-head">
-        <span class="search-overlay-badge" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg></span>
-        <div class="search-overlay-heading">
-          <h3 id="search-overlay-title">البحث الذكي</h3>
-          <p>ابحث في الكتب والمؤلفين والفواتير والاشتراكات</p>
-        </div>
-        <button id="btn-close-search-overlay" class="search-close-btn" type="button" aria-label="إغلاق البحث" title="إغلاق"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-        </button>
-      </div>
-
-      <div class="search-overlay-bar">
+  <!-- صفحة البحث الكاملة المستقلة (تُركَّب داخل مساحة العرض عند التنقل إلى search) -->
+  <section id="search-page" class="search-page hidden" aria-label="صفحة البحث الذكي">
+    <div class="glass-card search-page-card">
+      <div class="search-overlay-bar search-page-bar">
         <span class="search-overlay-field-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg></span>
         <input
           type="search"
           id="global-quick-search"
           class="search-overlay-input"
-          placeholder="اكتب حرفين على الأقل…"
-          aria-label="نص البحث"
+          placeholder="ابحث في الكتب والمؤلفين وطلبات المتجر والاشتراكات وأقسام الكنترول…"
+          aria-label="ابحث في الكتب والمؤلفين وطلبات المتجر والاشتراكات وأقسام الكنترول"
           autocomplete="off"
           enterkeyhint="search"
         />
+        <button id="btn-clear-global-search" class="icon-only-btn hidden" type="button" aria-label="مسح نص البحث" title="مسح النص">
+          <i data-lucide="eraser"></i>
+        </button>
+        <button id="btn-back-from-search" class="icon-only-btn" type="button" aria-label="رجوع" title="رجوع">
+          <i data-lucide="arrow-right"></i>
+        </button>
       </div>
 
-      <div id="global-search-results" class="search-overlay-results" aria-live="polite">
-        <div class="search-empty-state">
-          <span class="search-empty-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/></svg></span>
-          <p>ابدأ بكتابة حرفين وستظهر النتائج فوراً</p>
+      <div class="search-tools" aria-label="أدوات البحث">
+        <div class="search-filter-row" role="group" aria-label="تصفية النتائج حسب النوع">
+          <button type="button" class="subtab-pill search-filter-chip is-active" data-search-filter="all" aria-pressed="true"><span>الكل</span></button>
+          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="book" aria-pressed="false"><span>الكتب</span></button>
+          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="author" aria-pressed="false"><span>المؤلفون</span></button>
+          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="order" aria-pressed="false"><span>طلبات المتجر</span></button>
+          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="suborder" aria-pressed="false"><span>الاشتراكات</span></button>
+          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="section" aria-pressed="false"><span>أقسام الكنترول</span></button>
+        </div>
+        <div class="search-meta-row">
+          <label class="search-sort" for="kontrol-search-sort">
+            <span>الترتيب</span>
+            <select id="kontrol-search-sort" aria-label="ترتيب النتائج">
+              <option value="relevance">الأكثر صلة</option>
+              <option value="title">أبجدياً (أ-ي)</option>
+              <option value="title-desc">أبجدياً (ي-أ)</option>
+            </select>
+          </label>
+          <span id="kontrol-search-result-count" class="search-result-count tabular-nums" role="status" aria-live="polite"></span>
         </div>
       </div>
+
+      <div id="global-search-results" class="search-overlay-results search-page-results" aria-live="polite"></div>
+      <div id="kontrol-search-load-more-wrap" class="search-load-more-wrap hidden">
+        <button type="button" id="btn-kontrol-search-load-more" class="btn btn-ghost btn-sm"><span>عرض المزيد</span></button>
+      </div>
     </div>
-  </div>
+  </section>
 
   <!-- النافذة الزجاجية الأساسية -->
   <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
