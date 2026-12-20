@@ -2391,3 +2391,28 @@ button.is-loading {
   .search-page .search-quick-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
   .search-page .search-quick-tile{min-height:64px;padding:12px 14px}
 }
+
+/* تكيّف بنيوي ثلاثي 2026-12-21: هاتف شريط سفلي، تابلت سكة، مكتب شريط جانبي + تبويبات ملفوفة */
+@media (max-width:767px){
+  .modal-backdrop{align-items:flex-end!important;padding:0!important}
+  .modal-dialog,.confirm-dialog{width:100%!important;max-width:100%!important;max-height:92dvh;border-radius:24px 24px 0 0!important}
+  input,select,textarea{font-size:16px!important}
+  .kpi-grid,.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media (min-width:768px) and (max-width:1023px){
+  .data-table{min-width:0!important;width:100%}
+  .search-page .ss-books.ss-grid,.search-page .ss-authors.ss-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))!important}
+}
+@media (min-width:768px){
+  .bottom-dock{inset-inline-start:14px;left:auto;right:auto;top:96px;bottom:14px;transform:none;width:84px;max-width:84px;border-radius:26px!important;overflow-y:auto;overflow-x:hidden}
+  [dir="rtl"] .bottom-dock{right:14px}
+  .bottom-dock .dock-items-wrap{flex-direction:column;align-items:stretch;gap:6px}
+  .bottom-dock .dock-item{flex-direction:column;gap:3px;width:100%;min-height:58px;padding:8px 4px;font-size:.72rem;border-radius:18px!important}
+  .main-canvas{padding-inline-start:112px;padding-bottom:38px}
+}
+@media (min-width:1024px){
+  .bottom-dock{width:216px;max-width:216px;top:104px}
+  .bottom-dock .dock-item{flex-direction:row;justify-content:flex-start;min-height:50px;padding:10px 14px;font-size:.92rem}
+  .main-canvas{padding-inline-start:244px;max-width:1420px}
+  .subtabs-strip{flex-wrap:wrap;overflow:visible}
+}
