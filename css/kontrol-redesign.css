@@ -1043,33 +1043,70 @@
     }
   }
 
-/* صفحة البحث الكاملة المستقلة للكنترول */
+/* صفحة البحث الكاملة ملء الشاشة دون إطار بطاقة للكنترول */
+body.is-search-page {
+  background: var(--bg-paper, #FBF7F2);
+}
+:root[data-sfq-theme="dark"] body.is-search-page {
+  background: var(--bg-paper, #140E10);
+}
+body.is-search-page .app-banner,
+body.is-search-page #pwa-install-banner,
+body.is-search-page #view-heading,
+body.is-search-page #bottom-dock {
+  display: none !important;
+}
+body.is-search-page .main-canvas,
+body.is-search-page #view-container {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 100dvh;
+  margin: 0 !important;
+  padding: 0 !important;
+}
 .search-page {
   width: 100%;
-  margin-inline: auto;
+  max-width: none;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0 0 max(28px, var(--safe-bottom, 0px));
+  background: var(--bg-paper, #FBF7F2);
 }
 .search-page-card {
   width: 100%;
+  max-width: none;
   max-height: none;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
   overflow: visible;
-  background: var(--card-solid) !important;
+  background: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-radius: var(--r-card, 16px) !important;
-  border: 1px solid var(--card-border) !important;
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 .search-page .search-page-bar {
   position: sticky;
-  top: 72px;
-  z-index: 6;
+  top: 0;
+  z-index: 30;
+  width: 100%;
   margin: 0;
-  border-radius: var(--r-card, 16px) var(--r-card, 16px) 0 0;
-  border: none;
-  border-bottom: 1px solid var(--card-border);
-  background: var(--card-solid) !important;
-  box-shadow: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 0 !important;
+  border: none !important;
+  border-bottom: 1px solid var(--card-border) !important;
+  background: var(--bg-paper, #FBF7F2) !important;
+  box-shadow: none !important;
   min-height: 60px;
-  padding: 6px 12px;
+  padding: max(8px, var(--safe-top, 0px)) max(12px, calc((100% - 1040px) / 2)) 8px;
+}
+.search-page .search-overlay-input {
+  min-height: 44px;
+  min-width: 0;
 }
 .search-page .search-page-bar .icon-only-btn {
   min-inline-size: 44px;
@@ -1080,7 +1117,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 10px max(12px, calc((100% - 1040px) / 2)) 12px;
+  background: var(--bg-paper, #FBF7F2);
   border-bottom: 1px solid var(--card-border);
 }
 .search-filter-row {
@@ -1138,8 +1176,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 12px;
   flex-wrap: wrap;
+}
+.search-meta-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.search-meta-actions .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 44px;
 }
 .search-sort {
   display: inline-flex;
@@ -1177,7 +1226,7 @@
 .search-page .search-page-results {
   max-height: none;
   overflow: visible;
-  padding: 14px;
+  padding: 12px max(12px, calc((100% - 1040px) / 2)) 16px;
 }
 .search-empty-panel {
   display: flex;
@@ -1215,7 +1264,7 @@
   border-top: 1px solid var(--card-border);
 }
 .search-mini-btn {
-  min-height: 36px;
+  min-height: 40px;
 }
 .search-tag-chip {
   width: auto;
@@ -1241,14 +1290,14 @@
   color: var(--text-primary);
   font-size: 0.86rem;
   cursor: pointer;
-  min-height: 40px;
+  min-height: 44px;
 }
 .search-recent-del {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  min-height: 40px;
+  width: 38px;
+  min-height: 44px;
   border: none;
   border-inline-start: 1px solid var(--card-border);
   background: transparent;
@@ -1262,7 +1311,7 @@
 .search-load-more-wrap {
   display: flex;
   justify-content: center;
-  padding: 4px 14px 18px;
+  padding: 6px max(12px, calc((100% - 1040px) / 2)) 24px;
 }
 .search-load-more-wrap .btn {
   min-height: 44px;
@@ -1272,4 +1321,33 @@
   .search-result-count {
     margin-inline-start: 0;
   }
+}
+
+/* تفاعل فوري موحد لكل زر وإجراء ومنع الإحساس بالتعليق */
+button:not(:disabled):active,
+.subtab-pill:not(:disabled):active,
+.icon-only-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+button[aria-busy="true"],
+.btn[aria-busy="true"],
+.subtab-pill[aria-busy="true"],
+.icon-only-btn[aria-busy="true"],
+button.is-loading {
+  cursor: progress !important;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.btn-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: sfq-btn-spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes sfq-btn-spin {
+  to { transform: rotate(360deg); }
 }

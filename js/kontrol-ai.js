@@ -6,6 +6,7 @@ import { collection, addDoc, doc, setDoc, serverTimestamp } from "https://www.gs
 import { fetchFeaturesViaBridge } from "./core/bridge-client.js";
 import { setFeatureFlag, flag } from "./core/features.js";
 import { AppStore } from "./core/store.js";
+import { confirmAction, showToast, runButtonAction } from "./core/ui.js";
 
 const FEATURE_SWITCHES = [
   { key: "assistant.mai", input: "#sq-flag-mai", label: "المساعدة مي" },
@@ -69,39 +70,85 @@ export function bindAssistantQuotesSettings(root) {
     $(sw.input).onchange = async (event) => {
       const input = event.target;
       const on = input.checked;
-      if (!window.confirm(`${on ? "إظهار" : "إيقاف وإخفاء"} «${sw.label}» فوراً ${on ? "في" : "من"} الموقع والتطبيق؟`)) {
+      const ok = await confirmAction({
+        title: on ? `إظهار «${sw.label}»` : `إخفاء «${sw.label}»`,
+        message: `هل أنت متأكد من ${on ? "إظهار" : "إيقاف وإخفاء"} «${sw.label}» فوراً ${on ? "في" : "من"} الموقع والتطبيق؟`,
+        confirmText: on ? "نعم، إظهار" : "نعم، إخفاء الآن",
+        cancelText: "تراجع",
+        danger: !on
+      });
+      if (!ok) {
         input.checked = !on;
         return;
       }
       input.disabled = true;
+      input.setAttribute("aria-busy", "true");
       try {
         await setFeatureFlag(sw.key, on);
-        $("#sq-flag-msg").textContent = on
+        const msg = on
           ? `تم إظهار «${sw.label}» في الموقع والتطبيق فوراً.`
           : `تم إيقاف وإخفاء «${sw.label}» من الموقع والتطبيق فوراً.`;
+        $("#sq-flag-msg").textContent = msg;
+        showToast(msg, "success");
       } catch (e) {
         input.checked = !on;
-        $("#sq-flag-msg").textContent = "تعذر تبديل المفتاح: " + (e.message || e.code || e);
+        const msg = "تعذر تبديل المفتاح: " + (e.message || e.code || e);
+        $("#sq-flag-msg").textContent = msg;
+        showToast(msg, "danger");
       } finally {
         input.disabled = false;
+        input.removeAttribute("aria-busy");
       }
     };
   }
   loadFeatureSwitches();
-  $("#sq-save-ai").onclick = async () => {
+  $("#sq-save-ai").onclick = (e) => runButtonAction(e.currentTarget, async () => {
     try {
       await setDoc(doc(db, "settings", "ai_assistant"), { provider: $("#sq-provider").value.trim(), model: $("#sq-model").value.trim(), updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.email || "" }, { merge: true });
-      $("#sq-msg").textContent = "حُفظ الإعداد. ضع المفتاح في سرّ الجسر AI_API_KEY لتفعيل النموذج الحقيقي.";
-    } catch (e) { $("#sq-msg").textContent = "تعذر الحفظ: " + (e.code || e.message); }
-  };
-  $("#sq-publish").onclick = async () => {
+      const msg = "حُفظ الإعداد. ضع المفتاح في سرّ الجسر AI_API_KEY لتفعيل النموذج الحقيقي.";
+      $("#sq-msg").textContent = msg;
+      showToast("تم حفظ إعداد النموذج.", "success");
+      return true;
+    } catch (err) {
+      const msg = "تعذر الحفظ: " + (err.code || err.message);
+      $("#sq-msg").textContent = msg;
+      showToast(msg, "danger");
+      return false;
+    }
+  }, { loadingText: "جارٍ الحفظ...", doneText: "تم الحفظ" });
+  $("#sq-publish").onclick = async (e) => {
+    const btn = e.currentTarget;
     const author = $("#sq-author").value.trim(), text = $("#sq-text").value.trim();
-    if (!author || !text) return $("#sq-msg").textContent = "أدخل الكاتب والمقتطف.";
-    if (!$("#sq-verified").checked) return $("#sq-msg").textContent = "النشر للكتّاب الموثقين فقط — أكّد التوثيق أولاً.";
-    try {
-      await addDoc(collection(db, "author_quotes"), { author, text, verified: true, published: true, kind: "مقتطف كاتب", createdAt: serverTimestamp(), createdBy: auth.currentUser?.email || "" });
-      $("#sq-msg").textContent = "نُشر المقتطف وسيظهر في العبارات المتداولة.";
-      $("#sq-text").value = "";
-    } catch (e) { $("#sq-msg").textContent = "تعذر النشر: " + (e.code || e.message); }
+    if (!author || !text) {
+      $("#sq-msg").textContent = "أدخل الكاتب والمقتطف.";
+      showToast("أدخل الكاتب والمقتطف.", "warning");
+      return;
+    }
+    if (!$("#sq-verified").checked) {
+      $("#sq-msg").textContent = "النشر للكتّاب الموثقين فقط — أكّد التوثيق أولاً.";
+      showToast("النشر للكتّاب الموثقين فقط — أكّد التوثيق أولاً.", "warning");
+      return;
+    }
+    const ok = await confirmAction({
+      title: "نشر المقتطف",
+      message: `هل أنت متأكد من نشر مقتطف «${author}» مباشرة في العبارات المتداولة بالموقع والتطبيق؟`,
+      confirmText: "نعم، نشر الآن",
+      cancelText: "تراجع"
+    });
+    if (!ok) return;
+    runButtonAction(btn, async () => {
+      try {
+        await addDoc(collection(db, "author_quotes"), { author, text, verified: true, published: true, kind: "مقتطف كاتب", createdAt: serverTimestamp(), createdBy: auth.currentUser?.email || "" });
+        $("#sq-msg").textContent = "نُشر المقتطف وسيظهر في العبارات المتداولة.";
+        $("#sq-text").value = "";
+        showToast("نُشر المقتطف بنجاح.", "success");
+        return true;
+      } catch (err) {
+        const msg = "تعذر النشر: " + (err.code || err.message);
+        $("#sq-msg").textContent = msg;
+        showToast(msg, "danger");
+        return false;
+      }
+    }, { loadingText: "جارٍ النشر...", doneText: "تم النشر" });
   };
 }

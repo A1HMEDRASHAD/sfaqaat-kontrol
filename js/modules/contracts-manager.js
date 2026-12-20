@@ -364,16 +364,50 @@ function openContractModal(contract, container, ctx) {
   };
 
   document.getElementById("btn-ct-cancel")?.addEventListener("click", closeModal);
-  document.getElementById("btn-ct-draft")?.addEventListener("click", () => save("draft"));
-  document.getElementById("btn-ct-publish")?.addEventListener("click", () => save("published"));
-  document.getElementById("btn-ct-archive")?.addEventListener("click", () => save("archived"));
-  document.getElementById("btn-ct-delete")?.addEventListener("click", async () => {
+  const runCtAction = async (btn, status, confirmOpts = null) => {
+    if (!btn || btn.disabled) return;
+    if (confirmOpts) {
+      const ok = await confirmAction(confirmOpts);
+      if (!ok) return;
+    }
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.textContent = status === "published" ? "جارٍ النشر..." : status === "archived" ? "جارٍ الأرشفة..." : "جارٍ الحفظ...";
+    try {
+      await save(status);
+    } finally {
+      if (btn.isConnected) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+        btn.innerHTML = orig;
+      }
+    }
+  };
+  document.getElementById("btn-ct-draft")?.addEventListener("click", (e) => runCtAction(e.currentTarget, "draft"));
+  document.getElementById("btn-ct-publish")?.addEventListener("click", (e) => runCtAction(e.currentTarget, "published", {
+    title: "نشر التعاقد",
+    message: "هل أنت متأكد من نشر هذا التعاقد مباشرةً للجمهور على المتجر؟",
+    confirmText: "نعم، نشر الآن",
+    cancelText: "تراجع"
+  }));
+  document.getElementById("btn-ct-archive")?.addEventListener("click", (e) => runCtAction(e.currentTarget, "archived", {
+    title: "أرشفة التعاقد",
+    message: "هل أنت متأكد من أرشفة هذا التعاقد وإخفائه من المتجر؟",
+    confirmText: "نعم، أرشفة",
+    cancelText: "تراجع",
+    danger: true
+  }));
+  document.getElementById("btn-ct-delete")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     const ok = await confirmAction({
       title: "حذف تعاقد",
-      message: `حذف «${contract.title}» وصورته نهائياً؟ الأرشفة تحفظه مخفياً دون حذف.`,
+      message: `هل أنت متأكد من حذف «${contract.title}» وصورته نهائياً؟ الأرشفة تحفظه مخفياً دون حذف.`,
       danger: true
     });
     if (!ok) return;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     try {
       await deleteDoc(doc(db, "contracts", contract.id));
       if (contract.imageKey) await deleteFromBridge(contract.imageKey).catch(() => {});

@@ -183,7 +183,8 @@ function openGrantModal(account, container, ctx) {
   });
 
   document.getElementById("btn-acc-cancel")?.addEventListener("click", closeModal);
-  document.getElementById("btn-acc-save")?.addEventListener("click", async () => {
+  document.getElementById("btn-acc-save")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     const email = normalizeEmail(document.getElementById("acc-email").value);
     if (!email) return showToast("اكتب بريداً صالحاً.", "warning");
     const permissions = {};
@@ -194,6 +195,8 @@ function openGrantModal(account, container, ctx) {
       if (cb.checked) permissions[key] = true;
       else if (defaults[key]) permissions[key] = false; // سحب صريح من افتراضي الإدارة
     });
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     try {
       const diff = await grantAccess(email, {
         name: document.getElementById("acc-name").value,
@@ -206,11 +209,14 @@ function openGrantModal(account, container, ctx) {
       showToast(`حُفظت صلاحيات ${email} (+${diff.added.length} / -${diff.removed.length}).`, "success");
       await render(container, ctx);
     } catch (err) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
       showToast(err?.message || "تعذر حفظ الصلاحيات.", "danger");
     }
   });
 
-  document.getElementById("btn-acc-toggle-active")?.addEventListener("click", async () => {
+  document.getElementById("btn-acc-toggle-active")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     const suspend = account.active !== false;
     const ok = await confirmAction({
       title: suspend ? "إيقاف فوري" : "إعادة تفعيل",
@@ -220,29 +226,38 @@ function openGrantModal(account, container, ctx) {
       danger: suspend
     });
     if (!ok) return;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     try {
       await setAccessActive(account.email, !suspend);
       closeModal();
       showToast(suspend ? "أُوقف فوراً." : "أُعيد تفعيله.", "success");
       await render(container, ctx);
     } catch (err) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
       showToast(err?.message || "تعذر تنفيذ الإيقاف.", "danger");
     }
   });
 
-  document.getElementById("btn-acc-revoke")?.addEventListener("click", async () => {
+  document.getElementById("btn-acc-revoke")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     const ok = await confirmAction({
       title: "سحب كامل",
       message: `حذف صلاحيات ${account.email} نهائياً؟ لا يمس هذا بياناته كموظف إن وجدت.`,
       danger: true
     });
     if (!ok) return;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     try {
       await revokeAccess(account.email);
       closeModal();
       showToast("سُحبت الصلاحيات نهائياً.", "success");
       await render(container, ctx);
     } catch (err) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
       showToast(err?.message || "تعذر السحب.", "danger");
     }
   });

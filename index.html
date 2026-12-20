@@ -215,10 +215,13 @@
     </nav>
   </div>
 
-  <!-- صفحة البحث الكاملة المستقلة (تُركَّب داخل مساحة العرض عند التنقل إلى search) -->
+  <!-- صفحة البحث الكاملة ملء الشاشة دون إطار بطاقة (تُركَّب عند التنقل إلى search) -->
   <section id="search-page" class="search-page hidden" aria-label="صفحة البحث الذكي">
     <div class="glass-card search-page-card">
       <div class="search-overlay-bar search-page-bar">
+        <button id="btn-back-from-search" class="icon-only-btn" type="button" aria-label="رجوع" title="رجوع">
+          <i data-lucide="arrow-right"></i>
+        </button>
         <span class="search-overlay-field-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg></span>
         <input
           type="search"
@@ -231,9 +234,6 @@
         />
         <button id="btn-clear-global-search" class="icon-only-btn hidden" type="button" aria-label="مسح نص البحث" title="مسح النص">
           <i data-lucide="eraser"></i>
-        </button>
-        <button id="btn-back-from-search" class="icon-only-btn" type="button" aria-label="رجوع" title="رجوع">
-          <i data-lucide="arrow-right"></i>
         </button>
       </div>
 
@@ -256,6 +256,17 @@
             </select>
           </label>
           <span id="kontrol-search-result-count" class="search-result-count tabular-nums" role="status" aria-live="polite"></span>
+          <div class="search-meta-actions">
+            <button id="btn-kontrol-search-reset" class="btn btn-ghost btn-sm search-mini-btn hidden" type="button">
+              <i data-lucide="rotate-ccw"></i><span>إعادة ضبط</span>
+            </button>
+            <button id="btn-refresh-search-index" class="btn btn-ghost btn-sm search-mini-btn" type="button" title="تحديث بيانات الفهرس">
+              <i data-lucide="refresh-cw"></i><span>تحديث الفهرس</span>
+            </button>
+            <button id="btn-kontrol-search-share" class="btn btn-ghost btn-sm search-mini-btn" type="button">
+              <i data-lucide="link-2"></i><span>نسخ رابط البحث</span>
+            </button>
+          </div>
         </div>
       </div>
 

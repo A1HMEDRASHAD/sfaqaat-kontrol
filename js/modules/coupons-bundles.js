@@ -203,12 +203,24 @@ function renderCouponDetail(container, c, ctx) {
       onClick: async () => {
         if (!can("coupons.deactivate")) return showToast("لا صلاحية إيقاف أو تفعيل الكوبون.", "warning");
         const next = c.active === false;
-        await updateDoc(doc(db, "coupons", c.code), { active: next, updatedAt: serverTimestamp() });
-        await logAudit(next ? "activate_coupon" : "deactivate_coupon", "coupon", c.code,
-          `${next ? "تفعيل" : "إيقاف"} كوبون ${c.code}`);
-        showToast(next ? "تم تفعيل الكوبون." : "تم إيقاف الكوبون فوراً.", "success");
-        await loadData();
-        renderCurrent(container, ctx);
+        const ok = await confirmAction({
+          title: next ? "تفعيل الكوبون" : "إيقاف الكوبون",
+          message: `هل أنت متأكد من ${next ? "تفعيل" : "إيقاف"} الكوبون (${c.code}) فوراً في المتجر؟`,
+          confirmText: next ? "نعم، تفعيل" : "نعم، إيقاف",
+          cancelText: "تراجع",
+          danger: !next
+        });
+        if (!ok) return;
+        try {
+          await updateDoc(doc(db, "coupons", c.code), { active: next, updatedAt: serverTimestamp() });
+          await logAudit(next ? "activate_coupon" : "deactivate_coupon", "coupon", c.code,
+            `${next ? "تفعيل" : "إيقاف"} كوبون ${c.code}`);
+          showToast(next ? "تم تفعيل الكوبون." : "تم إيقاف الكوبون فوراً.", "success");
+          await loadData();
+          renderCurrent(container, ctx);
+        } catch (err) {
+          showToast(err?.message || "تعذر تحديث حالة الكوبون.", "danger");
+        }
       }
     });
   }

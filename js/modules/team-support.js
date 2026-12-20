@@ -295,10 +295,22 @@ async function renderTicketDetail(container, ticket, ctx) {
       onClick: async () => {
         if (!can("support.close")) return showToast("لا صلاحية إغلاق أو فتح التذاكر.", "warning");
         const next = ticket.status === "closed" ? "open" : "closed";
-        await updateDoc(doc(db, "support_tickets", ticket.id), { status: next, updatedAt: serverTimestamp() });
-        showToast("تم تحديث حالة التذكرة.", "success");
-        await loadTab();
-        renderCurrent(container, ctx);
+        const ok = await confirmAction({
+          title: next === "closed" ? "إغلاق التذكرة" : "إعادة فتح التذكرة",
+          message: `هل أنت متأكد من ${next === "closed" ? "إغلاق" : "إعادة فتح"} تذكرة «${ticket.subject || ""}»؟`,
+          confirmText: next === "closed" ? "نعم، إغلاق" : "نعم، إعادة فتح",
+          cancelText: "تراجع",
+          danger: next === "closed"
+        });
+        if (!ok) return;
+        try {
+          await updateDoc(doc(db, "support_tickets", ticket.id), { status: next, updatedAt: serverTimestamp() });
+          showToast("تم تحديث حالة التذكرة.", "success");
+          await loadTab();
+          renderCurrent(container, ctx);
+        } catch (err) {
+          showToast(err?.message || "تعذر تحديث حالة التذكرة.", "danger");
+        }
       }
     });
   }
@@ -340,23 +352,32 @@ async function renderTicketDetail(container, ticket, ctx) {
     </section>
   `;
 
-  container.querySelector("#btn-tk-send-inline")?.addEventListener("click", async () => {
+  container.querySelector("#btn-tk-send-inline")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     if (!can("support.reply")) return showToast("لا صلاحية الرد على التذاكر.", "warning");
     const text = container.querySelector("#tk-inline-reply").value.trim();
     if (!text) return showToast("اكتب الرد أولاً.", "warning");
-    const actor = getAccessState();
-    await addDoc(collection(db, "support_tickets", ticket.id, "messages"), {
-      text,
-      senderRole: "staff",
-      senderName: actor.displayName || "فريق الدعم",
-      senderEmail: actor.email,
-      createdAt: serverTimestamp()
-    });
-    await updateDoc(doc(db, "support_tickets", ticket.id), { status: "answered", updatedAt: serverTimestamp() });
-    await logAudit("reply_ticket", "ticket", ticket.id, `الرد على تذكرة ${ticket.subject}`);
-    showToast("تم إرسال الرد.", "success");
-    await loadTab();
-    renderCurrent(container, ctx);
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    try {
+      const actor = getAccessState();
+      await addDoc(collection(db, "support_tickets", ticket.id, "messages"), {
+        text,
+        senderRole: "staff",
+        senderName: actor.displayName || "فريق الدعم",
+        senderEmail: actor.email,
+        createdAt: serverTimestamp()
+      });
+      await updateDoc(doc(db, "support_tickets", ticket.id), { status: "answered", updatedAt: serverTimestamp() });
+      await logAudit("reply_ticket", "ticket", ticket.id, `الرد على تذكرة ${ticket.subject}`);
+      showToast("تم إرسال الرد.", "success");
+      await loadTab();
+      renderCurrent(container, ctx);
+    } catch (err) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      showToast(err?.message || "تعذر إرسال الرد حالياً.", "danger");
+    }
   });
 
   refreshIcons(container);

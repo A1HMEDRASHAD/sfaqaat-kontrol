@@ -104,7 +104,8 @@ export function renderMorphingDock(items, { activeId = null, mode = "main" } = {
   refreshIcons(wrap);
 
   wrap.querySelectorAll(".dock-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
+      if (btn.disabled || btn.dataset.busy === "1") return;
       const idx = Number(btn.getAttribute("data-dock-idx"));
       const chosen = items[idx];
       if (!chosen) return;
@@ -116,7 +117,22 @@ export function renderMorphingDock(items, { activeId = null, mode = "main" } = {
       }
 
       if (typeof chosen.onClick === "function") {
-        chosen.onClick();
+        if (mode === "main") {
+          chosen.onClick();
+        } else {
+          btn.dataset.busy = "1";
+          btn.disabled = true;
+          btn.setAttribute("aria-busy", "true");
+          try {
+            await chosen.onClick(btn);
+          } finally {
+            if (btn.isConnected) {
+              delete btn.dataset.busy;
+              btn.disabled = false;
+              btn.removeAttribute("aria-busy");
+            }
+          }
+        }
       }
     });
   });
@@ -200,6 +216,67 @@ export function clearFormDraft(draftKey) {
 /* ============================================================================
  * 3. الإشعارات والنوافذ الزجاجية المخصصة (بديل كامل لنوافذ المتصفح)
  * ========================================================================== */
+
+/**
+ * قفل ذكي موحد لكل زر إجرائي في الكنترول:
+ * يمنع الضغط المزدوج، يعرض حالة تحميل واضحة مع aria-busy، ويعيد الزر لحالته بأمان.
+ */
+export async function runButtonAction(btn, actionFn, options = {}) {
+  if (!btn || btn.dataset.busy === "1") return undefined;
+  const { loadingText = "", doneText = "", doneDuration = 900 } = options;
+  btn.dataset.busy = "1";
+  const originalHtml = btn.innerHTML;
+  const originalDisabled = btn.disabled;
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  btn.classList.add("is-loading");
+  if (loadingText) btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${escapeHtml(loadingText)}</span>`;
+  try {
+    const result = await actionFn();
+    if (result === false || !btn.isConnected) {
+      if (btn.isConnected) {
+        btn.classList.remove("is-loading");
+        btn.removeAttribute("aria-busy");
+        btn.innerHTML = originalHtml;
+        btn.disabled = originalDisabled;
+        delete btn.dataset.busy;
+        refreshIcons(btn);
+      }
+      return result;
+    }
+    btn.classList.remove("is-loading");
+    btn.removeAttribute("aria-busy");
+    if (doneText) {
+      btn.classList.add("is-done");
+      btn.innerHTML = `<i data-lucide="check"></i><span>${escapeHtml(doneText)}</span>`;
+      refreshIcons(btn);
+      setTimeout(() => {
+        if (!btn.isConnected) return;
+        btn.classList.remove("is-done");
+        btn.innerHTML = originalHtml;
+        btn.disabled = originalDisabled;
+        delete btn.dataset.busy;
+        refreshIcons(btn);
+      }, doneDuration);
+    } else {
+      btn.innerHTML = originalHtml;
+      btn.disabled = originalDisabled;
+      delete btn.dataset.busy;
+      refreshIcons(btn);
+    }
+    return result;
+  } catch (err) {
+    if (btn.isConnected) {
+      btn.classList.remove("is-loading", "is-done");
+      btn.removeAttribute("aria-busy");
+      btn.innerHTML = originalHtml;
+      btn.disabled = originalDisabled;
+      delete btn.dataset.busy;
+      refreshIcons(btn);
+    }
+    throw err;
+  }
+}
 
 export function showToast(message, type = "info", duration = 3600) {
   const container = document.getElementById("toast-container");

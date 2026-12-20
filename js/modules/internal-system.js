@@ -19,7 +19,7 @@ import { can, isDeveloper, getAccessState, logAudit } from "../core/permissions.
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons, escapeHtml, safeNumber, showToast, confirmAction,
-  openModal, closeModal, formatDateArabic
+  openModal, closeModal, formatDateArabic, runButtonAction
 } from "../core/ui.js";
 
 /**
@@ -147,6 +147,7 @@ function downloadCsv(filename, rows) {
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showToast(`تم تصدير الملف ${filename}.`, "success");
 }
 
 /* ============================================================================
@@ -1084,79 +1085,88 @@ function openEmployeeModal(emp, container, ctx) {
       document.getElementById(id)?.addEventListener("input", refreshHint));
     refreshHint();
     document.getElementById("btn-sal-cancel")?.addEventListener("click", closeModal);
-    document.getElementById("btn-sal-save")?.addEventListener("click", async () => {
+    document.getElementById("btn-sal-save")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
       const period = document.getElementById("sal-period").value;
       const calc = readCalc();
       const errors = validateSalaryPayment({ employeeId: emp.id, period, net: calc.net });
       if (errors.length) return showToast(errors[0], "warning");
-      if (emp.status === "ended") {
-        const okEnded = await confirmAction({
-          title: "موظف منتهي الخدمة",
-          message: `${emp.name} منتهي الخدمة؛ تسجيل راتب عن ${period} رغم ذلك؟`, danger: true
-        });
-        if (!okEnded) return;
-      }
-      try {
-        const actor = getAccessState();
-        const payId = salaryDocId(emp.id, period);
-        const legacy = await getDocs(query(collection(db, "salary_payments"),
-          where("employeeId", "==", emp.id), where("period", "==", period), limit(1))).catch(() => ({ docs: [] }));
-        if (legacy?.docs.length) {
-          return showToast(`راتب ${emp.name} عن ${period} مسجل أصلاً؛ لا صرف مكرر.`, "warning");
-        }
-        const payRef = doc(db, "salary_payments", payId);
-        const note = document.getElementById("sal-note").value.trim();
-        const canEntry = can("accounting.create_entry");
-        const entryRef = doc(collection(db, "accounting_entries"));
-        const periodRef = doc(db, "accounting_periods", period);
-        let entryNote = "";
+      const okConfirm = await confirmAction({
+        title: emp.status === "ended" ? "تأكيد صرف راتب (موظف منتهي الخدمة)" : "تأكيد صرف الراتب",
+        message: emp.status === "ended"
+          ? `${emp.name} منتهي الخدمة؛ هل أنت متأكد من تسجيل صرف راتب صافي ${calc.net.toLocaleString("en-US")} عن ${period}؟`
+          : `هل أنت متأكد من صرف راتب ${emp.name} عن ${period} بصافي ${calc.net.toLocaleString("en-US")}؟`,
+        confirmText: "نعم، تأكيد الصرف",
+        cancelText: "تراجع",
+        danger: true
+      });
+      if (!okConfirm) return;
+      runButtonAction(btn, async () => {
+        try {
+          const actor = getAccessState();
+          const payId = salaryDocId(emp.id, period);
+          const legacy = await getDocs(query(collection(db, "salary_payments"),
+            where("employeeId", "==", emp.id), where("period", "==", period), limit(1))).catch(() => ({ docs: [] }));
+          if (legacy?.docs.length) {
+            showToast(`راتب ${emp.name} عن ${period} مسجل أصلاً؛ لا صرف مكرر.`, "warning");
+            return false;
+          }
+          const payRef = doc(db, "salary_payments", payId);
+          const note = document.getElementById("sal-note").value.trim();
+          const canEntry = can("accounting.create_entry");
+          const entryRef = doc(collection(db, "accounting_entries"));
+          const periodRef = doc(db, "accounting_periods", period);
+          let entryNote = "";
 
-        // معاملة ذرية: منع الصرف المزدوج المتزامن وإنشاء قيد الرواتب في نفس العملية
-        await runTransaction(db, async (tx) => {
-          const existing = await tx.get(payRef);
-          if (existing.exists()) {
-            throw new Error(`__DUP__راتب ${emp.name} عن ${period} مسجل أصلاً؛ لا صرف مكرر.`);
-          }
-          const periodSnap = canEntry ? await tx.get(periodRef) : null;
-          tx.set(payRef, {
-            employeeId: emp.id, employeeName: emp.name, period,
-            baseSalary: calc.base, allowances: calc.allowances, deductions: calc.deductions,
-            absentDays: calc.absentDays, absentDeduction: calc.absentDeduction,
-            gross: calc.gross, net: calc.net, amount: calc.net,
-            note,
-            actorEmail: actor.email, createdAt: serverTimestamp()
-          });
-          if (canEntry) {
-            if (periodSnap?.exists() && periodSnap.data()?.locked === true && !isDeveloper()) {
-              entryNote = " الفترة المحاسبية مقفلة فلم يُنشأ قيد الرواتب؛ أنشئه يدوياً بعد فتحها.";
-            } else {
-              tx.set(entryRef, {
-                type: "expense", accountCode: "salaries", amount: calc.net,
-                currency: AppStore.publicSettings.currency || "ج.م",
-                date: new Date().toISOString().slice(0, 10), period,
-                refType: "employee", refId: emp.id,
-                note: `راتب ${emp.name} عن ${period}`,
-                actorEmail: actor.email, createdAt: serverTimestamp()
-              });
-              entryNote = " وسُجّل قيد رواتب في المحاسبة.";
+          // معاملة ذرية: منع الصرف المزدوج المتزامن وإنشاء قيد الرواتب في نفس العملية
+          await runTransaction(db, async (tx) => {
+            const existing = await tx.get(payRef);
+            if (existing.exists()) {
+              throw new Error(`__DUP__راتب ${emp.name} عن ${period} مسجل أصلاً؛ لا صرف مكرر.`);
             }
+            const periodSnap = canEntry ? await tx.get(periodRef) : null;
+            tx.set(payRef, {
+              employeeId: emp.id, employeeName: emp.name, period,
+              baseSalary: calc.base, allowances: calc.allowances, deductions: calc.deductions,
+              absentDays: calc.absentDays, absentDeduction: calc.absentDeduction,
+              gross: calc.gross, net: calc.net, amount: calc.net,
+              note,
+              actorEmail: actor.email, createdAt: serverTimestamp()
+            });
+            if (canEntry) {
+              if (periodSnap?.exists() && periodSnap.data()?.locked === true && !isDeveloper()) {
+                entryNote = " الفترة المحاسبية مقفلة فلم يُنشأ قيد الرواتب؛ أنشئه يدوياً بعد فتحها.";
+              } else {
+                tx.set(entryRef, {
+                  type: "expense", accountCode: "salaries", amount: calc.net,
+                  currency: AppStore.publicSettings.currency || "ج.م",
+                  date: new Date().toISOString().slice(0, 10), period,
+                  refType: "employee", refId: emp.id,
+                  note: `راتب ${emp.name} عن ${period}`,
+                  actorEmail: actor.email, createdAt: serverTimestamp()
+                });
+                entryNote = " وسُجّل قيد رواتب في المحاسبة.";
+              }
+            } else {
+              entryNote = " بلا صلاحية محاسبة فلم يُنشأ قيد رواتب.";
+            }
+          });
+          await logAudit("pay_salary", "employee", emp.id,
+            `صرف راتب ${emp.name} عن ${period}: صافي ${calc.net}`);
+          closeModal();
+          showToast(`سُجّل صرف الراتب.${entryNote}`, "success");
+          await loadTab();
+          renderMain(container, ctx);
+          return true;
+        } catch (err) {
+          if (String(err?.message || "").startsWith("__DUP__")) {
+            showToast(err.message.replace("__DUP__", ""), "warning");
           } else {
-            entryNote = " بلا صلاحية محاسبة فلم يُنشأ قيد رواتب.";
+            showToast(err?.message || "تعذر تسجيل صرف الراتب.", "danger");
           }
-        });
-        await logAudit("pay_salary", "employee", emp.id,
-          `صرف راتب ${emp.name} عن ${period}: صافي ${calc.net}`);
-        closeModal();
-        showToast(`سُجّل صرف الراتب.${entryNote}`, "success");
-        await loadTab();
-        renderMain(container, ctx);
-      } catch (err) {
-        if (String(err?.message || "").startsWith("__DUP__")) {
-          showToast(err.message.replace("__DUP__", ""), "warning");
-        } else {
-          showToast(err?.message || "تعذر تسجيل صرف الراتب.", "danger");
+          return false;
         }
-      }
+      }, { loadingText: "جارٍ الصرف...", doneText: "تم الصرف" });
     });
   });
 }
@@ -1308,33 +1318,48 @@ function bindAttendance(container, ctx) {
     const id = b.getAttribute("data-leave-ok") || b.getAttribute("data-leave-no");
     const ok = b.hasAttribute("data-leave-ok");
     const leave = state.leaves.find((l) => l.id === id);
-    try {
-      if (ok && leave) {
-        const clash = validateLeaveRequest(leave, state.leaves.filter((l) => l.status === "approved"));
-        if (clash.length) return showToast(clash[0], "warning");
-      }
-      await updateDoc(doc(db, "leave_requests", id), {
-        status: ok ? "approved" : "rejected",
-        decidedBy: getAccessState().email, decidedAt: serverTimestamp()
-      });
-      // الاعتماد يزرع أيام «إجازة» في سجل الحضور دون دهس سجل قائم لليوم
-      if (ok && leave && can("attendance.record")) {
-        for (const date of eachDate(leave.from, leave.to)) {
-          const ref = doc(db, "attendance_records", attendanceDocId(leave.employeeId, date));
-          const existing = await getDoc(ref).catch(() => null);
-          if (!existing?.exists()) {
-            await setDoc(ref, {
-              employeeId: leave.employeeId, date, status: "leave",
-              note: "إجازة معتمدة", actorEmail: getAccessState().email,
-              updatedAt: serverTimestamp()
-            });
+    const confirmed = await confirmAction({
+      title: ok ? "اعتماد طلب الإجازة" : "رفض طلب الإجازة",
+      message: `هل أنت متأكد من ${ok ? "اعتماد" : "رفض"} إجازة ${leave ? empName(leave.employeeId) : "الموظف"}${leave ? ` (${leave.from} ← ${leave.to})` : ""}؟`,
+      confirmText: ok ? "نعم، اعتماد" : "نعم، رفض",
+      cancelText: "تراجع",
+      danger: !ok
+    });
+    if (!confirmed) return;
+    runButtonAction(b, async () => {
+      try {
+        if (ok && leave) {
+          const clash = validateLeaveRequest(leave, state.leaves.filter((l) => l.status === "approved"));
+          if (clash.length) { showToast(clash[0], "warning"); return false; }
+        }
+        await updateDoc(doc(db, "leave_requests", id), {
+          status: ok ? "approved" : "rejected",
+          decidedBy: getAccessState().email, decidedAt: serverTimestamp()
+        });
+        // الاعتماد يزرع أيام «إجازة» في سجل الحضور دون دهس سجل قائم لليوم
+        if (ok && leave && can("attendance.record")) {
+          for (const date of eachDate(leave.from, leave.to)) {
+            const ref = doc(db, "attendance_records", attendanceDocId(leave.employeeId, date));
+            const existing = await getDoc(ref).catch(() => null);
+            if (!existing?.exists()) {
+              await setDoc(ref, {
+                employeeId: leave.employeeId, date, status: "leave",
+                note: "إجازة معتمدة", actorEmail: getAccessState().email,
+                updatedAt: serverTimestamp()
+              });
+            }
           }
         }
+        await logAudit(ok ? "leave_approve" : "leave_reject", "leave", id,
+          `${ok ? "اعتماد" : "رفض"} إجازة ${leave ? empName(leave.employeeId) : ""}`);
+        showToast(ok ? "تم اعتماد الإجازة." : "تم رفض الإجازة.", "success");
+        await loadEnterprise(); renderMain(container, ctx);
+        return true;
+      } catch (err) {
+        showToast(err?.message || "تعذر تنفيذ قرار الإجازة.", "danger");
+        return false;
       }
-      await logAudit(ok ? "leave_approve" : "leave_reject", "leave", id,
-        `${ok ? "اعتماد" : "رفض"} إجازة ${leave ? empName(leave.employeeId) : ""}`);
-      await loadEnterprise(); renderMain(container, ctx);
-    } catch (err) { showToast(err?.message || "تعذر تنفيذ قرار الإجازة.", "danger"); }
+    }, { loadingText: ok ? "جارٍ الاعتماد..." : "جارٍ الرفض..." });
   });
   container.querySelector("#btn-att-csv")?.addEventListener("click", () =>
     downloadCsv(`attendance-${state.attMonth}.csv`, [["الموظف", "التاريخ", "الحالة", "دخول", "خروج", "ملاحظة"],

@@ -404,21 +404,55 @@ function bind(container, ctx, filtered) {
   container.querySelectorAll("[data-ship-toggle]").forEach((b) => b.addEventListener("click", async () => {
     const z = zones.find((x) => x.id === b.getAttribute("data-ship-toggle"));
     if (!z.enabled && !isConfigured(z)) return showToast("أدخل سعر المنطقة أولاً ثم فعّلها.", "warning");
-    await persist(container, ctx, zones.map((x) => x.id === z.id ? { ...x, enabled: !x.enabled } : x),
-      z.enabled ? "أُوقفت المنطقة." : "فُعّلت المنطقة.");
+    const ok = await confirmAction({
+      title: z.enabled ? "إيقاف منطقة شحن" : "تفعيل منطقة شحن",
+      message: `هل أنت متأكد من ${z.enabled ? "إيقاف" : "تفعيل"} الشحن إلى «${z.name}»؟`,
+      confirmText: z.enabled ? "نعم، إيقاف" : "نعم، تفعيل",
+      cancelText: "تراجع",
+      danger: z.enabled
+    });
+    if (!ok) return;
+    b.disabled = true;
+    b.setAttribute("aria-busy", "true");
+    try {
+      await persist(container, ctx, zones.map((x) => x.id === z.id ? { ...x, enabled: !x.enabled } : x),
+        z.enabled ? "أُوقفت المنطقة." : "فُعّلت المنطقة.");
+    } finally {
+      if (b.isConnected) { b.disabled = false; b.removeAttribute("aria-busy"); }
+    }
   }));
   container.querySelectorAll("[data-ship-block]").forEach((b) => b.addEventListener("click", async () => {
     const z = zones.find((x) => x.id === b.getAttribute("data-ship-block"));
-    await persist(container, ctx, zones.map((x) => x.id === z.id ? { ...x, blocked: !x.blocked } : x),
-      z.blocked ? "رُفع منع الشحن." : "مُنع الشحن إلى المنطقة.");
+    const ok = await confirmAction({
+      title: z.blocked ? "رفع منع الشحن" : "منع الشحن للمنطقة",
+      message: `هل أنت متأكد من ${z.blocked ? "رفع منع الشحن عن" : "منع الشحن إلى"} «${z.name}»؟`,
+      confirmText: z.blocked ? "نعم، رفع المنع" : "نعم، منع الشحن",
+      cancelText: "تراجع",
+      danger: !z.blocked
+    });
+    if (!ok) return;
+    b.disabled = true;
+    b.setAttribute("aria-busy", "true");
+    try {
+      await persist(container, ctx, zones.map((x) => x.id === z.id ? { ...x, blocked: !x.blocked } : x),
+        z.blocked ? "رُفع منع الشحن." : "مُنع الشحن إلى المنطقة.");
+    } finally {
+      if (b.isConnected) { b.disabled = false; b.removeAttribute("aria-busy"); }
+    }
   }));
   container.querySelectorAll("[data-ship-del]").forEach((b) => b.addEventListener("click", async () => {
     const z = zones.find((x) => x.id === b.getAttribute("data-ship-del"));
     const ok = await confirmAction({
       title: "حذف منطقة شحن", danger: true,
-      message: `حذف «${z.name}» نهائياً من الجسر؟ `
+      message: `هل أنت متأكد من حذف «${z.name}» نهائياً من الجسر؟`
     });
     if (!ok) return;
-    await persist(container, ctx, zones.filter((x) => x.id !== z.id), "حُذفت المنطقة.");
+    b.disabled = true;
+    b.setAttribute("aria-busy", "true");
+    try {
+      await persist(container, ctx, zones.filter((x) => x.id !== z.id), "حُذفت المنطقة.");
+    } finally {
+      if (b.isConnected) { b.disabled = false; b.removeAttribute("aria-busy"); }
+    }
   }));
 }

@@ -389,6 +389,7 @@ const els = {
 
 function showScreen(mode) {
   if (mode !== "boot") window.__kontrolBooted = true;
+  if (mode !== "dashboard") document.body.classList.remove("is-search-page");
   els.bootLoader.classList.toggle("hidden", mode !== "boot");
   els.authScreen.classList.toggle("hidden", mode !== "auth");
   els.dashboardShell.classList.toggle("hidden", mode !== "dashboard");
@@ -463,6 +464,7 @@ function renderSubtabsStrip(group) {
 }
 
 export async function navigateTo(targetId, ctx = {}) {
+  document.body.classList.toggle("is-search-page", targetId === "search");
   if (targetId === "search") {
     await renderSearchPage(ctx);
     return;
@@ -689,45 +691,14 @@ async function renderSearchPage(ctx = {}) {
   if (!els.searchPage) return;
   activeGroupId = "search";
   activeSubtabId = "search";
+  document.body.classList.add("is-search-page");
 
   els.pageTitle.textContent = "البحث الذكي";
   els.pageSubtitle.textContent = "ابحث في الكتب والمؤلفين وطلبات المتجر والاشتراكات وأقسام لوحة التحكم";
   els.subtabsBarWrap.classList.add("hidden");
   els.subtabsStrip.innerHTML = "";
+  setHeadingActions("");
   restoreMainDock();
-
-  const isMod = searchState.filter !== "all" || searchState.sort !== "relevance";
-  setHeadingActions(`
-    <button id="btn-kontrol-search-reset" class="btn btn-ghost btn-sm ${isMod ? "" : "hidden"}" type="button">
-      <i data-lucide="rotate-ccw"></i><span>إعادة ضبط</span>
-    </button>
-    <button id="btn-refresh-search-index" class="btn btn-ghost btn-sm" type="button" title="تحديث بيانات الفهرس">
-      <i data-lucide="refresh-cw"></i><span>تحديث الفهرس</span>
-    </button>
-    <button id="btn-kontrol-search-share" class="btn btn-ghost btn-sm" type="button">
-      <i data-lucide="link-2"></i><span>نسخ رابط البحث</span>
-    </button>
-  `);
-
-  document.getElementById("btn-kontrol-search-reset")?.addEventListener("click", resetKontrolSearchFilters);
-  document.getElementById("btn-refresh-search-index")?.addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      await ensureSearchIndex({ force: true });
-      showToast("تم تحديث فهرس البحث.", "success");
-      if (activeSubtabId === "search") renderSmartSearchResults();
-    } catch (_) {
-      showToast("تعذر تحديث الفهرس.", "danger");
-    } finally {
-      btn.disabled = false;
-    }
-  });
-  document.getElementById("btn-kontrol-search-share")?.addEventListener("click", async () => {
-    const url = `${window.location.origin}${buildKontrolSearchUrl()}`;
-    try { await navigator.clipboard.writeText(url); showToast("نُسخ رابط البحث.", "success"); }
-    catch { showToast(url, "info"); }
-  });
 
   const deep = new URLSearchParams(window.location.search);
   const nextQ = ctx.q ?? deep.get("q") ?? "";
@@ -823,10 +794,20 @@ function renderSmartSearchResults() {
     els.searchResults.querySelectorAll("[data-remove-recent]").forEach((b) => b.addEventListener("click", (e) => {
       e.stopPropagation();
       removeKontrolRecentSearch(b.getAttribute("data-remove-recent"));
+      showToast("تم حذف العنصر من سجل البحث.", "info", 2000);
       renderSmartSearchResults();
     }));
-    els.searchResults.querySelector("#btn-clear-kontrol-recents")?.addEventListener("click", () => {
+    els.searchResults.querySelector("#btn-clear-kontrol-recents")?.addEventListener("click", async () => {
+      const ok = await confirmAction({
+        title: "مسح سجل البحث",
+        message: "هل أنت متأكد من مسح كل عمليات البحث الأخيرة في الكنترول؟",
+        confirmText: "نعم، امسح الكل",
+        cancelText: "تراجع",
+        danger: true
+      });
+      if (!ok) return;
       try { localStorage.removeItem(KONTROL_RECENT_SEARCHES_KEY); } catch (_) {}
+      showToast("تم مسح سجل البحث.", "info", 2200);
       renderSmartSearchResults();
     });
     refreshIcons(els.searchResults);
@@ -937,7 +918,10 @@ function renderSmartSearchResults() {
         <p>لا توجد نتائج مطابقة لـ «${escapeHtml(rawQ)}»${isMod ? " بالتصفية الحالية" : ""}</p>
         ${isMod ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-empty-kontrol-reset" style="margin-top:10px;"><i data-lucide="rotate-ccw"></i><span>عرض كل النتائج</span></button>` : ""}
       </div>`;
-    els.searchResults.querySelector("#btn-empty-kontrol-reset")?.addEventListener("click", resetKontrolSearchFilters);
+    els.searchResults.querySelector("#btn-empty-kontrol-reset")?.addEventListener("click", () => {
+      resetKontrolSearchFilters();
+      showToast("تمت إعادة ضبط فلاتر البحث.", "info", 2000);
+    });
     refreshIcons(els.searchResults);
     return;
   }
@@ -1067,6 +1051,43 @@ document.getElementById("btn-kontrol-search-load-more")?.addEventListener("click
   searchState.limit += KONTROL_SEARCH_STEP;
   renderSmartSearchResults();
 });
+document.getElementById("btn-kontrol-search-reset")?.addEventListener("click", () => {
+  resetKontrolSearchFilters();
+  showToast("تمت إعادة ضبط فلاتر البحث.", "info");
+});
+document.getElementById("btn-refresh-search-index")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  if (btn.disabled) return;
+  const origHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  btn.innerHTML = `<span>جارٍ التحديث...</span>`;
+  try {
+    await ensureSearchIndex({ force: true });
+    showToast("تم تحديث فهرس البحث.", "success");
+    if (activeSubtabId === "search") renderSmartSearchResults();
+  } catch (_) {
+    showToast("تعذر تحديث الفهرس.", "danger");
+  } finally {
+    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
+    btn.innerHTML = origHtml;
+    refreshIcons(btn);
+  }
+});
+document.getElementById("btn-kontrol-search-share")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  const url = `${window.location.origin}${buildKontrolSearchUrl()}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast("نُسخ رابط البحث.", "success");
+  } catch {
+    showToast(url, "info");
+  } finally {
+    setTimeout(() => { btn.disabled = false; }, 350);
+  }
+});
 let searchDebounceTimer = null;
 els.searchInput?.addEventListener("input", () => {
   clearTimeout(searchDebounceTimer);
@@ -1137,21 +1158,43 @@ document.addEventListener("keydown", (e) => {
 
 els.btnGoogleLogin?.addEventListener("click", async () => {
   setAuthError("");
+  const origHtml = els.btnGoogleLogin.innerHTML;
   els.btnGoogleLogin.disabled = true;
+  els.btnGoogleLogin.setAttribute("aria-busy", "true");
+  els.btnGoogleLogin.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>جارٍ تسجيل الدخول...</span>`;
   try {
     await loginWithGoogle();
   } catch (err) {
     setAuthError(err?.message || "تعذر إتمام تسجيل الدخول.");
     els.btnGoogleLogin.disabled = false;
+    els.btnGoogleLogin.removeAttribute("aria-busy");
+    els.btnGoogleLogin.innerHTML = origHtml;
+    refreshIcons(els.btnGoogleLogin);
   }
 });
 
-document.getElementById("btn-logout")?.addEventListener("click", async () => {
+document.getElementById("btn-logout")?.addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
   els.accountPopover.classList.add("hidden");
-  const ok = await confirmAction({ title: "تسجيل الخروج", message: "هل تريد تسجيل الخروج من صفقات كنترول؟" });
+  const ok = await confirmAction({
+    title: "تسجيل الخروج",
+    message: "هل أنت متأكد من تسجيل الخروج من صفقات كنترول؟",
+    confirmText: "نعم، خروج",
+    cancelText: "تراجع",
+    danger: true
+  });
   if (!ok) return;
-  await logoutUser();
-  showToast("تم تسجيل الخروج.", "info");
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  try {
+    await logoutUser();
+    showToast("تم تسجيل الخروج.", "info");
+  } catch (err) {
+    showToast(err?.message || "تعذر تسجيل الخروج حالياً.", "danger");
+  } finally {
+    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
+  }
 });
 
 onAuthStateChanged(auth, async (user) => {
@@ -1232,7 +1275,10 @@ onAuthStateChanged(auth, async (user) => {
           const file = inp.files?.[0];
           if (!file) return;
           const prevKey = currentAvatarKey;
+          const origAvatarHtml = els.btnChangeAvatar.innerHTML;
           els.btnChangeAvatar.disabled = true;
+          els.btnChangeAvatar.setAttribute("aria-busy", "true");
+          els.btnChangeAvatar.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>جارٍ رفع الصورة...</span>`;
           try {
             const res = await uploadToBridge(file, "public/avatars");
             const nextUrl = safeUrl(res.url);
@@ -1255,6 +1301,9 @@ onAuthStateChanged(auth, async (user) => {
             showToast(err?.message || "تعذر رفع الصورة.", "danger");
           } finally {
             els.btnChangeAvatar.disabled = false;
+            els.btnChangeAvatar.removeAttribute("aria-busy");
+            els.btnChangeAvatar.innerHTML = origAvatarHtml;
+            refreshIcons(els.btnChangeAvatar);
           }
         };
         inp.click();

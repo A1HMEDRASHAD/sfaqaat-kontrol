@@ -327,19 +327,45 @@ async function renderAuthorDetailPage(container, au, ctx) {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-toggle-snip");
       const currentlyHidden = btn.getAttribute("data-hidden") === "1";
-      await updateDoc(doc(db, "author_snippets", id), { hiddenByAdmin: !currentlyHidden });
-      showToast("تم تحديث حالة المقتطف.", "success");
-      renderAuthorDetailPage(container, au, ctx);
+      const ok = await confirmAction({
+        title: currentlyHidden ? "إظهار المقتطف" : "إخفاء المقتطف",
+        message: currentlyHidden
+          ? "هل أنت متأكد من إعادة إظهار هذا المقتطف للجمهور؟"
+          : "هل أنت متأكد من إخفاء هذا المقتطف عن الجمهور؟",
+        confirmText: currentlyHidden ? "نعم، إظهار" : "نعم، إخفاء",
+        cancelText: "تراجع",
+        danger: !currentlyHidden
+      });
+      if (!ok) return;
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+      try {
+        await updateDoc(doc(db, "author_snippets", id), { hiddenByAdmin: !currentlyHidden });
+        showToast("تم تحديث حالة المقتطف.", "success");
+        renderAuthorDetailPage(container, au, ctx);
+      } catch (err) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+        showToast(err?.message || "تعذر تحديث حالة المقتطف.", "danger");
+      }
     });
   });
 
   container.querySelectorAll("[data-del-snip]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const ok = await confirmAction({ title: "حذف المقتطف", message: "هل تريد حذف هذا المقتطف نهائياً؟", danger: true });
+      const ok = await confirmAction({ title: "حذف المقتطف", message: "هل أنت متأكد من حذف هذا المقتطف نهائياً؟", danger: true });
       if (!ok) return;
-      await deleteDoc(doc(db, "author_snippets", btn.getAttribute("data-del-snip")));
-      showToast("تم حذف المقتطف.", "success");
-      renderAuthorDetailPage(container, au, ctx);
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+      try {
+        await deleteDoc(doc(db, "author_snippets", btn.getAttribute("data-del-snip")));
+        showToast("تم حذف المقتطف.", "success");
+        renderAuthorDetailPage(container, au, ctx);
+      } catch (err) {
+        btn.disabled = false;
+        btn.removeAttribute("aria-busy");
+        showToast(err?.message || "تعذر حذف المقتطف.", "danger");
+      }
     });
   });
 

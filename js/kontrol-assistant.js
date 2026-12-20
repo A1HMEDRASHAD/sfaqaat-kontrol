@@ -177,11 +177,22 @@ document.addEventListener("pointerdown", (e) => {
 });
 // اختصار PWA «المساعد»: ?assistant=1 يفتح اللوحة فور حسم الصلاحية ثم ينظّف الرابط
 let wantsAssistantDeepLink = new URLSearchParams(window.location.search).get("assistant") === "1";
-panel.querySelector("#ka-form").onsubmit = (e) => {
+panel.querySelector("#ka-form").onsubmit = async (e) => {
   e.preventDefault();
+  const form = e.currentTarget;
   const input = panel.querySelector("#ka-input");
+  const submitBtn = form.querySelector("button[type='submit']");
+  if (submitBtn?.disabled) return;
   const q = input.value.trim(); if (!q) return;
-  input.value = ""; handle(q);
+  input.value = "";
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.setAttribute("aria-busy", "true"); }
+  form.setAttribute("aria-busy", "true");
+  try {
+    await handle(q);
+  } finally {
+    form.removeAttribute("aria-busy");
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.removeAttribute("aria-busy"); }
+  }
 };
 function refreshAssistantVisibility() {
   const access = getAccessState();

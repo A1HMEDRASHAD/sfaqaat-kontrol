@@ -35,7 +35,8 @@ import {
   normalizeWhatsAppNumber,
   formatDateArabic,
   formatCurrency,
-  printInvoiceDocument
+  printInvoiceDocument,
+  runButtonAction
 } from "../core/ui.js";
 
 const SUB_ORDER_STATUS = {
@@ -736,7 +737,8 @@ function openSubGrantModal(sub, container, ctx) {
   });
 
   document.getElementById("btn-sg-cancel").onclick = closeModal;
-  document.getElementById("btn-sg-save").onclick = async () => {
+  document.getElementById("btn-sg-save").onclick = async (e) => {
+    const btn = e.currentTarget;
     if (!can("subscriptions.approve")) return showToast("تفعيل أو تعديل الاشتراك يتطلب صلاحية subscriptions.approve.", "warning");
     const email = document.getElementById("sg-email").value.trim().toLowerCase();
     if (!email || !email.includes("@") || /\s/.test(email)) return showToast("أدخل بريداً صحيحاً.", "warning");
@@ -744,34 +746,50 @@ function openSubGrantModal(sub, container, ctx) {
     const grantDevices = safeNumber(document.getElementById("sg-dev").value, NaN);
     if (!Number.isInteger(days) || days < 0) return showToast("المدة عدد صحيح غير سالب (0 = دائم بقرار إداري صريح).", "warning");
     if (!Number.isInteger(grantDevices) || grantDevices < 1 || grantDevices > 20) return showToast("حد الأجهزة عدد صحيح بين 1 و20.", "warning");
+    const nextStatus = document.getElementById("sg-status").value;
     const pkg = state.packages.find((p) => p.id === pkgSel.value);
-    const expiresAt = days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null;
+    const okConfirm = await confirmAction({
+      title: isEdit ? "تأكيد تعديل الاشتراك" : "تأكيد تفعيل الاشتراك",
+      message: `هل أنت متأكد من حفظ حالة «${nextStatus}» لاشتراك ${email} (${days > 0 ? `${days} يوم` : "دائم"}, حتى ${grantDevices} جهاز)؟`,
+      confirmText: "نعم، حفظ وتنفيذ",
+      cancelText: "تراجع",
+      danger: nextStatus === "revoked" || nextStatus === "expired"
+    });
+    if (!okConfirm) return;
+    runButtonAction(btn, async () => {
+      try {
+        const expiresAt = days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null;
+        // مساواة حد الباقة = بلا تجاوز (يتبع الباقة عند تعديلها)؛ الاختلاف تجاوز خاص.
+        // بلا باقة: الرقم نفسه هو حد المشترك (تجاوز) حتى لا يبتلعه الحد العام.
+        const maxDevicesOverride = pkg && grantDevices === packageDeviceLimit(pkg)
+          ? null : grantDevices;
+        await setDoc(doc(db, "subscriptions", email), {
+          email,
+          status: nextStatus,
+          packageId: pkg?.id || "custom",
+          packageName: pkg?.name || (days > 0 ? `باقة ${days} يوم` : "اشتراك مفتوح"),
+          maxDevices: maxDevicesOverride,
+          maxDevicesOverride,
+          ...(sub?.userId ? { userId: sub.userId } : {}),
+          expiresAt,
+          source: sub?.source || "manual_admin",
+          note: document.getElementById("sg-note").value.trim(),
+          updatedAt: serverTimestamp(),
+          ...(isEdit ? {} : { createdAt: serverTimestamp() })
+        }, { merge: true });
 
-    // مساواة حد الباقة = بلا تجاوز (يتبع الباقة عند تعديلها)؛ الاختلاف تجاوز خاص.
-    // بلا باقة: الرقم نفسه هو حد المشترك (تجاوز) حتى لا يبتلعه الحد العام.
-    const maxDevicesOverride = pkg && grantDevices === packageDeviceLimit(pkg)
-      ? null : grantDevices;
-    await setDoc(doc(db, "subscriptions", email), {
-      email,
-      status: document.getElementById("sg-status").value,
-      packageId: pkg?.id || "custom",
-      packageName: pkg?.name || (days > 0 ? `باقة ${days} يوم` : "اشتراك مفتوح"),
-      maxDevices: maxDevicesOverride,
-      maxDevicesOverride,
-      ...(sub?.userId ? { userId: sub.userId } : {}),
-      expiresAt,
-      source: sub?.source || "manual_admin",
-      note: document.getElementById("sg-note").value.trim(),
-      updatedAt: serverTimestamp(),
-      ...(isEdit ? {} : { createdAt: serverTimestamp() })
-    }, { merge: true });
-
-    await logAudit("grant_subscription", "subscription", email, `تفعيل يدوي لاشتراك ${email}`);
-    closeModal();
-    showToast("تم حفظ وتفعيل الاشتراك.", "success");
-    await loadData();
-    state.selectedId = email;
-    renderCurrent(container, ctx);
+        await logAudit("grant_subscription", "subscription", email, `تفعيل يدوي لاشتراك ${email}`);
+        closeModal();
+        showToast("تم حفظ وتفعيل الاشتراك.", "success");
+        await loadData();
+        state.selectedId = email;
+        renderCurrent(container, ctx);
+        return true;
+      } catch (err) {
+        showToast(err?.message || "تعذر حفظ الاشتراك حالياً.", "danger");
+        return false;
+      }
+    }, { loadingText: "جارٍ الحفظ...", doneText: "تم الحفظ" });
   };
 }
 

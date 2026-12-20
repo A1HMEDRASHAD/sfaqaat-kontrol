@@ -323,7 +323,8 @@ function renderOrderDetailPage(container, order, ctx) {
     </section>
   `;
 
-  container.querySelector("#btn-save-order-status")?.addEventListener("click", async () => {
+  container.querySelector("#btn-save-order-status")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     if (!can("orders.edit_status")) return showToast("لا صلاحية تغيير حالة الطلبات.", "warning");
     const newStatus = container.querySelector("#ord-status-sel").value;
     if (["cancelled", "canceled"].includes(newStatus) && !can("orders.cancel")) {
@@ -335,37 +336,56 @@ function renderOrderDetailPage(container, order, ctx) {
     const adminNote = container.querySelector("#ord-note-inp").value.trim();
     const ok = await confirmAction({
       title: "تحديث حالة الطلب",
-      message: `تغيير حالة الفاتورة ${invCode} إلى «${getStatusMeta(newStatus).label}»؟`
+      message: `تغيير حالة الفاتورة ${invCode} إلى «${getStatusMeta(newStatus).label}»؟`,
+      danger: ["cancelled", "canceled", "refunded"].includes(newStatus)
     });
     if (!ok) return;
 
-    await updateDoc(doc(db, "orders", order.id), {
-      status: newStatus,
-      adminNote,
-      updatedAt: serverTimestamp()
-    });
-    await logAudit("update_order", "order", order.id, `تحديث ${invCode} إلى ${newStatus}`);
-    // تحديث العميل تلقائياً بريداً وواتساب بحسب مصفوفة المركز (صامت عند غياب مزود: طابور)
-    import("./customer-updates.js").then((m) => m.notifyOrderEvent?.("order", order.id, newStatus)).catch(() => {});
-    showToast("تم تحديث حالة الطلب بنجاح.", "success");
-    await loadOrders(true);
-    const fresh = state.orders.find((o) => o.id === order.id);
-    if (fresh) renderOrderDetailPage(container, fresh, ctx);
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    try {
+      await updateDoc(doc(db, "orders", order.id), {
+        status: newStatus,
+        adminNote,
+        updatedAt: serverTimestamp()
+      });
+      await logAudit("update_order", "order", order.id, `تحديث ${invCode} إلى ${newStatus}`);
+      // تحديث العميل تلقائياً بريداً وواتساب بحسب مصفوفة المركز (صامت عند غياب مزود: طابور)
+      import("./customer-updates.js").then((m) => m.notifyOrderEvent?.("order", order.id, newStatus)).catch(() => {});
+      showToast("تم تحديث حالة الطلب بنجاح.", "success");
+      await loadOrders(true);
+      const fresh = state.orders.find((o) => o.id === order.id);
+      if (fresh) renderOrderDetailPage(container, fresh, ctx);
+    } catch (err) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      showToast(err?.message || "تعذر تحديث حالة الطلب.", "danger");
+    }
   });
 
-  container.querySelector("#btn-del-order")?.addEventListener("click", async () => {
+  container.querySelector("#btn-del-order")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     if (!(isAdminOrDev() && can("orders.cancel"))) {
       return showToast("حذف الفاتورة يتطلب صلاحية الإدارة مع orders.cancel.", "warning");
     }
     const ok = await confirmAction({
       title: "حذف الفاتورة نهائياً",
-      message: `هل تريد حذف الفاتورة ${invCode} من السجل؟`,
+      message: `هل أنت متأكد من حذف الفاتورة ${invCode} من السجل؟`,
       danger: true
     });
     if (!ok) return;
-    await deleteDoc(doc(db, "orders", order.id));
-    await logAudit("delete_order", "order", order.id, `حذف الفاتورة ${invCode}`);
-    state.selectedId = null;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    try {
+      await deleteDoc(doc(db, "orders", order.id));
+      await logAudit("delete_order", "order", order.id, `حذف الفاتورة ${invCode}`);
+      state.selectedId = null;
+    } catch (err) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      showToast(err?.message || "تعذر حذف الفاتورة.", "danger");
+      return;
+    }
     showToast("تم حذف الفاتورة.", "success");
     await loadOrders(true);
     renderOrdersList(container, ctx);

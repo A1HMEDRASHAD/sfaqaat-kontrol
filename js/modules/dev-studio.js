@@ -45,7 +45,8 @@ import {
   closeModal,
   confirmAction,
   formatBytes,
-  formatDateArabic
+  formatDateArabic,
+  runButtonAction
 } from "../core/ui.js";
 import { paymentsTabHtml, bindPaymentsTab } from "./payments-manager.js";
 import { FEATURE_CATALOG } from "../core/catalog.js";
@@ -626,15 +627,26 @@ function renderSeoTab() {
 }
 
 function bindSeoTab(container, ctx) {
-  container.querySelector("#btn-rebuild-sitemap")?.addEventListener("click", async () => {
-    await buildLiveSitemapXml();
-    renderView(container, ctx);
-    showToast("تم تحديث خريطة الموقع بأحدث الكتب والمؤلفين.", "success");
-  });
+  container.querySelector("#btn-rebuild-sitemap")?.addEventListener("click", (e) => runButtonAction(e.currentTarget, async () => {
+    try {
+      await buildLiveSitemapXml();
+      renderView(container, ctx);
+      showToast("تم تحديث خريطة الموقع بأحدث الكتب والمؤلفين.", "success");
+      return true;
+    } catch (err) {
+      showToast(err?.message || "تعذر تحديث خريطة الموقع.", "danger");
+      return false;
+    }
+  }, { loadingText: "جارٍ التحديث..." }));
 
   container.querySelector("#btn-copy-sitemap")?.addEventListener("click", async () => {
-    await navigator.clipboard?.writeText(state.generatedSitemap).catch(() => {});
-    showToast("تم نسخ كود sitemap.xml.", "success");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("unavailable");
+      await navigator.clipboard.writeText(state.generatedSitemap);
+      showToast("تم نسخ كود sitemap.xml.", "success");
+    } catch (_) {
+      showToast("تعذر نسخ كود sitemap.xml تلقائياً.", "warning");
+    }
   });
 
   container.querySelector("#btn-download-sitemap")?.addEventListener("click", () => {
@@ -644,7 +656,7 @@ function bindSeoTab(container, ctx) {
     a.href = url;
     a.download = "sitemap.xml";
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
     showToast("تم تنزيل ملف sitemap.xml بنجاح.", "success");
   });
 }
@@ -759,19 +771,39 @@ function bindAccountsRuntimeTab(container, ctx) {
     });
   });
 
-  container.querySelector("#btn-save-rt-all")?.addEventListener("click", async () => {
+  container.querySelector("#btn-save-rt-all")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
     const defaultMaxDevices = safeNumber(container.querySelector("#rt-dev-max").value, NaN);
     if (!Number.isInteger(defaultMaxDevices) || defaultMaxDevices < 1 || defaultMaxDevices > 20) {
       return showToast("الحد الافتراضي للأجهزة يجب أن يكون عدداً صحيحاً بين 1 و20.", "warning");
     }
-    await saveRuntimeSettings({
-      maintenanceMode: container.querySelector("#rt-m-on").checked,
-      maintenanceMessage: container.querySelector("#rt-m-msg").value.trim(),
-      paymentModeWeb: container.querySelector("#rt-p-web").value,
-      defaultMaxDevices
+    const nextMaint = container.querySelector("#rt-m-on").checked;
+    const ok = await confirmAction({
+      title: "حفظ إعدادات التشغيل",
+      message: nextMaint
+        ? "هل أنت متأكد؟ وضع الصيانة سيُفعّل على مستوى الموقع والتطبيق."
+        : "هل أنت متأكد من حفظ وتطبيق إعدادات التشغيل الجديدة؟",
+      confirmText: "نعم، حفظ وتطبيق",
+      cancelText: "تراجع",
+      danger: nextMaint
     });
-    await logAudit("update_runtime", "settings", "runtime", "تحديث إعدادات التشغيل");
-    showToast("تم حفظ إعدادات التشغيل.", "success");
+    if (!ok) return;
+    runButtonAction(btn, async () => {
+      try {
+        await saveRuntimeSettings({
+          maintenanceMode: nextMaint,
+          maintenanceMessage: container.querySelector("#rt-m-msg").value.trim(),
+          paymentModeWeb: container.querySelector("#rt-p-web").value,
+          defaultMaxDevices
+        });
+        await logAudit("update_runtime", "settings", "runtime", "تحديث إعدادات التشغيل");
+        showToast("تم حفظ إعدادات التشغيل.", "success");
+        return true;
+      } catch (err) {
+        showToast(err?.message || "تعذر حفظ إعدادات التشغيل.", "danger");
+        return false;
+      }
+    }, { loadingText: "جارٍ الحفظ...", doneText: "تم الحفظ" });
   });
 }
 
@@ -943,39 +975,51 @@ function bindStorageReleasesTab(container, ctx) {
     });
 
     document.getElementById("rl-c").onclick = closeModal;
-    document.getElementById("rl-s").onclick = async () => {
+    document.getElementById("rl-s").onclick = async (e) => {
+      const btn = e.currentTarget;
       const versionName = document.getElementById("rl-vn").value.trim();
       const versionCode = safeNumber(document.getElementById("rl-vc").value, NaN);
       const url = safeUrl(document.getElementById("rl-url").value.trim());
       if (!versionName || !Number.isInteger(versionCode) || versionCode < 1 || !url) {
         return showToast("أكمل بيانات الإصدار: رقم بناء صحيح موجب ورابط APK آمن (https).", "warning");
       }
-      const releasePayload = {
-        versionName, versionCode, apkUrl: url, apkKey,
-        changelog: document.getElementById("rl-log").value.trim(),
-        mandatory: document.getElementById("rl-mand").checked
-      };
-      try {
-        // عبر الجسر حصراً حتى يصل إشعار التحديث للمستخدمين فوراً
-        const res = await publishAppRelease(releasePayload);
-        if (res?.notify?.sent) showToast("أُرسل إشعار التحديث للمستخدمين.", "success");
-        else if (!res?.notify?.duplicate) showToast("نُشر الإصدار؛ إشعار التحديث لم يُرسل: " + (res?.notify?.error || "غير معروف"), "warning");
-      } catch (err) {
-        showToast("تعذر النشر عبر الجسر: " + err.message, "danger");
-        return;
-      }
-      await savePublicSettings({ appLinks: { directApkUrl: url, directApkEnabled: true } });
-      // استبدال لا تراكم: احذف ملفات APK للإصدارات السابقة من R2
-      for (const rel of state.releases || []) {
-        if (rel.apkKey && rel.apkKey !== apkKey) {
-          await deleteFromBridge(rel.apkKey).catch(() => {});
-          await setDoc(doc(db, "app_releases", rel.id), { apkKey: "", active: false }, { merge: true }).catch(() => {});
+      const ok = await confirmAction({
+        title: `نشر تحديث v${versionName}`,
+        message: "هل أنت متأكد من نشر هذا التحديث وإرسال إشعار لكل المستخدمين وحذف نسخ APK السابقة؟",
+        confirmText: "نعم، نشر الآن",
+        cancelText: "تراجع",
+        danger: true
+      });
+      if (!ok) return;
+      runButtonAction(btn, async () => {
+        const releasePayload = {
+          versionName, versionCode, apkUrl: url, apkKey,
+          changelog: document.getElementById("rl-log").value.trim(),
+          mandatory: document.getElementById("rl-mand").checked
+        };
+        try {
+          // عبر الجسر حصراً حتى يصل إشعار التحديث للمستخدمين فوراً
+          const res = await publishAppRelease(releasePayload);
+          if (res?.notify?.sent) showToast("أُرسل إشعار التحديث للمستخدمين.", "success");
+          else if (!res?.notify?.duplicate) showToast("نُشر الإصدار؛ إشعار التحديث لم يُرسل: " + (res?.notify?.error || "غير معروف"), "warning");
+        } catch (err) {
+          showToast("تعذر النشر عبر الجسر: " + err.message, "danger");
+          return false;
         }
-      }
-      closeModal();
-      showToast(`تم نشر v${versionName}.`, "success");
-      await loadTabData();
-      renderView(container, ctx);
+        await savePublicSettings({ appLinks: { directApkUrl: url, directApkEnabled: true } });
+        // استبدال لا تراكم: احذف ملفات APK للإصدارات السابقة من R2
+        for (const rel of state.releases || []) {
+          if (rel.apkKey && rel.apkKey !== apkKey) {
+            await deleteFromBridge(rel.apkKey).catch(() => {});
+            await setDoc(doc(db, "app_releases", rel.id), { apkKey: "", active: false }, { merge: true }).catch(() => {});
+          }
+        }
+        closeModal();
+        showToast(`تم نشر v${versionName}.`, "success");
+        await loadTabData();
+        renderView(container, ctx);
+        return true;
+      }, { loadingText: "جارٍ النشر...", doneText: "تم النشر" });
     };
   });
 }
@@ -1012,7 +1056,18 @@ function bindFeaturesTab(container, ctx) {
       const key = input.getAttribute("data-dev-feature-key");
       const metaF = FEATURE_CATALOG.find((f) => f.key === key);
       const on = input.checked;
+      if (metaF?.critical || metaF?.major) {
+        const ok = await confirmAction({
+          title: on ? `تفعيل «${metaF.label}»` : `إيقاف «${metaF.label}»`,
+          message: `هل أنت متأكد من ${on ? "تفعيل" : "إيقاف"} هذه الميزة الحساسة فوراً؟`,
+          confirmText: on ? "نعم، تفعيل" : "نعم، إيقاف",
+          cancelText: "تراجع",
+          danger: !on
+        });
+        if (!ok) { input.checked = !on; return; }
+      }
       input.disabled = true;
+      input.setAttribute("aria-busy", "true");
       try {
         await setFeatureFlag(key, on);
         showToast(`${on ? "أُظهرت" : "أُخفيت"} «${metaF?.label || key}».`, "success");
@@ -1020,6 +1075,7 @@ function bindFeaturesTab(container, ctx) {
       } catch (err) {
         input.checked = !on;
         input.disabled = false;
+        input.removeAttribute("aria-busy");
         showToast(err?.message || "تعذر تبديل المفتاح ولم يتغير شيء.", "danger");
       }
     });

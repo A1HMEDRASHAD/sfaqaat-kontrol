@@ -1130,8 +1130,19 @@ function bindDetailActions(detailEl, body, container, ctx, entry) {
   detailEl.querySelector("#cu-attach")?.addEventListener("change", (ev) => {
     state.composer.attachInvoice = ev.target.checked;
   });
-  detailEl.querySelector("#cu-reset-composer")?.addEventListener("click", () => {
+  detailEl.querySelector("#cu-reset-composer")?.addEventListener("click", async () => {
+    if (state.composer?.dirty) {
+      const ok = await confirmAction({
+        title: "إعادة تعيين الرسالة",
+        message: "هل أنت متأكد من مسح تعديلاتك وإرجاع نص القالب الافتراضي؟",
+        confirmText: "نعم، إعادة التعيين",
+        cancelText: "تراجع",
+        danger: true
+      });
+      if (!ok) return;
+    }
     resetComposerFromTemplate();
+    showToast("تمت إعادة تعيين نص الرسالة.", "info", 2200);
     renderDetail(detailEl, body, container, ctx);
   });
 
@@ -1378,9 +1389,18 @@ function renderTemplatesTab(body, container, ctx) {
   ["#cu-tpl-label", "#cu-tpl-subject", "#cu-tpl-body"].forEach((sel) =>
     body.querySelector(sel)?.addEventListener("input", sync));
 
-  body.querySelector("#cu-tpl-reset")?.addEventListener("click", () => {
+  body.querySelector("#cu-tpl-reset")?.addEventListener("click", async () => {
+    const ok = await confirmAction({
+      title: "استعادة القالب الافتراضي",
+      message: "هل أنت متأكد من تجاهل التعديلات الحالية واستعادة نص القالب الافتراضي؟",
+      confirmText: "نعم، استعادة",
+      cancelText: "تراجع",
+      danger: true
+    });
+    if (!ok) return;
     const t = FALLBACK_TEMPLATES[state.tplEditKey];
     state.tplDraft = { key: state.tplEditKey, label: t.label, subject: t.subject, body: t.body };
+    showToast("تمت استعادة نص القالب الافتراضي.", "info", 2200);
     renderTemplatesTab(body, container, ctx);
     refreshIcons(body);
   });
@@ -1814,9 +1834,18 @@ function renderInternalAlertsTab(body, container, ctx) {
     });
     renderInternalAlertsTab(body, container, ctx);
   });
-  body.querySelectorAll("[data-cu-ia-del]").forEach((btn) => btn.addEventListener("click", () => {
+  body.querySelectorAll("[data-cu-ia-del]").forEach((btn) => btn.addEventListener("click", async () => {
+    const ok = await confirmAction({
+      title: "حذف مستلم التنبيه",
+      message: "هل أنت متأكد من إزالة هذا المستلم من قائمة التنبيهات الداخلية؟",
+      confirmText: "نعم، إزالة",
+      cancelText: "تراجع",
+      danger: true
+    });
+    if (!ok) return;
     syncDraft();
     state.iaDraft.splice(Number(btn.getAttribute("data-cu-ia-del")), 1);
+    showToast("أُزيل المستلم من المسودة. اضغط حفظ لاعتماد التغيير.", "info", 2800);
     renderInternalAlertsTab(body, container, ctx);
   }));
   body.querySelector("#cu-ia-save")?.addEventListener("click", async (ev) => {
@@ -1876,7 +1905,15 @@ function renderInternalAlertsTab(body, container, ctx) {
     }
   }));
   body.querySelectorAll("[data-cu-ia-ack]").forEach((btn) => btn.addEventListener("click", async () => {
+    const ok = await confirmAction({
+      title: "إغلاق التنبيه الداخلي",
+      message: "هل أنت متأكد من إغلاق هذا التنبيه كمراجع؟",
+      confirmText: "نعم، إغلاق",
+      cancelText: "تراجع"
+    });
+    if (!ok) return;
     btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     try {
       await bridgeFetch("/notifications/internal-alerts/ack", {
         method: "POST", body: { alertId: btn.getAttribute("data-cu-ia-ack") }
@@ -1886,14 +1923,24 @@ function renderInternalAlertsTab(body, container, ctx) {
       if (state.status?.internalAlerts) {
         state.status.internalAlerts.unresolved = state.internalAlerts?.unresolved || 0;
       }
+      showToast("تم إغلاق التنبيه.", "success");
       renderInternalAlertsTab(body, container, ctx);
     } catch (err) {
       showToast(err.message || "تعذر إغلاق الإشعار.", "danger");
       btn.disabled = false;
+      btn.removeAttribute("aria-busy");
     }
   }));
   body.querySelectorAll("[data-cu-ia-retry]").forEach((btn) => btn.addEventListener("click", async () => {
+    const ok = await confirmAction({
+      title: "إعادة إرسال التنبيه",
+      message: "هل أنت متأكد من إعادة محاولة إرسال بريد التنبيه الداخلي؟",
+      confirmText: "نعم، إعادة الإرسال",
+      cancelText: "تراجع"
+    });
+    if (!ok) return;
     btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     try {
       const result = await bridgeFetch("/notifications/internal-alerts/retry", {
         method: "POST", body: { logId: btn.getAttribute("data-cu-ia-retry") }
@@ -1906,6 +1953,7 @@ function renderInternalAlertsTab(body, container, ctx) {
     } catch (err) {
       showToast(err.message || "تعذرت إعادة المحاولة.", "danger");
       btn.disabled = false;
+      btn.removeAttribute("aria-busy");
     }
   }));
   refreshIcons(body);
