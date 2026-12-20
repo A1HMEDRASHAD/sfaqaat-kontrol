@@ -409,7 +409,7 @@ function openDistributorModal(dp, container, ctx) {
         <div class="form-group"><label class="form-label">الدولة *</label><input type="text" id="dp-country" class="form-control" value="${escapeHtml(dp?.country || "")}" placeholder="مثال: السعودية، مصر، اليمن..." /></div>
         <div class="form-group"><label class="form-label">المنطقة / المدينة *</label><input type="text" id="dp-region" class="form-control" value="${escapeHtml(dp?.region || "")}" placeholder="مثال: الرياض، جدة، القاهرة..." /></div>
         <div class="form-group"><label class="form-label">رقم التواصل (اختياري)</label><input type="tel" id="dp-phone" class="form-control ltr-text" value="${escapeHtml(dp?.phone || "")}" /></div>
-        <div class="form-group"><label class="form-label">رابط الموقع على خرائط Google Maps</label><input type="url" id="dp-maps" class="form-control ltr-text" value="${escapeHtml(dp?.mapsUrl || "")}" placeholder="https://maps.app.goo.gl/..." /></div>
+        <div class="form-group"><label class="form-label">موقع نقطة التوزيع على الخريطة</label><div class="input-action-row is-wrap"><input type="url" id="dp-maps" class="form-control ltr-text" value="${escapeHtml(dp?.mapsUrl || "")}" placeholder="الصق الرابط أو اضغط تحديد موقعي..." /><button type="button" id="btn-dp-gps" class="btn btn-ghost"><i data-lucide="locate-fixed"></i><span>تحديد موقعي الحالي</span></button></div><small id="dp-gps-st" class="text-muted">${dp?.lat != null && dp?.lng != null ? `الإحداثيات المحفوظة: <span class="ltr-text">${dp.lat}, ${dp.lng}</span>` : "بضغطة واحدة نلتقط الإحداثيات الحالية."}</small></div>
         <div class="form-group full-span"><label class="form-label">العنوان التفصيلي وساعات العمل</label><textarea id="dp-addr" class="form-control">${escapeHtml(dp?.address || "")}</textarea></div>
         <div class="form-group full-span"><label class="check-pill"><input type="checkbox" id="dp-active" ${dp?.active !== false ? "checked" : ""} /><span>إظهار نقطة التوزيع في الموقع العام</span></label></div>
       </div>
@@ -421,6 +421,23 @@ function openDistributorModal(dp, container, ctx) {
   });
 
   document.getElementById("btn-dp-cancel").onclick = closeModal;
+  let dpCoords = { lat: dp?.lat ?? null, lng: dp?.lng ?? null };
+  document.getElementById("btn-dp-gps").onclick = async (e) => {
+    const btn = e.currentTarget, st = document.getElementById("dp-gps-st");
+    btn.disabled = true; btn.setAttribute("aria-busy", "true");
+    st.textContent = "جاري التقاط الموقع الحالي... اسمح بإذن الموقع إن طلبه الجهاز.";
+    try {
+      if (!navigator.geolocation) throw new Error("المتصفح لا يدعم تحديد الموقع؛ الصق رابط الخريطة يدوياً.");
+      const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
+      dpCoords = { lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) };
+      document.getElementById("dp-maps").value = `https://maps.google.com/?q=${dpCoords.lat},${dpCoords.lng}`;
+      st.innerHTML = `<span style="color:var(--success);font-weight:700;">تم تحديد الموقع: <span class="ltr-text">${dpCoords.lat}, ${dpCoords.lng}</span></span>`;
+    } catch (err) {
+      st.textContent = err?.code === 1 ? "رفضت إذن الموقع؛ اسمح به من إعدادات المتصفح أو الصق الرابط يدوياً."
+        : err?.code === 3 ? "انتهت مهلة تحديد الموقع؛ تأكد من GPS وحاول مجدداً أو الصق الرابط يدوياً."
+        : (err?.message || "تعذر تحديد الموقع؛ الصق رابط الخريطة يدوياً.");
+    } finally { btn.disabled = false; btn.removeAttribute("aria-busy"); }
+  };
   document.getElementById("btn-dp-save").onclick = async () => {
     if (isEdit ? !can("events.edit") : !can("events.create")) {
       return showToast(isEdit ? "لا صلاحية تعديل نقاط التوزيع." : "لا صلاحية إضافة نقاط التوزيع.", "warning");
@@ -435,7 +452,7 @@ function openDistributorModal(dp, container, ctx) {
       country,
       region,
       phone: document.getElementById("dp-phone").value.trim(),
-      mapsUrl: safeUrl(document.getElementById("dp-maps").value.trim()),
+      mapsUrl: safeUrl(document.getElementById("dp-maps").value.trim()), lat: dpCoords.lat, lng: dpCoords.lng,
       address: document.getElementById("dp-addr").value.trim(),
       active: document.getElementById("dp-active").checked,
       updatedAt: serverTimestamp()
