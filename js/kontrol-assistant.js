@@ -31,7 +31,7 @@ style.textContent = `
 .ka-msg{max-width:88%;padding:10px 14px;border-radius:18px;line-height:1.7;font-size:.9rem;white-space:pre-line;overflow-wrap:anywhere;color:var(--sfq-ink,#211417)}
 .ka-msg.bot{align-self:flex-start;background:var(--sfq-surface,#FFFFFF);border:1px solid var(--sfq-border,rgba(33,20,23,.10));border-start-start-radius:6px}
 .ka-msg.me{align-self:flex-end;background:linear-gradient(135deg,#C4324B,#A3243A);color:#FFF8F4;border-start-end-radius:6px}
-.ka-act{align-self:flex-start;min-height:44px;border:1px solid var(--brand-border,rgba(196,50,75,.32));background:var(--brand-soft,rgba(196,50,75,.08));color:var(--brand-500,#C4324B);border-radius:9999px;padding:8px 16px;font-weight:700;cursor:pointer;font-family:inherit;max-width:100%;overflow-wrap:break-word}
+.ka-approval{align-self:flex-start;max-width:92%;padding:12px;border:1.5px solid var(--brand-500,#C4324B);border-radius:16px;background:var(--brand-soft,rgba(196,50,75,.08));display:flex;flex-direction:column;gap:4px}.ka-approval small{color:var(--text-secondary,#5E4A4F)}.ka-act{align-self:flex-start;min-height:44px;border:1px solid var(--brand-border,rgba(196,50,75,.32));background:var(--brand-soft,rgba(196,50,75,.08));color:var(--brand-500,#C4324B);border-radius:9999px;padding:8px 16px;font-weight:700;cursor:pointer;font-family:inherit;max-width:100%;overflow-wrap:break-word}
 .ka-act:focus-visible{outline:2px solid var(--brand-500,#C4324B);outline-offset:2px}
 .ka-form{display:flex;gap:8px;padding:10px 12px;background:var(--sfq-surface,#FFFFFF);border-top:1px solid var(--sfq-border,rgba(33,20,23,.10))}
 .ka-form input{flex:1;min-width:0;min-height:44px;border:1px solid var(--sfq-border,rgba(33,20,23,.16));border-radius:9999px;padding:10px 16px;background:var(--sfq-bg,#FBF7F2);color:var(--sfq-ink,#211417);font-family:inherit}
@@ -73,6 +73,12 @@ function add(text, who = "bot") {
   d.className = `ka-msg ${who}`; d.textContent = text;
   msgs.append(d); msgs.scrollTop = msgs.scrollHeight;
   return d;
+}
+function approvalCard(title, lines) {
+  const d = document.createElement("div"); d.className = "ka-approval";
+  const b = document.createElement("b"); b.textContent = title; d.append(b);
+  for (const line of lines || []) { const sm = document.createElement("small"); sm.textContent = line; d.append(sm); }
+  msgs.append(d); msgs.scrollTop = msgs.scrollHeight;
 }
 function actionBtn(label, fn) {
   const b = document.createElement("button");
@@ -118,10 +124,11 @@ async function handle(question) {
   // تبديل ميزة: للمطور وحده، وبزر تأكيد
   const fi = featureIntent(question, FEATURE_CATALOG);
   if (fi) {
-    if (!isDeveloper()) { add("هذا خارج صلاحيتك الحالية، راجع الإدارة."); return; }
+    if (!isDeveloper()) { add(`لا أقدر أنفّذ تبديل «${fi.label}» بحسابك: السبب أن مفاتيح الميزات صلاحية مطور فقط (features.toggle) ويتحقق منها الخادم، ودورك الحالي ${access.roleLabel || access.role || "موظف"}. أقدر أدلّك على مكانها أو أساعدك في أي إجراء ضمن صلاحيتك، واطلب التبديل من المطور إن احتجته.`); return; }
     if (flag(fi.key) === fi.on) { add(`ميزة «${fi.label}» ${fi.on ? "مفعّلة" : "مطفأة"} أصلاً.`); return; }
-    add(`سأ${fi.on ? "فعّل" : "طفئ"} ميزة «${fi.label}» فوراً. أكّد التنفيذ:`);
-    actionBtn(fi.on ? "تفعيل الآن" : "إطفاء الآن", async () => {
+    approvalCard(`بطاقة موافقة: ${fi.on ? "تفعيل" : "إطفاء"} ميزة «${fi.label}»؟`,
+      [`الحالة الحالية: ${flag(fi.key) ? "مفعّلة" : "مطفأة"} ← الجديدة: ${fi.on ? "مفعّلة" : "مطفأة"}`, "يتحقق الخادم من صلاحية المطور، ويُسجَّل التنفيذ في سجل التدقيق باسمك."]);
+    actionBtn(fi.on ? "موافق، فعّل الآن" : "موافق، أطفئ الآن", async () => {
       await setFeatureFlag(fi.key, fi.on);
       await logAudit("assistant_feature_toggle", "feature", fi.key, `${fi.on ? "تفعيل" : "إطفاء"} ${fi.label} عبر مساعد الكنترول`).catch(() => {});
       add(`تم ${fi.on ? "تفعيل" : "إطفاء"} «${fi.label}».`);
@@ -129,13 +136,18 @@ async function handle(question) {
     return;
   }
   const { best, forbiddenHit } = matchKnowledge(question, access, can);
-  if (!best && forbiddenHit) { add("هذا خارج صلاحيتك الحالية، راجع الإدارة."); return; }
+  if (!best && forbiddenHit) {
+    const ai = await askAi(question, access);
+    add(ai || "هذا الجزء تحديداً يحتاج صلاحية أعلى، فلا أقدر أعرض تفاصيله. لكن أقدر أساعدك في البدائل المتاحة لك أو أدلّك على من يملك الصلاحية، وقل لي وش تحتاج بالضبط.");
+    return;
+  }
   if (best) {
     add(best.how);
     if (best.scope === "store" || !best.route) {
       actionBtn("افتح المتجر العام", async () => { window.open("https://safaqatkitabiya.com" + (best.storePath || "/"), "_blank", "noopener"); });
     } else {
-      actionBtn(`خذني إلى «${best.title}»`, async () => {
+      approvalCard(`بطاقة موافقة: أنقلك إلى «${best.title}»؟`, ["هذا القسم ضمن صلاحيتك الحالية."]);
+      actionBtn(`موافق، خذني إلى «${best.title}»`, async () => {
         if (!navigate(best.route)) add("افتحها من الشريط السفلي: " + best.title);
         else { closePanel(); }
       });
@@ -147,7 +159,7 @@ async function handle(question) {
     return;
   }
   const ai = await askAi(question, access);
-  add(ai || "لم أفهم قصدك تماماً؛ جرّب صيغة أخرى مثل: كيف أضيف كتاب؟ وين أغيّر رقم الواتساب؟ كيف أصرف راتب؟");
+  add(ai || `فهمت عليك جزئياً. حدّد لي أكثر عن «${question.slice(0, 60)}» — هل تقصد إعداداً، كتاباً، طلباً، أم سؤالاً عاماً؟ وأمشي معك خطوة بخطوة.`);
 }
 
 function openPanel() {
