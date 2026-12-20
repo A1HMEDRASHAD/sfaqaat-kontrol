@@ -47,4 +47,11 @@ assert.match(css, /button\[aria-busy="true"\]/);
 assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, "balanced braces");
 assert.ok(!/#C62828|#8E1414|#9B1C1C/i.test(css), "no old red palette");
 
+
+// بحث الجوال: احتواء كامل داخل الشاشة، لا قص ولا اتساع خارج الجهاز
+assert.ok(css.includes("بحث الجوال أحمد 2026-12-20"), "mobile search containment layer");
+assert.match(css, /\.search-page\{[^}]*overflow-x:clip/);
+assert.match(css, /\.search-quick-grid\{[^}]*repeat\(2,minmax\(0,1fr\)\)/);
+assert.match(css, /\.search-overlay-results[^{]*\{display:block;width:100%;max-width:100%;min-width:0/);
+
 console.log("kontrol search page OK");
