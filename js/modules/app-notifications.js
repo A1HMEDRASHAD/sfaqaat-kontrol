@@ -116,20 +116,20 @@ function logHtml() {
   if (rows.length === 0) {
     return `<p class="text-muted">${state.log.length ? "لا نتائج مطابقة في السجل." : "لا إشعارات مرسلة بعد في السجل."}</p>`;
   }
-  return `<div class="data-table-wrap"><table class="data-table">
+  return `<div class="data-table-wrap"><table class="data-table data-table-responsive">
     <thead><tr><th>التاريخ</th><th>الإشعار</th><th>النوع</th><th>الحالة</th><th>وصل/فشل</th><th>بواسطة</th></tr></thead>
     <tbody>${rows.map((e) => {
       const meta = appSendStatusMeta(e.status);
       return `<tr>
-        <td>${e.createdAt ? formatDateArabic(e.createdAt) : "—"}</td>
-        <td>${e.imageUrl ? `<img src="${escapeHtml(e.imageUrl)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;vertical-align:middle;margin-inline-end:6px;" />` : ""}
+        <td data-label="التاريخ">${e.createdAt ? formatDateArabic(e.createdAt) : "—"}</td>
+        <td class="cell-primary" data-label="الإشعار">${e.imageUrl ? `<img src="${escapeHtml(e.imageUrl)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;vertical-align:middle;margin-inline-end:6px;" />` : ""}
           <strong>${escapeHtml(e.title)}</strong><br><small class="text-muted">${escapeHtml(e.body)}</small>
           ${e.url ? `<br><small dir="ltr">${escapeHtml(e.url)}</small>` : ""}
           ${e.error ? `<br><small style="color:var(--danger);">${escapeHtml(e.error)}</small>` : ""}</td>
-        <td>${e.kind === "new_book" ? "كتاب جديد" : "عام"}</td>
-        <td><span class="badge ${meta.cls}">${escapeHtml(meta.label)}</span></td>
-        <td>${e.sentCount === null ? "—" : e.sentCount.toLocaleString("en-US")} / ${e.failedCount === null ? "—" : e.failedCount.toLocaleString("en-US")}</td>
-        <td>${escapeHtml(e.actorEmail || "—")}</td>
+        <td data-label="النوع">${e.kind === "new_book" ? "كتاب جديد" : "عام"}</td>
+        <td data-label="الحالة"><span class="badge ${meta.cls}">${escapeHtml(meta.label)}</span></td>
+        <td data-label="وصل/فشل">${e.sentCount === null ? "—" : e.sentCount.toLocaleString("en-US")} / ${e.failedCount === null ? "—" : e.failedCount.toLocaleString("en-US")}</td>
+        <td class="cell-wide" data-label="بواسطة">${escapeHtml(e.actorEmail || "—")}</td>
       </tr>`;
     }).join("")}</tbody></table></div>`;
 }

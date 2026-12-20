@@ -1706,14 +1706,14 @@ function renderInternalAlertsTab(body, container, ctx) {
           ${data.recipientsSource === "default" ? `<small>افتراضياً إدارة الدار والمطور حتى تحفظ قائمتك.</small>` : ""}</div>
       </div>
       ${providers.length ? `
-        <div class="data-table-wrap"><table class="data-table cu-log-table">
+        <div class="data-table-wrap"><table class="data-table data-table-responsive cu-log-table">
           <thead><tr><th>مزود البريد المجاني</th><th>اليوم</th><th>هذا الشهر</th><th>الحالة</th></tr></thead>
           <tbody>${providers.map((pr) => `
             <tr>
-              <td><strong>${escapeHtml(EMAIL_PROVIDER_NAMES[pr.id] || pr.id)}</strong></td>
-              <td>${pr.usage ? `${pr.usage.dayCount}${pr.usage.dailyLimit ? ` / ${pr.usage.dailyLimit}` : ""}` : "—"}</td>
-              <td>${pr.usage ? `${pr.usage.monthCount}${pr.usage.monthlyLimit ? ` / ${pr.usage.monthlyLimit}` : ""}` : "—"}</td>
-              <td>${pr.available
+              <td class="cell-primary" data-label="مزود البريد المجاني"><strong>${escapeHtml(EMAIL_PROVIDER_NAMES[pr.id] || pr.id)}</strong></td>
+              <td data-label="اليوم">${pr.usage ? `${pr.usage.dayCount}${pr.usage.dailyLimit ? ` / ${pr.usage.dailyLimit}` : ""}` : "—"}</td>
+              <td data-label="هذا الشهر">${pr.usage ? `${pr.usage.monthCount}${pr.usage.monthlyLimit ? ` / ${pr.usage.monthlyLimit}` : ""}` : "—"}</td>
+              <td class="cell-wide" data-label="الحالة">${pr.available
                 ? (pr.usage?.exhausted
                   ? `<span class="badge badge-warning">الحصة مستنفدة — طابور</span>`
                   : `<span class="badge badge-success">متاح</span>`)
@@ -1734,25 +1734,28 @@ function renderInternalAlertsTab(body, container, ctx) {
       </div>
       ${canEdit ? "" : `<p class="form-hint">عرض فقط؛ التحرير يحتاج صلاحية «تحرير مستلمي التنبيهات الداخلية» وإرسال الاختبار يحتاج صلاحيته.</p>`}
       ${draft.length === 0 ? `<div class="empty-state"><i data-lucide="inbox"></i><p>لا مستلمين؛ إشعارات الكنترول تظهر أدناه على أي حال. أضف بريد الموظف المسؤول.</p></div>` : `
-      <div class="data-table-wrap"><table class="data-table cu-ia-table">
-        <thead><tr><th>الاسم</th><th>البريد</th>${events.map((e) => `<th>${escapeHtml(e.label)}</th>`).join("")}<th>مفعّل</th><th></th></tr></thead>
+      <div class="data-table-wrap"><table class="data-table data-table-responsive cu-ia-table">
+        <thead><tr><th>الاسم</th><th>البريد</th>${events.map((e) => `<th>${escapeHtml(e.label)}</th>`).join("")}<th>مفعّل</th><th>إجراءات</th></tr></thead>
         <tbody>
-          ${draft.map((r, i) => `
+          ${draft.map((r, i) => {
+            const hasIaActions = (canTest && Boolean(r.email)) || canEdit;
+            return `
             <tr data-cu-ia-row="${i}">
-              <td><input type="text" class="form-control" data-cu-ia-field="name" value="${escapeHtml(r.name || "")}" ${canEdit ? "" : "disabled"} placeholder="اسم الموظف" /></td>
-              <td><input type="email" class="form-control ltr-text" data-cu-ia-field="email" value="${escapeHtml(r.email || "")}" ${canEdit ? "" : "disabled"} placeholder="staff@example.com" /></td>
+              <td class="cell-wide" data-label="الاسم"><input type="text" class="form-control" data-cu-ia-field="name" value="${escapeHtml(r.name || "")}" ${canEdit ? "" : "disabled"} placeholder="اسم الموظف" /></td>
+              <td class="cell-wide" data-label="البريد"><input type="email" class="form-control ltr-text" data-cu-ia-field="email" value="${escapeHtml(r.email || "")}" ${canEdit ? "" : "disabled"} placeholder="staff@example.com" /></td>
               ${events.map((e) => `
-                <td><label class="switch-control" aria-label="${escapeHtml(e.label)}">
+                <td class="cell-switch" data-label="${escapeHtml(e.label)}"><label class="switch-control" aria-label="${escapeHtml(e.label)}">
                   <input type="checkbox" data-cu-ia-event="${e.id}" ${r.events?.[e.id] ? "checked" : ""} ${canEdit ? "" : "disabled"} />
                   <span class="switch-slider"></span></label></td>`).join("")}
-              <td><label class="switch-control" aria-label="مفعّل">
+              <td class="cell-switch" data-label="مفعّل"><label class="switch-control" aria-label="مفعّل">
                 <input type="checkbox" data-cu-ia-field="enabled" ${r.enabled ? "checked" : ""} ${canEdit ? "" : "disabled"} />
                 <span class="switch-slider"></span></label></td>
-              <td><div class="cu-actions-row" style="margin:0;">
+              <td class="cell-actions${hasIaActions ? "" : " is-empty"}" data-label="إجراءات"><div class="table-actions is-wrap">
                 ${canTest && r.email ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-ia-test="${i}"><i data-lucide="flask-conical"></i><span>اختبار</span></button>` : ""}
                 ${canEdit ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-ia-del="${i}"><i data-lucide="trash-2"></i><span>حذف</span></button>` : ""}
               </div></td>
-            </tr>`).join("")}
+            </tr>`;
+          }).join("")}
         </tbody></table></div>`}
       ${data.recipientsUpdatedAt ? `<p class="form-hint">آخر حفظ: ${escapeHtml(formatDateArabic(data.recipientsUpdatedAt))}${data.recipientsUpdatedBy ? ` بواسطة <span class="ltr-text">${escapeHtml(data.recipientsUpdatedBy)}</span>` : ""}.</p>` : ""}
     </section>
@@ -1760,20 +1763,20 @@ function renderInternalAlertsTab(body, container, ctx) {
     <section class="glass-card section-card">
       <h4 class="section-title"><i data-lucide="bell"></i><span>إشعارات الكنترول</span></h4>
       ${alerts.length === 0 ? `<div class="empty-state"><i data-lucide="inbox"></i><p>لا تنبيهات داخلية بعد؛ أول طلب/دفع/اشتراك سيظهر هنا فوراً حتى بلا بريد.</p></div>` : `
-      <div class="data-table-wrap"><table class="data-table cu-log-table">
-        <thead><tr><th>الوقت</th><th>الحدث</th><th>الطلب</th><th>الإجمالي</th><th>البريد</th><th>الحالة</th><th></th></tr></thead>
+      <div class="data-table-wrap"><table class="data-table data-table-responsive cu-log-table">
+        <thead><tr><th>الوقت</th><th>الحدث</th><th>الطلب</th><th>الإجمالي</th><th>البريد</th><th>الحالة</th><th>إجراءات</th></tr></thead>
         <tbody>
           ${alerts.map((a) => `
             <tr>
-              <td>${formatDateArabic(a.createdAt)}</td>
-              <td><strong>${escapeHtml(INTERNAL_EVENT_LABELS[a.event] || a.event || "")}</strong>${a.packageName ? `<br /><small class="text-muted">${escapeHtml(a.packageName)}</small>` : ""}</td>
-              <td><span class="ltr-text">${escapeHtml(a.orderNumber || a.orderId || "")}</span></td>
-              <td>${a.total !== null && a.total !== undefined ? escapeHtml(formatCurrency(a.total, currencyLabel(a.currency || "EGP"))) : "—"}</td>
-              <td><small>أُرسل ${Number(a.emailSummary?.sent || 0)} · طابور ${Number(a.emailSummary?.queued_provider || 0)} · فشل ${Number(a.emailSummary?.failed || 0)}</small></td>
-              <td>${a.resolved
+              <td data-label="الوقت">${formatDateArabic(a.createdAt)}</td>
+              <td class="cell-primary" data-label="الحدث"><strong>${escapeHtml(INTERNAL_EVENT_LABELS[a.event] || a.event || "")}</strong>${a.packageName ? `<br /><small class="text-muted">${escapeHtml(a.packageName)}</small>` : ""}</td>
+              <td data-label="الطلب"><span class="ltr-text">${escapeHtml(a.orderNumber || a.orderId || "")}</span></td>
+              <td data-label="الإجمالي">${a.total !== null && a.total !== undefined ? escapeHtml(formatCurrency(a.total, currencyLabel(a.currency || "EGP"))) : "—"}</td>
+              <td class="cell-wide" data-label="البريد"><small>أُرسل ${Number(a.emailSummary?.sent || 0)} · طابور ${Number(a.emailSummary?.queued_provider || 0)} · فشل ${Number(a.emailSummary?.failed || 0)}</small></td>
+              <td data-label="الحالة">${a.resolved
                 ? `<span class="badge badge-neutral">مغلق${a.resolvedBy ? ` — ${escapeHtml(a.resolvedBy)}` : ""}</span>`
                 : `<span class="badge badge-warning">جديد</span>`}</td>
-              <td><div class="cu-actions-row" style="margin:0;">
+              <td class="cell-actions" data-label="إجراءات"><div class="table-actions is-wrap">
                 <button type="button" class="btn btn-ghost btn-sm" data-cu-ia-open="${escapeHtml(a.orderId || "")}" data-cu-ia-kind="${escapeHtml(a.kind || "order")}"><i data-lucide="external-link"></i><span>فتح الطلب</span></button>
                 ${canEdit && !a.resolved ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-ia-ack="${escapeHtml(a.id)}"><i data-lucide="check"></i><span>إغلاق</span></button>` : ""}
               </div></td>
@@ -1784,20 +1787,23 @@ function renderInternalAlertsTab(body, container, ctx) {
     <section class="glass-card section-card">
       <h4 class="section-title"><i data-lucide="scroll-text"></i><span>سجل بريد التنبيهات</span></h4>
       ${log.length === 0 ? `<div class="empty-state"><i data-lucide="inbox"></i><p>لا إدخالات بعد.</p></div>` : `
-      <div class="data-table-wrap"><table class="data-table cu-log-table">
-        <thead><tr><th>الوقت</th><th>الحدث</th><th>الطلب</th><th>المستلم</th><th>الحالة</th><th>المزود/الخطأ</th><th></th></tr></thead>
+      <div class="data-table-wrap"><table class="data-table data-table-responsive cu-log-table">
+        <thead><tr><th>الوقت</th><th>الحدث</th><th>الطلب</th><th>المستلم</th><th>الحالة</th><th>المزود/الخطأ</th><th>إجراءات</th></tr></thead>
         <tbody>
-          ${log.map((l) => `
+          ${log.map((l) => {
+            const canRetryLog = (l.status === "queued_provider" || l.status === "failed") && (canEdit || can("notifications.log"));
+            return `
             <tr>
-              <td>${formatDateArabic(l.createdAt)}</td>
-              <td>${escapeHtml(INTERNAL_EVENT_LABELS[l.event] || l.event || "")}</td>
-              <td><span class="ltr-text">${escapeHtml(l.orderNumber || l.orderId || "")}</span></td>
-              <td><small class="ltr-text">${escapeHtml(l.recipientMasked || "—")}</small></td>
-              <td>${sendStatusBadge(l.status)}</td>
-              <td><small class="text-muted">${escapeHtml(EMAIL_PROVIDER_NAMES[l.provider] || l.provider || "")}${l.error ? ` — ${escapeHtml(l.error)}` : ""} · محاولات ${Number(l.attempts || 0)}</small></td>
-              <td>${(l.status === "queued_provider" || l.status === "failed") && (canEdit || can("notifications.log"))
-                ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-ia-retry="${escapeHtml(l.id)}"><i data-lucide="rotate-ccw"></i><span>إعادة محاولة</span></button>` : ""}</td>
-            </tr>`).join("")}
+              <td data-label="الوقت">${formatDateArabic(l.createdAt)}</td>
+              <td class="cell-primary" data-label="الحدث"><strong>${escapeHtml(INTERNAL_EVENT_LABELS[l.event] || l.event || "")}</strong></td>
+              <td data-label="الطلب"><span class="ltr-text">${escapeHtml(l.orderNumber || l.orderId || "")}</span></td>
+              <td data-label="المستلم"><small class="ltr-text">${escapeHtml(l.recipientMasked || "—")}</small></td>
+              <td data-label="الحالة">${sendStatusBadge(l.status)}</td>
+              <td class="cell-wide" data-label="المزود/الخطأ"><small class="text-muted">${escapeHtml(EMAIL_PROVIDER_NAMES[l.provider] || l.provider || "")}${l.error ? ` — ${escapeHtml(l.error)}` : ""} · محاولات ${Number(l.attempts || 0)}</small></td>
+              <td class="cell-actions${canRetryLog ? "" : " is-empty"}" data-label="إجراءات">${canRetryLog
+                ? `<div class="table-actions"><button type="button" class="btn btn-ghost btn-sm" data-cu-ia-retry="${escapeHtml(l.id)}"><i data-lucide="rotate-ccw"></i><span>إعادة محاولة</span></button></div>` : ""}</td>
+            </tr>`;
+          }).join("")}
         </tbody></table></div>`}
     </section>
   `;
@@ -2035,7 +2041,7 @@ function renderSettingsTab(body, container, ctx) {
       <h4 class="section-title"><i data-lucide="grid-3x3"></i><span>مصفوفة الأحداث التلقائية × القنوات</span></h4>
       <p class="form-hint">عند تغير حالة الطلب أو الدفع أو الاشتراك يُرسل الحدث المفعّل عبر قنواته المحددة متى كانت مفاتيح القنوات مفعّلة والمزود مهيأً، مع احترام تفضيلات العميل؛ غير ذلك يُحفظ في الطابور أو لا يُرسل تلقائياً. الإرسال اليدوي من تبويب الإرسال لا يتأثر بهذه المصفوفة.</p>
       <div class="data-table-wrap">
-        <table class="data-table cu-matrix">
+        <table class="data-table data-table-responsive cu-matrix">
           <thead><tr><th>الحدث</th><th>مفعّل تلقائياً</th><th>بريد</th><th>واتساب يدوي</th></tr></thead>
           <tbody>
             ${TEMPLATE_KEYS.map((key) => {
@@ -2047,8 +2053,8 @@ function renderSettingsTab(body, container, ctx) {
                   <span class="switch-slider"></span>
                 </label>`;
               return `<tr>
-                <td><strong>${escapeHtml(state.templates?.[key]?.label || TEMPLATE_LABELS[key])}</strong><br /><small class="text-muted ltr-text">${key}</small></td>
-                <td>${cell("enabled")}</td><td>${cell("email")}</td><td><small class="text-muted">زر يدوي في تبويب الإرسال</small></td>
+                <td class="cell-primary" data-label="الحدث"><strong>${escapeHtml(state.templates?.[key]?.label || TEMPLATE_LABELS[key])}</strong><br /><small class="text-muted ltr-text">${key}</small></td>
+                <td class="cell-switch" data-label="مفعّل تلقائياً">${cell("enabled")}</td><td class="cell-switch" data-label="بريد">${cell("email")}</td><td class="cell-wide" data-label="واتساب يدوي"><small class="text-muted">زر يدوي في تبويب الإرسال</small></td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -2200,21 +2206,21 @@ function renderLogTab(body, container, ctx) {
         <div class="empty-state"><i data-lucide="inbox"></i><p>لا إدخالات مطابقة في السجل.</p></div>
       ` : `
         <div class="data-table-wrap">
-          <table class="data-table cu-log-table">
-            <thead><tr><th>الوقت</th><th>النوع/الفاتورة</th><th>القناة</th><th>القالب</th><th>الحالة</th><th>أرسله</th><th>الخطأ</th><th></th></tr></thead>
+          <table class="data-table data-table-responsive cu-log-table">
+            <thead><tr><th>الوقت</th><th>النوع/الفاتورة</th><th>القناة</th><th>القالب</th><th>الحالة</th><th>أرسله</th><th>الخطأ</th><th>إجراءات</th></tr></thead>
             <tbody>
               ${entries.map((e) => {
                 const retryable = (e.status === "failed" || e.status === "queued_provider" || e.status === "queued" || e.status === "saved") &&
                   e.channel === "email" && canSendChannel("email");
                 return `<tr>
-                  <td>${formatDateArabic(e.createdAt)}</td>
-                  <td>${escapeHtml(KIND_LABELS[e.kind] || e.kind || "")}<br /><small class="text-muted ltr-text">${escapeHtml(e.invoiceNumber || e.orderId || "")}</small></td>
-                  <td><i data-lucide="${CHANNEL_ICONS[e.channel] || "send"}"></i> ${escapeHtml(CHANNEL_LABELS[e.channel] || e.channel || "")}</td>
-                  <td>${escapeHtml(state.templates?.[e.templateKey]?.label || TEMPLATE_LABELS[e.templateKey] || INTERNAL_EVENT_LABELS[e.templateKey] || e.templateKey || "")}</td>
-                  <td>${sendStatusBadge(e.status)}</td>
-                  <td><small class="ltr-text">${escapeHtml(e.sentBy || "—")}</small></td>
-                  <td><small class="text-muted">${escapeHtml(e.error || "—")}</small></td>
-                  <td>${retryable ? `<button type="button" class="btn btn-ghost btn-sm" data-cu-retry="${escapeHtml(e.id)}"><i data-lucide="rotate-ccw"></i><span>إعادة محاولة</span></button>` : ""}</td>
+                  <td data-label="الوقت">${formatDateArabic(e.createdAt)}</td>
+                  <td class="cell-primary" data-label="النوع/الفاتورة"><strong>${escapeHtml(KIND_LABELS[e.kind] || e.kind || "")}</strong><br /><small class="text-muted ltr-text">${escapeHtml(e.invoiceNumber || e.orderId || "")}</small></td>
+                  <td data-label="القناة"><i data-lucide="${CHANNEL_ICONS[e.channel] || "send"}"></i> ${escapeHtml(CHANNEL_LABELS[e.channel] || e.channel || "")}</td>
+                  <td data-label="القالب">${escapeHtml(state.templates?.[e.templateKey]?.label || TEMPLATE_LABELS[e.templateKey] || INTERNAL_EVENT_LABELS[e.templateKey] || e.templateKey || "")}</td>
+                  <td data-label="الحالة">${sendStatusBadge(e.status)}</td>
+                  <td data-label="أرسله"><small class="ltr-text">${escapeHtml(e.sentBy || "—")}</small></td>
+                  <td class="cell-wide" data-label="الخطأ"><small class="text-muted">${escapeHtml(e.error || "—")}</small></td>
+                  <td class="cell-actions${retryable ? "" : " is-empty"}" data-label="إجراءات">${retryable ? `<div class="table-actions"><button type="button" class="btn btn-ghost btn-sm" data-cu-retry="${escapeHtml(e.id)}"><i data-lucide="rotate-ccw"></i><span>إعادة محاولة</span></button></div>` : ""}</td>
                 </tr>`;
               }).join("")}
             </tbody>

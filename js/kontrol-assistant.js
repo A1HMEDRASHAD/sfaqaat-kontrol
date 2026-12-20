@@ -37,7 +37,7 @@ style.textContent = `
 .ka-form input{flex:1;min-width:0;min-height:44px;border:1px solid var(--sfq-border,rgba(33,20,23,.16));border-radius:9999px;padding:10px 16px;background:var(--sfq-bg,#FBF7F2);color:var(--sfq-ink,#211417);font-family:inherit}
 .ka-form input:focus-visible{outline:2px solid var(--brand-500,#C4324B);outline-offset:1px}
 .ka-ava{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid var(--sfq-surface,#fff);flex-shrink:0}.ka-head{display:flex;align-items:center;gap:10px}.ka-head .ka-ava{width:46px;height:46px;border-color:var(--brand-border,rgba(196,50,75,.35))}
-.ka-form button{min-height:44px;border:0;border-radius:9999px;padding:10px 18px;background:var(--brand-500,#C4324B);color:#FFF8F4;font-weight:700;cursor:pointer;font-family:inherit;flex-shrink:0}
+.ka-form button{min-height:44px;border:0;border-radius:9999px;padding:10px 18px;background:var(--brand-500,#C4324B);color:#FFF8F4;font-weight:700;cursor:pointer;font-family:inherit;flex-shrink:0;white-space:nowrap}
 .ka-form button:focus-visible{outline:2px solid var(--brand-500,#C4324B);outline-offset:2px}`;
 document.head.append(style);
 const btn = document.createElement("button");

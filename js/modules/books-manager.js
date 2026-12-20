@@ -529,11 +529,11 @@ function openBookWizardModal(book, container, ctx) {
         <div class="form-group full-span">
           <label class="form-label">المؤلف * (بحث ذكي أو إنشاء فوري)</label>
           <div class="input-with-action">
-            <div style="position:relative;flex:1;">
+            <div style="position:relative;flex:1 1 0%;min-width:0;">
               <input type="text" id="bk-author-search" class="form-control" value="${escapeHtml(selectedAuthorName)}" placeholder="اكتب حرفين للبحث في المؤلفين..." autocomplete="off" />
               <div id="bk-author-dropdown" class="smart-dropdown hidden"></div>
             </div>
-            <button type="button" id="btn-quick-author" class="btn btn-primary btn-sm" title="إنشاء مؤلف جديد">
+            <button type="button" id="btn-quick-author" class="btn btn-primary btn-sm" title="إنشاء مؤلف جديد" aria-label="إنشاء مؤلف جديد">
               <i data-lucide="plus"></i>
             </button>
           </div>
@@ -566,7 +566,7 @@ function openBookWizardModal(book, container, ctx) {
         <div class="form-group full-span">
           <label class="form-label">الهاشتاجات (بحث واقتراح ذكي من الهاشتاجات المسجلة)</label>
           <div class="input-with-action">
-            <div style="position:relative;flex:1;">
+            <div style="position:relative;flex:1 1 0%;min-width:0;">
               <input type="text" id="bk-tag-input" class="form-control" placeholder="اكتب هاشتاجاً لاختياره أو اضغط + لإضافته..." autocomplete="off" />
               <div id="bk-tag-dropdown" class="smart-dropdown hidden"></div>
             </div>
@@ -1366,16 +1366,15 @@ function renderAccessoriesList(container, ctx) {
 
   container.innerHTML = `
     <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="input-action-row is-wrap">
         <input
           type="search"
           id="acc-smart-filter"
           class="form-control"
-          style="flex:1;min-width:200px;"
           placeholder="بحث بالاسم، الوصف، التصنيف، أو الهاشتاج..."
           value="${escapeHtml(state.accSearchQuery)}"
         />
-        <select id="acc-sort" class="form-control" style="width:auto;" aria-label="فرز الإكسسوارات">
+        <select id="acc-sort" class="form-control" style="flex:0 0 auto;width:auto;max-width:100%;" aria-label="فرز الإكسسوارات">
           ${ACCESSORY_SORTS.map((s) => `<option value="${s.key}" ${state.accSort === s.key ? "selected" : ""}>${s.label}</option>`).join("")}
         </select>
       </div>

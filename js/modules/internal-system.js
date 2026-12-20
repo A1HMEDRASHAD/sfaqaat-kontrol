@@ -219,24 +219,30 @@ function renderInventory() {
         value="${escapeHtml(state.invSearch)}" />
     </div>
     <section class="glass-card section-card">
-      <div class="data-table-wrap"><table class="data-table">
-        <thead><tr><th>الكتاب</th><th>المتوفر</th><th>محجوز</th><th>قابل للبيع</th><th>حد التنبيه</th><th>إجراء</th></tr></thead>
+      <div class="data-table-wrap"><table class="data-table data-table-responsive inv-table">
+        <thead><tr><th>الكتاب</th><th>المتوفر</th><th>محجوز</th><th>قابل للبيع</th><th>حد التنبيه</th><th>إجراءات</th></tr></thead>
         <tbody>
           ${rows.map((r) => `
             <tr>
-              <td><strong>${escapeHtml(r.book.title || "كتاب")}</strong><br><small class="text-muted">${escapeHtml(r.book.authorName || "")}${r.initialized ? "" : " • بلا جرد"}</small></td>
-              <td>${r.initialized
-                ? `${r.onHand} ${isLowStock(r) ? `<span class="badge badge-danger">منخفض</span>` : ""}`
-                : `—<br><small class="text-muted">معلن بالكتاب: ${r.declaredStock} (غير مجرود)</small>`}</td>
-              <td>${r.initialized ? r.reserved : "—"}</td>
-              <td>${r.initialized ? availableQty(r) : "—"}</td>
-              <td>${r.reorderLevel || "—"}</td>
-              <td>
-                ${can("inventory.receive") || can("inventory.adjust")
-                  ? `<button type="button" class="btn btn-ghost btn-sm" data-inv-move="${escapeHtml(r.book.id)}">حركة</button>` : ""}
-                <button type="button" class="btn btn-ghost btn-sm" data-inv-history="${escapeHtml(r.book.id)}">السجل</button>
+              <td class="cell-primary" data-label="الكتاب"><strong>${escapeHtml(r.book.title || "كتاب")}</strong><br><small class="text-muted">${escapeHtml(r.book.authorName || "")}${r.initialized ? "" : " • بلا جرد"}</small></td>
+              ${r.initialized ? `
+              <td data-label="المتوفر">${r.onHand} ${isLowStock(r) ? `<span class="badge badge-danger">منخفض</span>` : ""}</td>
+              <td data-label="محجوز">${r.reserved}</td>
+              <td data-label="قابل للبيع">${availableQty(r)}</td>
+              ` : `
+              <td class="cell-wide" data-label="المتوفر">بلا جرد بعد <small class="text-muted">(معلن بالكتاب: ${r.declaredStock} — غير مجرود)</small></td>
+              <td data-label="محجوز">—</td>
+              <td data-label="قابل للبيع">—</td>
+              `}
+              <td data-label="حد التنبيه">${r.reorderLevel || "—"}</td>
+              <td class="cell-actions" data-label="إجراءات">
+                <div class="table-actions">
+                  ${can("inventory.receive") || can("inventory.adjust")
+                    ? `<button type="button" class="btn btn-ghost btn-sm" data-inv-move="${escapeHtml(r.book.id)}">حركة</button>` : ""}
+                  <button type="button" class="btn btn-ghost btn-sm" data-inv-history="${escapeHtml(r.book.id)}">السجل</button>
+                </div>
               </td>
-            </tr>`).join("") || `<tr><td colspan="6" class="text-muted">لا نتائج.</td></tr>`}
+            </tr>`).join("") || `<tr><td colspan="6" class="table-empty-cell text-muted">لا نتائج.</td></tr>`}
         </tbody>
       </table></div>
     </section>
@@ -307,14 +313,14 @@ function bindInventory(container, ctx) {
         icon: "history",
         bodyHtml: moves.length === 0
           ? `<p class="text-muted">لا حركات مسجلة بعد. الحركات سجل لا يُعدَّل؛ التصحيح بحركة عكسية.</p>`
-          : `<div class="data-table-wrap"><table class="data-table">
+          : `<div class="data-table-wrap"><table class="data-table data-table-responsive">
               <thead><tr><th>التاريخ</th><th>النوع</th><th>الكمية</th><th>ملاحظة</th><th>بواسطة</th></tr></thead>
               <tbody>${moves.map((m) => `
-                <tr><td>${formatDateArabic(m.createdAt)}</td>
-                <td>${STOCK_MOVEMENT_TYPES[m.type] || escapeHtml(m.type || "")}</td>
-                <td>${safeNumber(m.qty) > 0 ? "+" : ""}${safeNumber(m.qty)}</td>
-                <td>${escapeHtml(m.note || "—")}</td>
-                <td>${escapeHtml(m.actorEmail || "")}</td></tr>`).join("")}
+                <tr><td class="cell-primary" data-label="التاريخ">${formatDateArabic(m.createdAt)}</td>
+                <td data-label="النوع">${STOCK_MOVEMENT_TYPES[m.type] || escapeHtml(m.type || "")}</td>
+                <td data-label="الكمية">${safeNumber(m.qty) > 0 ? "+" : ""}${safeNumber(m.qty)}</td>
+                <td class="cell-wide" data-label="ملاحظة">${escapeHtml(m.note || "—")}</td>
+                <td class="cell-wide" data-label="بواسطة">${escapeHtml(m.actorEmail || "—")}</td></tr>`).join("")}
               </tbody></table></div>`,
         footerHtml: `<button type="button" class="btn btn-ghost" id="btn-hist-close">إغلاق</button>`
       });
@@ -478,8 +484,8 @@ function renderAccounting() {
       محاسبة مبسطة لإدارة الدار وتقاريرها، ليست محاسبة ضريبية رسمية؛ تُصدَّر للمحاسب.
       العملة المعروضة من إعدادات المتجر (${escapeHtml(currency)}) وقرار عملة المحاسبة وعمولة المؤلفين بانتظار أحمد.
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px;">
-      <div class="form-group" style="margin:0;">
+    <div class="toolbar-filter-row">
+      <div class="form-group">
         <label class="form-label">الشهر</label>
         <input type="month" id="acc-month" class="form-control" value="${escapeHtml(state.month)}" />
       </div>
@@ -504,22 +510,27 @@ function renderAccounting() {
       <div class="info-tile"><small>قيود (${escapeHtml(c.currency)})</small><strong>${c.count}</strong></div>
     </div>`).join("")}
     <section class="glass-card section-card" style="margin-bottom:14px;">
-      <div class="data-table-wrap"><table class="data-table">
-        <thead><tr><th>التاريخ</th><th>الحساب</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th><th>بواسطة</th><th></th></tr></thead>
+      <div class="data-table-wrap"><table class="data-table data-table-responsive">
+        <thead><tr><th>التاريخ</th><th>الحساب</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th><th>بواسطة</th><th>إجراءات</th></tr></thead>
         <tbody>
-          ${entries.map((e) => `
+          ${entries.map((e) => {
+            const canAct = can("accounting.edit_entry") && (!locked || isDeveloper());
+            return `
             <tr>
-              <td>${escapeHtml(e.date || "")}</td>
-              <td>${escapeHtml(accountName(e.accountCode))}</td>
-              <td><span class="badge ${e.type === "income" ? "badge-success" : e.type === "expense" ? "badge-danger" : "badge-neutral"}">
+              <td data-label="التاريخ">${escapeHtml(e.date || "")}</td>
+              <td class="cell-primary" data-label="الحساب"><strong>${escapeHtml(accountName(e.accountCode))}</strong></td>
+              <td data-label="النوع"><span class="badge ${e.type === "income" ? "badge-success" : e.type === "expense" ? "badge-danger" : "badge-neutral"}">
                 ${e.type === "income" ? "دخل" : e.type === "expense" ? "مصروف" : "تحويل"}</span></td>
-              <td>${safeNumber(e.amount).toLocaleString("en-US")} ${escapeHtml(e.currency || currency)}</td>
-              <td>${escapeHtml(e.note || "—")}</td>
-              <td>${escapeHtml(e.actorEmail || "")}</td>
-              <td>${can("accounting.edit_entry") && (!locked || isDeveloper())
-                ? `<button type="button" class="btn btn-ghost btn-sm" data-acc-edit="${escapeHtml(e.id)}">تعديل</button>
-                   <button type="button" class="icon-only-btn" style="color:var(--danger);" data-acc-del="${escapeHtml(e.id)}" aria-label="حذف القيد"><i data-lucide="trash-2"></i></button>` : ""}</td>
-            </tr>`).join("") || `<tr><td colspan="7" class="text-muted">لا قيود في هذا الشهر.</td></tr>`}
+              <td data-label="المبلغ">${safeNumber(e.amount).toLocaleString("en-US")} ${escapeHtml(e.currency || currency)}</td>
+              <td class="cell-wide" data-label="ملاحظة">${escapeHtml(e.note || "—")}</td>
+              <td class="cell-wide" data-label="بواسطة">${escapeHtml(e.actorEmail || "—")}</td>
+              <td class="cell-actions${canAct ? "" : " is-empty"}" data-label="إجراءات">${canAct
+                ? `<div class="table-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" data-acc-edit="${escapeHtml(e.id)}">تعديل</button>
+                    <button type="button" class="icon-only-btn" style="color:var(--danger);" data-acc-del="${escapeHtml(e.id)}" aria-label="حذف القيد"><i data-lucide="trash-2"></i></button>
+                  </div>` : ""}</td>
+            </tr>`;
+          }).join("") || `<tr><td colspan="7" class="table-empty-cell text-muted">لا قيود في هذا الشهر.</td></tr>`}
         </tbody>
       </table></div>
     </section>
@@ -531,13 +542,17 @@ function renderAccounting() {
       </div>
       ${state.accounts.length === 0
         ? `<p class="text-muted">لم تُهيَّأ الشجرة بعد؛ القيود تستخدم الحسابات الجاهزة افتراضياً حتى التهيئة.</p>`
-        : `<div class="data-table-wrap"><table class="data-table">
-            <thead><tr><th>الرمز</th><th>الحساب</th><th>النوع</th><th>الحالة</th><th></th></tr></thead>
-            <tbody>${[...state.accounts].sort((a, b) => String(a.code).localeCompare(String(b.code))).map((a) => `
-              <tr><td dir="ltr">${escapeHtml(a.code)}</td><td>${escapeHtml(a.name || "")}</td>
-              <td>${{ income: "دخل", expense: "مصروف", asset: "أصل", liability: "التزام" }[a.type] || escapeHtml(a.type || "")}</td>
-              <td>${a.active === false ? "معطّل" : "نشط"}</td>
-              <td>${can("accounting.manage_accounts") ? `<button type="button" class="btn btn-ghost btn-sm" data-acc-account-edit="${escapeHtml(a.code)}">تعديل</button>` : ""}</td></tr>`).join("")}
+        : `<div class="data-table-wrap"><table class="data-table data-table-responsive">
+            <thead><tr><th>الرمز</th><th>الحساب</th><th>النوع</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+            <tbody>${[...state.accounts].sort((a, b) => String(a.code).localeCompare(String(b.code))).map((a) => {
+              const canEditAcc = can("accounting.manage_accounts");
+              return `
+              <tr><td data-label="الرمز" dir="ltr">${escapeHtml(a.code)}</td>
+              <td class="cell-primary" data-label="الحساب"><strong>${escapeHtml(a.name || "")}</strong></td>
+              <td data-label="النوع">${{ income: "دخل", expense: "مصروف", asset: "أصل", liability: "التزام" }[a.type] || escapeHtml(a.type || "")}</td>
+              <td data-label="الحالة">${a.active === false ? "معطّل" : "نشط"}</td>
+              <td class="cell-actions${canEditAcc ? "" : " is-empty"}" data-label="إجراءات">${canEditAcc ? `<div class="table-actions"><button type="button" class="btn btn-ghost btn-sm" data-acc-account-edit="${escapeHtml(a.code)}">تعديل</button></div>` : ""}</td></tr>`;
+            }).join("")}
             </tbody></table></div>`}
     </section>
     ${can("accounting.view_reports") ? `
@@ -545,7 +560,7 @@ function renderAccounting() {
         <h3 class="section-title" style="margin-bottom:10px;"><i data-lucide="feather"></i><span>مستحقات المؤلفين التقديرية</span></h3>
         ${royalties.length === 0
           ? `<p class="text-muted">تظهر هنا متى حُددت نسبة عمولة (royaltyPercent) على الكتب ووُجدت طلبات عليها. النسبة الافتراضية قرار أحمد لم يُحسم بعد.</p>`
-          : `<div class="data-table-wrap"><table class="data-table">
+          : `<div class="data-table-wrap"><table class="data-table data-table-compact">
               <thead><tr><th>المؤلف</th><th>المستحق التقديري</th></tr></thead>
               <tbody>${royalties.map((r) => `<tr><td>${escapeHtml(r.author)}</td><td>${r.due.toLocaleString("en-US")} ${escapeHtml(currency)}</td></tr>`).join("")}</tbody>
             </table></div>`}
@@ -1023,15 +1038,15 @@ function openEmployeeModal(emp, container, ctx) {
       icon: "receipt-text",
       bodyHtml: pays.length === 0
         ? `<p class="text-muted">لا رواتب مسجلة بعد.</p>`
-        : `<div class="data-table-wrap"><table class="data-table">
+        : `<div class="data-table-wrap"><table class="data-table data-table-responsive">
             <thead><tr><th>الشهر</th><th>الأساسي</th><th>بدلات</th><th>خصومات</th><th>غياب</th><th>الصافي</th><th>بواسطة</th></tr></thead>
-            <tbody>${pays.map((x) => `<tr><td>${escapeHtml(x.period || "")}</td>
-              <td>${safeNumber(x.baseSalary ?? x.amount).toLocaleString("en-US")}</td>
-              <td>${safeNumber(x.allowances).toLocaleString("en-US")}</td>
-              <td>${safeNumber(x.deductions).toLocaleString("en-US")}</td>
-              <td>${safeNumber(x.absentDays)} يوم</td>
-              <td><strong>${safeNumber(x.net ?? x.amount).toLocaleString("en-US")}</strong></td>
-              <td>${escapeHtml(x.actorEmail || "")}</td></tr>`).join("")}</tbody></table></div>
+            <tbody>${pays.map((x) => `<tr><td class="cell-primary" data-label="الشهر"><strong>${escapeHtml(x.period || "")}</strong></td>
+              <td data-label="الأساسي">${safeNumber(x.baseSalary ?? x.amount).toLocaleString("en-US")}</td>
+              <td data-label="بدلات">${safeNumber(x.allowances).toLocaleString("en-US")}</td>
+              <td data-label="خصومات">${safeNumber(x.deductions).toLocaleString("en-US")}</td>
+              <td data-label="غياب">${safeNumber(x.absentDays)} يوم</td>
+              <td data-label="الصافي"><strong>${safeNumber(x.net ?? x.amount).toLocaleString("en-US")}</strong></td>
+              <td class="cell-wide" data-label="بواسطة">${escapeHtml(x.actorEmail || "—")}</td></tr>`).join("")}</tbody></table></div>
            <p class="form-hint">الإجمالي المسجل: ${pays.reduce((sum, x) => sum + safeNumber(x.net ?? x.amount), 0).toLocaleString("en-US")}</p>`,
       footerHtml: `${can("employees.export") && pays.length ? `<button type="button" class="btn btn-ghost" id="btn-sal-export">تصدير CSV</button>` : ""}
         <button type="button" class="btn btn-primary" id="btn-sal-close">إغلاق</button>`
@@ -1207,8 +1222,8 @@ function renderAttendance() {
   const decided = state.leaves.filter((l) => l.status !== "pending").slice(0, 20);
   const summary = attendanceSummary(state.attendance, state.attMonth);
   return `
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
-    <div class="form-group" style="margin:0;"><label class="form-label">شهر الملخص</label>
+  <div class="toolbar-filter-row">
+    <div class="form-group"><label class="form-label">شهر الملخص</label>
       <input type="month" id="att-month" class="form-control" value="${escapeHtml(state.attMonth)}" /></div>
     ${can("attendance.record") ? `<button class="btn btn-primary btn-sm" id="btn-att-new"><i data-lucide="calendar-check"></i><span>تسجيل حضور/غياب</span></button>` : ""}
     ${can("attendance.request_leave") ? `<button class="btn btn-ghost btn-sm" id="btn-leave-new"><i data-lucide="palmtree"></i><span>طلب إجازة</span></button>` : ""}
@@ -1222,10 +1237,10 @@ function renderAttendance() {
   </div>
   ${summary.byEmployee.length ? `<section class="glass-card section-card" style="margin-bottom:14px;">
     <h3>ملخص الشهر لكل موظف</h3>
-    <div class="data-table-wrap"><table class="data-table">
+    <div class="data-table-wrap"><table class="data-table data-table-responsive">
       <thead><tr><th>الموظف</th><th>حاضر</th><th>متأخر</th><th>غائب</th><th>إجازة</th></tr></thead>
-      <tbody>${summary.byEmployee.map((r) => `<tr><td>${escapeHtml(empName(r.employeeId))}</td>
-        <td>${r.present}</td><td>${r.late}</td><td>${r.absent}</td><td>${r.leave}</td></tr>`).join("")}
+      <tbody>${summary.byEmployee.map((r) => `<tr><td class="cell-primary" data-label="الموظف"><strong>${escapeHtml(empName(r.employeeId))}</strong></td>
+        <td data-label="حاضر">${r.present}</td><td data-label="متأخر">${r.late}</td><td data-label="غائب">${r.absent}</td><td data-label="إجازة">${r.leave}</td></tr>`).join("")}
       </tbody></table></div></section>` : ""}
   ${pending.length ? `<div class="glass-card section-card"><h3>طلبات إجازة بانتظار الاعتماد (${pending.length})</h3>
     ${pending.map((l) => `<div class="slim-card glass-card"><div class="slim-body">
@@ -1515,8 +1530,8 @@ function renderReports() {
   const r = currentReport();
   const card = (t, v, sub = "") => `<div class="glass-card section-card"><h3>${t}</h3><p style="font-size:1.5rem;font-weight:800">${v}</p><small>${sub}</small></div>`;
   const truncated = (state.repOrders || []).length >= 300 || (state.repEntries || []).length >= 500;
-  return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
-    <div class="form-group" style="margin:0;"><label class="form-label">فترة الطلبات والمالية (فارغ = الكل المحمّل)</label>
+  return `<div class="toolbar-filter-row">
+    <div class="form-group"><label class="form-label">فترة الطلبات والمالية (فارغ = الكل المحمّل)</label>
       <input type="month" id="rep-month" class="form-control" value="${escapeHtml(state.repMonth)}" /></div>
     ${state.repMonth ? `<button class="btn btn-ghost btn-sm" id="btn-rep-all">كل الفترات</button>` : ""}
     ${can("reports.export") ? `<button class="btn btn-primary btn-sm" id="btn-rep-csv"><i data-lucide="download"></i><span>تصدير تقرير CSV</span></button>` : ""}

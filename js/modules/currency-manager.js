@@ -139,11 +139,11 @@ function previewHtml(preview) {
           <strong>${r.affected} من ${r.scanned} — ${r.totalBefore} ← ${r.totalAfter}</strong></div>`).join("")}
     </div>
     ${sampleRows.length ? `
-    <div class="table-wrap" style="margin-top:12px;"><table class="data-table">
+    <div class="table-wrap" style="margin-top:12px;"><table class="data-table data-table-responsive">
       <thead><tr><th>النطاق</th><th>العنصر</th><th>قبل</th><th>بعد</th></tr></thead>
       <tbody>${sampleRows.map((x) => `
-        <tr><td>${escapeHtml(x.scope)}</td><td>${escapeHtml(x.title || x.id)}</td>
-        <td>${escapeHtml(fmt(x.before))}</td><td>${escapeHtml(fmt(x.after))}</td></tr>`).join("")}
+        <tr><td data-label="النطاق">${escapeHtml(x.scope)}</td><td class="cell-primary" data-label="العنصر"><strong>${escapeHtml(x.title || x.id)}</strong></td>
+        <td data-label="قبل">${escapeHtml(fmt(x.before))}</td><td data-label="بعد">${escapeHtml(fmt(x.after))}</td></tr>`).join("")}
       </tbody></table></div>` : ""}
     ${preview.ok ? `
     <div style="display:flex;justify-content:flex-end;margin-top:12px;">

@@ -141,31 +141,34 @@ function paint(container, ctx) {
 
     <section class="glass-card section-card">
       <div class="data-table-wrap">
-        <table class="data-table">
+        <table class="data-table data-table-responsive">
           <thead><tr>
-            <th></th><th>المنطقة</th><th>السعر</th><th>المدة</th><th>الحالة</th><th>إجراءات</th>
+            <th>تحديد</th><th>المنطقة</th><th>السعر</th><th>المدة</th><th>الحالة</th><th>إجراءات</th>
           </tr></thead>
           <tbody>
-          ${rows.map((z) => `
+          ${rows.map((z) => {
+            const hasActions = canEdit() || canDelete();
+            return `
             <tr>
-              <td>${canEdit() ? `<input type="checkbox" data-ship-sel="${escapeHtml(z.id)}" ${selected.has(z.id) ? "checked" : ""} aria-label="اختيار ${escapeHtml(z.name)}" />` : ""}</td>
-              <td><strong>${escapeHtml(z.city || z.region)}</strong>
+              <td class="${canEdit() ? "cell-check" : "cell-actions is-empty"}" data-label="تحديد">${canEdit() ? `<input type="checkbox" data-ship-sel="${escapeHtml(z.id)}" ${selected.has(z.id) ? "checked" : ""} aria-label="اختيار ${escapeHtml(z.name)}" />` : ""}</td>
+              <td class="cell-primary" data-label="المنطقة"><strong>${escapeHtml(z.city || z.region)}</strong>
                 <br /><small class="text-muted">${escapeHtml([z.country, z.region].filter(Boolean).join(" — "))}${z.note ? ` • ${escapeHtml(z.note)}` : ""}</small></td>
-              <td>${isConfigured(z)
+              <td data-label="السعر">${isConfigured(z)
                 ? `<strong class="tabular-nums">${z.price}</strong>${z.freeAbove !== null ? `<br /><small class="text-muted">مجاني فوق ${z.freeAbove}</small>` : ""}`
                 : `<span class="badge badge-warning">غير مضبوط</span>`}</td>
-              <td>${z.etaDaysMin !== null || z.etaDaysMax !== null
+              <td data-label="المدة">${z.etaDaysMin !== null || z.etaDaysMax !== null
                 ? `${z.etaDaysMin ?? "؟"}–${z.etaDaysMax ?? "؟"} يوم` : `<small class="text-muted">غير مضبوطة</small>`}</td>
-              <td>${z.blocked ? `<span class="badge badge-danger">ممنوعة</span>`
+              <td data-label="الحالة">${z.blocked ? `<span class="badge badge-danger">ممنوعة</span>`
                 : z.enabled ? `<span class="badge badge-success">مفعّلة</span>`
                 : `<span class="badge badge-neutral">موقوفة</span>`}</td>
-              <td><div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <td class="cell-actions${hasActions ? "" : " is-empty"}" data-label="إجراءات"><div class="table-actions is-wrap">
                 ${canEdit() ? `<button type="button" class="btn btn-ghost btn-sm" data-ship-edit="${escapeHtml(z.id)}" ${loaded ? "" : "disabled"}><i data-lucide="pencil"></i><span>تعديل</span></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-ship-toggle="${escapeHtml(z.id)}" ${loaded ? "" : "disabled"}>${z.enabled ? "إيقاف" : "تفعيل"}</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-ship-block="${escapeHtml(z.id)}" ${loaded ? "" : "disabled"}>${z.blocked ? "رفع المنع" : "منع"}</button>` : ""}
                 ${canDelete() ? `<button type="button" class="btn btn-danger btn-sm" data-ship-del="${escapeHtml(z.id)}" ${loaded ? "" : "disabled"}><i data-lucide="trash-2"></i><span>حذف</span></button>` : ""}
               </div></td>
-            </tr>`).join("") || `<tr><td colspan="6"><div class="empty-state"><p>لا مناطق مطابقة للفلترة.</p></div></td></tr>`}
+            </tr>`;
+          }).join("") || `<tr><td colspan="6" class="table-empty-cell"><div class="empty-state"><p>لا مناطق مطابقة للفلترة.</p></div></td></tr>`}
           </tbody>
         </table>
       </div>
