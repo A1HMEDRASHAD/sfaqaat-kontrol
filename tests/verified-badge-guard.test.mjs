@@ -24,7 +24,7 @@ test("guard: no OR verification anywhere in kontrol js", () => {
 
 test("guard: authors manager gates badge strictly and save never auto-verifies from email", () => {
   const src = readFileSync("js/modules/authors-manager.js", "utf8");
-  assert.match(src, /author\.isVerified === true &&\s*String\(author\.linkedEmail \|\| ""\)\.trim\(\) !== ""/);
+  assert.match(src, /author\.isVerified === true &&\s*\(String\(author\.linkedEmail \|\| ""\)\.trim\(\) !== "" \|\| author\.hasLinkedEmail === true\)/);
   assert.match(src, /const verified = isStrictlyVerifiedAuthor\(a\);/);
   assert.match(src, /const verified = isStrictlyVerifiedAuthor\(au\);/);
   assert.match(src, /isVerified: document\.getElementById\("au-verified"\)\.checked === true,/);
@@ -34,7 +34,7 @@ test("guard: authors manager gates badge strictly and save never auto-verifies f
 
 test("guard: books manager never labels email-only author as verified", () => {
   const src = readFileSync("js/modules/books-manager.js", "utf8");
-  assert.match(src, /a\.isVerified === true && String\(a\.linkedEmail \|\| ""\)\.trim\(\) !== "" \? `موثّق:/);
+  assert.match(src, /a\.isVerified === true && \(String\(a\.linkedEmail \|\| ""\)\.trim\(\) !== "" \|\| a\.hasLinkedEmail === true\) \? `موثّق:/);
 });
 
 test("guard: crimson badge shape matches the store", () => {

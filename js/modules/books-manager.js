@@ -20,7 +20,7 @@ import {
   refreshCatalogViaBridge,
   saveBookPrivateViaBridge,
   fetchBookPrivateViaBridge,
-  deleteBookPrivateViaBridge
+  deleteBookPrivateViaBridge, fetchAuthorsPrivateViaBridge
 } from "../core/bridge-client.js";
 import { can, logAudit } from "../core/permissions.js";
 import { AppStore, loadCategoriesAndTags, registerTagsToIndex } from "../core/store.js";
@@ -143,12 +143,13 @@ export async function render(container, ctx = {}) {
 async function loadInitialData(force = false) {
   if (!force && state.books.length > 0 && state.authors.length > 0 && state.accessoriesLoaded) return;
 
-  const [booksSnap, authorsSnap, accSnap] = await Promise.all([
+  const [booksSnap, authorsSnap, accSnap, privateEmails] = await Promise.all([
     getDocs(query(collection(db, "books"), orderBy("createdAt", "desc"), limit(PAGE_SIZE))).catch(() =>
       getDocs(query(collection(db, "books"), limit(PAGE_SIZE)))
     ),
     getDocs(query(collection(db, "authors"), limit(300))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "accessories"), limit(200))).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "accessories"), limit(200))).catch(() => ({ docs: [] })),
+    fetchAuthorsPrivateViaBridge().catch(() => ({}))
   ]);
 
   state.books = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -156,7 +157,10 @@ async function loadInitialData(force = false) {
   state.hasMoreBooks = booksSnap.docs.length === PAGE_SIZE;
 
   state.authors = authorsSnap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
+    .map((d) => ({ id: d.id, ...d.data(),
+      linkedEmail: privateEmails[d.id] || d.data().linkedEmail || "",
+      hasLinkedEmail: Boolean(privateEmails[d.id] || d.data().linkedEmail) ||
+        d.data().hasLinkedEmail === true }))
     .sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
 
   state.accessories = accSnap.docs
@@ -822,7 +826,7 @@ function openBookWizardModal(book, container, ctx) {
     dropdownEl: authorDrop,
     getItems: () => state.authors.map((a) => ({
       title: a.name,
-      subtitle: a.isVerified === true && String(a.linkedEmail || "").trim() !== "" ? `موثّق: ${a.linkedEmail}` : a.linkedEmail ? `مرتبط: ${a.linkedEmail}` : "مؤلف مسجل",
+      subtitle: a.isVerified === true && (String(a.linkedEmail || "").trim() !== "" || a.hasLinkedEmail === true) ? `موثّق: ${a.linkedEmail}` : a.linkedEmail ? `مرتبط: ${a.linkedEmail}` : "مؤلف مسجل",
       image: authorAvatarSrc(a),
       raw: a
     })),
@@ -1213,7 +1217,7 @@ function openQuickAuthorSubModal(prefillName, onCreated) {
       avatarKey,
       bannerUrl: "",
       bannerKey: "",
-      linkedEmail: "",
+      hasLinkedEmail: false,
       isVerified: false,
       socialLinks: {},
       followersCount: 0,

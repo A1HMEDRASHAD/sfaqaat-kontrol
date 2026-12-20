@@ -331,3 +331,17 @@ export async function fetchBookPrivateViaBridge(bookId) {
 export async function deleteBookPrivateViaBridge(bookId) {
   return await authorizedFetch(`/admin/books-private/${encodeURIComponent(bookId)}`, { method: "DELETE" });
 }
+
+/** بريد المؤلفين المرتبط من authors_private عند الجسر (صلاحية authors.*). */
+export async function fetchAuthorsPrivateViaBridge() {
+  const data = await authorizedFetch("/admin/authors-private", { method: "GET" });
+  return data.emails || {};
+}
+export async function saveAuthorPrivateViaBridge({ authorId, linkedEmail = "", isVerified } = {}) {
+  return await authorizedFetch("/admin/authors-private", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ authorId, linkedEmail: linkedEmail || "",
+      ...(typeof isVerified === "boolean" ? { isVerified } : {}) })
+  });
+}

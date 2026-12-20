@@ -16,7 +16,7 @@ import {
   uploadToBridge,
   deleteFromBridge,
   saveBookPrivateViaBridge,
-  fetchBookPrivateViaBridge
+  fetchBookPrivateViaBridge, fetchAuthorsPrivateViaBridge, saveAuthorPrivateViaBridge
 } from "../core/bridge-client.js";
 import { can, logAudit } from "../core/permissions.js";
 import { planAuthorLinkFix } from "../core/author-link-fix.js";
@@ -39,7 +39,7 @@ function isStrictlyVerifiedAuthor(author) {
   return Boolean(
     author &&
     author.isVerified === true &&
-    String(author.linkedEmail || "").trim() !== ""
+    (String(author.linkedEmail || "").trim() !== "" || author.hasLinkedEmail === true)
   );
 }
 function verifiedBadgeHtml() {
@@ -74,12 +74,17 @@ export async function render(container, ctx = {}) {
 }
 
 async function loadAuthorsData() {
-  const [aSnap, bSnap] = await Promise.all([
+  const [aSnap, bSnap, privateEmails] = await Promise.all([
     getDocs(query(collection(db, "authors"), limit(300))),
-    getDocs(query(collection(db, "books"), limit(500)))
+    getDocs(query(collection(db, "books"), limit(500))),
+    // قيمة البريد من authors_private عند الجسر؛ العام يحمل العلم فقط
+    fetchAuthorsPrivateViaBridge().catch(() => ({}))
   ]);
   authorsList = aSnap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
+    .map((d) => ({ id: d.id, ...d.data(),
+      linkedEmail: privateEmails[d.id] || d.data().linkedEmail || "",
+      hasLinkedEmail: Boolean(privateEmails[d.id] || d.data().linkedEmail) ||
+        d.data().hasLinkedEmail === true }))
     .sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
   booksList = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
   // حساب عدد الكتب لكل مؤلف بمرور واحد O(M) بدلاً من filter داخل حلقة العرض O(N*M)
@@ -116,7 +121,7 @@ async function applyAuthorLinkFix(container, ctx) {
     for (const name of plan.createNames) {
       const ref = await addDoc(collection(db, "authors"), {
         name, bio: "", avatarUrl: "", bannerUrl: "", avatarKey: "", bannerKey: "",
-        linkedEmail: "", isVerified: false, followersCount: 0, socialLinks: {},
+        hasLinkedEmail: false, isVerified: false, followersCount: 0, socialLinks: {},
         createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       });
       idByName.set(name, ref.id);
@@ -488,7 +493,7 @@ function openAuthorModal(author, container, ctx) {
     const payload = {
       name,
       gender: document.getElementById("au-gender").value || inferGenderFromName(name),
-      linkedEmail,
+      hasLinkedEmail: linkedEmail !== "",
       isVerified: document.getElementById("au-verified").checked === true,
       bio: document.getElementById("au-bio").value.trim(),
       avatarUrl: safeUrl(avatarUrl),
@@ -508,6 +513,8 @@ function openAuthorModal(author, container, ctx) {
     let privateSyncTotal = 0;
     if (isEdit) {
       await updateDoc(doc(db, "authors", author.id), payload);
+      await saveAuthorPrivateViaBridge({ authorId: author.id, linkedEmail,
+        isVerified: payload.isVerified });
       if (author.avatarKey && author.avatarKey !== avatarKey) await deleteFromBridge(author.avatarKey).catch(() => {});
       if (author.bannerKey && author.bannerKey !== bannerKey) await deleteFromBridge(author.bannerKey).catch(() => {});
       const nameChanged = (author.name || "") !== name;
@@ -549,6 +556,8 @@ function openAuthorModal(author, container, ctx) {
       await logAudit("update_author", "author", author.id, `تحديث المؤلف ${name}`);
     } else {
       const ref = await addDoc(collection(db, "authors"), { ...payload, followersCount: 0, createdAt: serverTimestamp() });
+      await saveAuthorPrivateViaBridge({ authorId: ref.id, linkedEmail,
+        isVerified: payload.isVerified });
       selectedAuthorId = ref.id;
       await logAudit("create_author", "author", ref.id, `إضافة مؤلف ${name}`);
     }
