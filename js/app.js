@@ -687,6 +687,49 @@ function closeSearchPage() {
   navigateTo(lastNonSearchView || "home");
 }
 
+function bindHorizontalCapsuleDrag(container) {
+  if (!container) return;
+  container.querySelectorAll(".search-filter-row, .search-chips-scroll, .ss-authors, .ss-books").forEach((strip) => {
+    if (strip.dataset.dragScrollBound === "1") return;
+    strip.dataset.dragScrollBound = "1";
+    let isDown = false;
+    let startX = 0;
+    let startScroll = 0;
+    let moved = false;
+    strip.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      isDown = true;
+      moved = false;
+      startX = e.clientX;
+      startScroll = strip.scrollLeft;
+    });
+    strip.addEventListener("pointermove", (e) => {
+      if (!isDown) return;
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 5) {
+        moved = true;
+        strip.classList.add("is-dragging");
+      }
+      if (moved) strip.scrollLeft = startScroll - dx;
+    });
+    const endDrag = () => {
+      if (!isDown) return;
+      isDown = false;
+      strip.classList.remove("is-dragging");
+    };
+    strip.addEventListener("pointerup", endDrag);
+    strip.addEventListener("pointercancel", endDrag);
+    strip.addEventListener("pointerleave", endDrag);
+    strip.addEventListener("click", (e) => {
+      if (moved) {
+        e.preventDefault();
+        e.stopPropagation();
+        moved = false;
+      }
+    }, true);
+  });
+}
+
 async function renderSearchPage(ctx = {}) {
   if (!els.searchPage) return;
   activeGroupId = "search";
@@ -714,6 +757,8 @@ async function renderSearchPage(ctx = {}) {
   els.searchPage.classList.remove("hidden");
   syncKontrolSearchUrl();
   syncKontrolSearchControlsUI();
+  refreshIcons(els.searchPage);
+  bindHorizontalCapsuleDrag(els.searchPage);
   renderSmartSearchResults();
   window.scrollTo({ top: 0, behavior: "auto" });
   requestAnimationFrame(() => els.searchInput.focus({ preventScroll: true }));
@@ -742,41 +787,53 @@ function renderSmartSearchResults() {
       for (const st of group.subtabs) {
         let allowed = false;
         try { allowed = st.allowed(); } catch (_) { allowed = false; }
-        if (allowed && quickSections.length < 8) quickSections.push(st);
+        if (allowed && quickSections.length < 8) quickSections.push({ ...st, groupLabel: group.label });
       }
     }
     els.searchResults.innerHTML = `
       <div class="search-empty-panel">
-        <p class="search-hint-line">
-          <i data-lucide="sparkles" style="width:16px;height:16px;color:var(--brand-500);"></i>
-          <span>اكتب حرفين بس وهتلاقي اقتراحات وكتباً بأغلفتها ومؤلفين وطلبات وأقسام الكنترول فوراً</span>
-        </p>
+        <div class="search-discover-intro">
+          <h2 class="search-discover-title">البحث السريع في الكنترول</h2>
+          <p class="search-hint-line">اكتب حرفين للوصول الفوري إلى الكتب والمؤلفين وطلبات المتجر والاشتراكات وأقسام لوحة التحكم.</p>
+        </div>
         ${quickSections.length ? `
-          <div class="search-quick-row">
-            ${quickSections.map((st) => `
-              <button type="button" class="subtab-pill" data-ks-quick="${escapeHtml(st.id)}">
-                <i data-lucide="${escapeHtml(st.icon || "layers")}"></i><span>${escapeHtml(st.label)}</span>
-              </button>`).join("")}
-          </div>` : ""}
+          <section class="search-discover-section" aria-label="انتقال سريع للأقسام">
+            <div class="search-section-head">
+              <strong class="search-section-title">انتقال سريع للأقسام</strong>
+            </div>
+            <div class="search-quick-row search-quick-grid">
+              ${quickSections.map((st) => `
+                <button type="button" class="search-quick-tile" data-ks-quick="${escapeHtml(st.id)}">
+                  <span class="search-quick-icon"><i data-lucide="${escapeHtml(st.icon || "layers")}"></i></span>
+                  <span class="search-quick-copy"><strong>${escapeHtml(st.label)}</strong><small>${escapeHtml(st.groupLabel || st.subtitle || "قسم إداري")}</small></span>
+                </button>`).join("")}
+            </div>
+          </section>` : ""}
         ${recents.length ? `
-          <div class="search-section-head">
-            <strong>عمليات بحث أخيرة</strong>
-            <button type="button" class="btn btn-ghost btn-sm search-mini-btn" id="btn-clear-kontrol-recents">مسح الكل</button>
-          </div>
-          <div class="search-chips-wrap">
-            ${recents.map((x) => `
-              <span class="search-recent-chip">
-                <button type="button" class="search-recent-term" data-ss-term="${escapeHtml(x)}">
-                  <i data-lucide="history" style="width:13px;height:13px;"></i><span>${escapeHtml(x)}</span>
-                </button>
-                <button type="button" class="search-recent-del" data-remove-recent="${escapeHtml(x)}" aria-label="حذف ${escapeHtml(x)} من السجل" title="حذف">
-                  <i data-lucide="x" style="width:13px;height:13px;"></i>
-                </button>
-              </span>`).join("")}
-          </div>` : ""}
+          <section class="search-discover-section" aria-label="عمليات بحث أخيرة">
+            <div class="search-section-head">
+              <strong class="search-section-title">عمليات بحث أخيرة</strong>
+              <button type="button" class="btn btn-ghost btn-sm search-mini-btn search-clear-recents-btn" id="btn-clear-kontrol-recents">مسح الكل</button>
+            </div>
+            <div class="search-chips-wrap search-chips-scroll">
+              ${recents.map((x) => `
+                <span class="search-recent-chip">
+                  <button type="button" class="search-recent-term" data-ss-term="${escapeHtml(x)}">
+                    <i data-lucide="history" style="width:14px;height:14px;"></i><span>${escapeHtml(x)}</span>
+                  </button>
+                  <button type="button" class="search-recent-del" data-remove-recent="${escapeHtml(x)}" aria-label="حذف ${escapeHtml(x)} من السجل" title="حذف">
+                    <i data-lucide="x" style="width:14px;height:14px;"></i>
+                  </button>
+                </span>`).join("")}
+            </div>
+          </section>` : ""}
         ${tags.length ? `
-          <div class="search-section-head search-tags-divider"><strong>وسوم الكتب</strong></div>
-          <div class="search-chips-wrap">${tags.map((t) => `<button type="button" class="ss-term search-tag-chip" data-ss-term="${escapeHtml(t)}"><i data-lucide="hash"></i><span class="ss-term-text">${escapeHtml(t)}</span></button>`).join("")}</div>` : ""}
+          <section class="search-discover-section search-tags-divider" aria-label="وسوم الكتب">
+            <div class="search-section-head">
+              <strong class="search-section-title">وسوم الكتب</strong>
+            </div>
+            <div class="search-chips-wrap search-chips-scroll">${tags.map((t) => `<button type="button" class="ss-term search-tag-chip" data-ss-term="${escapeHtml(t)}"><i data-lucide="hash"></i><span class="ss-term-text">${escapeHtml(t)}</span></button>`).join("")}</div>
+          </section>` : ""}
       </div>
     `;
     els.searchResults.querySelectorAll("[data-ks-quick]").forEach((b) => b.addEventListener("click", () => {
@@ -810,6 +867,7 @@ function renderSmartSearchResults() {
       showToast("تم مسح سجل البحث.", "info", 2200);
       renderSmartSearchResults();
     });
+    bindHorizontalCapsuleDrag(els.searchResults);
     refreshIcons(els.searchResults);
     return;
   }
@@ -922,6 +980,7 @@ function renderSmartSearchResults() {
       resetKontrolSearchFilters();
       showToast("تمت إعادة ضبط فلاتر البحث.", "info", 2000);
     });
+    bindHorizontalCapsuleDrag(els.searchResults);
     refreshIcons(els.searchResults);
     return;
   }
@@ -935,12 +994,13 @@ function renderSmartSearchResults() {
   const idxOf = (item) => visibleMatches.findIndex((m) => m.item === item);
   const rowHtml = ({ item, reasons }) => `
     <div class="smart-item ss-focusable" data-sr-idx="${idxOf(item)}" role="button" tabindex="0">
-      ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" width="40" height="40" loading="lazy" decoding="async" />`
+      ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" width="44" height="44" loading="lazy" decoding="async" />`
         : `<div class="smart-item-thumb"><i data-lucide="${escapeHtml(item.icon || "sparkles")}"></i></div>`}
       <div class="smart-item-info">
         <strong>${escapeHtml(item.title)}</strong>
         <small>${escapeHtml(item.subtitle)}${reasons?.length ? ` • طابق: ${escapeHtml(reasons.join("، "))}` : ""}</small>
       </div>
+      <i data-lucide="arrow-left" class="smart-item-chevron" aria-hidden="true"></i>
     </div>`;
 
   let bodyHtml = "";
@@ -951,7 +1011,7 @@ function renderSmartSearchResults() {
     bodyHtml = `
       ${authors.length ? `<div class="ss-group-label">المؤلفون</div><div class="ss-authors">${authors.map(({ item }) => `
         <button type="button" class="ss-author-card ss-focusable" data-sr-idx="${idxOf(item)}">
-          ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" width="56" height="56" loading="lazy" decoding="async" />` : `<span class="ss-author-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
+          ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" />` : `<span class="ss-author-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
           <strong>${escapeHtml(item.title)}</strong>
           <small>مؤلف لدى الدار</small>
         </button>`).join("")}</div>` : ""}
@@ -961,24 +1021,24 @@ function renderSmartSearchResults() {
           <strong>${escapeHtml(item.title)}</strong>
           <small>${escapeHtml(item.subtitle)}</small>
         </button>`).join("")}</div>` : ""}
-      ${rest.length ? `<div class="ss-group-label">نتائج أخرى</div>${rest.map(rowHtml).join("")}` : ""}
+      ${rest.length ? `<div class="ss-group-label">نتائج أخرى</div><div class="ss-rows-list">${rest.map(rowHtml).join("")}</div>` : ""}
     `;
   } else if (searchState.filter === "author") {
-    bodyHtml = `<div class="ss-authors">${visibleMatches.map(({ item }) => `
+    bodyHtml = `<div class="ss-group-label">المؤلفون</div><div class="ss-authors ss-grid">${visibleMatches.map(({ item }) => `
       <button type="button" class="ss-author-card ss-focusable" data-sr-idx="${idxOf(item)}">
-        ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" width="56" height="56" loading="lazy" decoding="async" />` : `<span class="ss-author-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
+        ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" width="64" height="64" loading="lazy" decoding="async" />` : `<span class="ss-author-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
         <strong>${escapeHtml(item.title)}</strong>
         <small>مؤلف لدى الدار</small>
       </button>`).join("")}</div>`;
   } else if (searchState.filter === "book") {
-    bodyHtml = `<div class="ss-books">${visibleMatches.map(({ item }) => `
+    bodyHtml = `<div class="ss-group-label">الكتب</div><div class="ss-books ss-grid">${visibleMatches.map(({ item }) => `
       <button type="button" class="ss-book-card ss-focusable" data-sr-idx="${idxOf(item)}">
         ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" width="96" height="144" loading="lazy" decoding="async" />` : `<span class="ss-book-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
         <strong>${escapeHtml(item.title)}</strong>
         <small>${escapeHtml(item.subtitle)}</small>
       </button>`).join("")}</div>`;
   } else {
-    bodyHtml = visibleMatches.map(rowHtml).join("");
+    bodyHtml = `<div class="ss-rows-list">${visibleMatches.map(rowHtml).join("")}</div>`;
   }
 
   els.searchResults.innerHTML = `
@@ -990,6 +1050,7 @@ function renderSmartSearchResults() {
       </button>`).join("")}</div>` : ""}
     ${bodyHtml}
   `;
+  bindHorizontalCapsuleDrag(els.searchResults);
   refreshIcons(els.searchResults);
 
   els.searchResults.querySelectorAll("[data-ss-term]").forEach((btn) => {
@@ -1061,7 +1122,7 @@ document.getElementById("btn-refresh-search-index")?.addEventListener("click", a
   const origHtml = btn.innerHTML;
   btn.disabled = true;
   btn.setAttribute("aria-busy", "true");
-  btn.innerHTML = `<span>جارٍ التحديث...</span>`;
+  btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>جارٍ التحديث...</span>`;
   try {
     await ensureSearchIndex({ force: true });
     showToast("تم تحديث فهرس البحث.", "success");
@@ -1077,7 +1138,10 @@ document.getElementById("btn-refresh-search-index")?.addEventListener("click", a
 });
 document.getElementById("btn-kontrol-search-share")?.addEventListener("click", async (e) => {
   const btn = e.currentTarget;
+  if (btn.disabled) return;
+  const origHtml = btn.innerHTML;
   btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
   const url = `${window.location.origin}${buildKontrolSearchUrl()}`;
   try {
     await navigator.clipboard.writeText(url);
@@ -1085,7 +1149,11 @@ document.getElementById("btn-kontrol-search-share")?.addEventListener("click", a
   } catch {
     showToast(url, "info");
   } finally {
-    setTimeout(() => { btn.disabled = false; }, 350);
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      btn.innerHTML = origHtml;
+    }, 350);
   }
 });
 let searchDebounceTimer = null;

@@ -34,6 +34,18 @@ import {
   formatDateArabic
 } from "../core/ui.js";
 
+// شارة التوثيق الصارمة: isVerified===true وبريد مرتبط معاً؛ أي شرط ناقص = لا شارة
+function isStrictlyVerifiedAuthor(author) {
+  return Boolean(
+    author &&
+    author.isVerified === true &&
+    String(author.linkedEmail || "").trim() !== ""
+  );
+}
+function verifiedBadgeHtml() {
+  return `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>`;
+}
+
 let authorsList = [];
 let booksList = [];
 let bookCountByAuthorId = new Map();
@@ -173,14 +185,14 @@ function renderAuthorsList(container, ctx) {
       <div class="entity-cards-list">
         ${filtered.map((a) => {
           const count = bookCountByAuthorId.get(a.id) || 0;
-          const verified = a.isVerified || Boolean(a.linkedEmail);
+          const verified = isStrictlyVerifiedAuthor(a);
           return `
             <article class="glass-card slim-card" data-open-author="${escapeHtml(a.id)}">
               <img class="slim-thumb circle" src="${escapeHtml(authorAvatarSrc(a))}" alt="" width="50" height="50" loading="lazy" decoding="async" />
               <div class="slim-body">
                 <div class="slim-title" style="display:flex;align-items:center;gap:6px;">
                   <span>${escapeHtml(a.name)}</span>
-                  ${verified ? `<i data-lucide="badge-check" style="width:16px;height:16px;color:var(--brand-500);flex-shrink:0;" title="مؤلف موثّق بالشارة القرمزية"></i>` : ""}
+                  ${verified ? verifiedBadgeHtml() : ""}
                 </div>
                 <div class="slim-sub ltr-text" style="text-align:right;">
                   ${a.linkedEmail ? escapeHtml(a.linkedEmail) : "غير مرتبط بحساب قارئ"}
@@ -260,7 +272,7 @@ async function renderAuthorDetailPage(container, au, ctx) {
 
   const myBooks = booksList.filter((b) => b.authorId === au.id);
   const totalReads = myBooks.reduce((s, b) => s + safeNumber(b.readsCount), 0);
-  const verified = au.isVerified || Boolean(au.linkedEmail);
+  const verified = isStrictlyVerifiedAuthor(au);
 
   // جلب مقتطفات الكاتب لإدارتها (إخفاء/إظهار/حذف) بسقف آمن
   const snipSnap = await getDocs(query(collection(db, "author_snippets"), where("authorId", "==", au.id), limit(100))).catch(() => ({ docs: [] }));
@@ -276,7 +288,7 @@ async function renderAuthorDetailPage(container, au, ctx) {
         <div style="flex:1;min-width:180px;padding-top:38px;">
           <h3 style="font-size:1.35rem;display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
             <span>${escapeHtml(au.name)}</span>
-            ${verified ? `<span class="badge badge-brand"><i data-lucide="badge-check" style="width:14px;height:14px;"></i> موثّق قرمزي</span>` : ""}
+            ${verified ? verifiedBadgeHtml() : ""}
           </h3>
           <div class="text-muted ltr-text" style="text-align:right;font-size:0.86rem;">
             ${au.linkedEmail ? `الحساب المرتبط: ${escapeHtml(au.linkedEmail)}` : "غير مرتبط بحساب بعد"}
@@ -391,13 +403,13 @@ function openAuthorModal(author, container, ctx) {
           <input type="text" id="au-name" class="form-control" value="${escapeHtml(author?.name || "")}" />
         </div>
         <div class="form-group full-span">
-          <label class="form-label">البريد المرتبط بحساب المؤلف (يفتح كتبه مجاناً ويفعّل الشارة القرمزية)</label>
+          <label class="form-label">البريد المرتبط بحساب المؤلف (يفتح كتبه مجاناً؛ الشارة القرمزية تحتاجه مع تفعيل التوثيق معاً)</label>
           <input type="email" id="au-email" class="form-control ltr-text" value="${escapeHtml(author?.linkedEmail || "")}" placeholder="author@gmail.com" ${can("authors.link_account") ? "" : "readonly"} />
         </div>
         <div class="form-group full-span">
           <label class="check-pill">
-            <input type="checkbox" id="au-verified" ${(author?.isVerified || author?.linkedEmail) ? "checked" : ""} />
-            <span>منح شارة التوثيق القرمزية للمؤلف</span>
+            <input type="checkbox" id="au-verified" ${author?.isVerified === true ? "checked" : ""} />
+            <span>توثيق المؤلف لدى الدار (الشارة تظهر فقط مع بريد مرتبط أيضاً)</span>
           </label>
         </div>
         <div class="form-group">
@@ -477,7 +489,7 @@ function openAuthorModal(author, container, ctx) {
       name,
       gender: document.getElementById("au-gender").value || inferGenderFromName(name),
       linkedEmail,
-      isVerified: document.getElementById("au-verified").checked || Boolean(linkedEmail),
+      isVerified: document.getElementById("au-verified").checked === true,
       bio: document.getElementById("au-bio").value.trim(),
       avatarUrl: safeUrl(avatarUrl),
       avatarKey,

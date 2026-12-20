@@ -822,7 +822,7 @@ function openBookWizardModal(book, container, ctx) {
     dropdownEl: authorDrop,
     getItems: () => state.authors.map((a) => ({
       title: a.name,
-      subtitle: a.linkedEmail ? `موثّق: ${a.linkedEmail}` : "مؤلف مسجل",
+      subtitle: a.isVerified === true && String(a.linkedEmail || "").trim() !== "" ? `موثّق: ${a.linkedEmail}` : a.linkedEmail ? `مرتبط: ${a.linkedEmail}` : "مؤلف مسجل",
       image: authorAvatarSrc(a),
       raw: a
     })),

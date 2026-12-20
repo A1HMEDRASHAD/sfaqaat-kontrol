@@ -22,6 +22,7 @@ import {
   safeColor,
   showToast,
   confirmAction,
+  runButtonAction,
   normalizeWhatsAppNumber,
   formatDateArabic,
   formatCurrency,
@@ -297,6 +298,21 @@ function renderOrderDetailPage(container, order, ctx) {
       </div>
     </section>
 
+    ${(can("orders.view") || isAdminOrDev()) ? `
+    <section class="glass-card section-card" aria-label="عناوين العميل المحفوظة">
+      <h4 class="section-title" style="margin-bottom:8px;"><i data-lucide="map-pin"></i><span>عناوين العميل المحفوظة في حسابه</span></h4>
+      <p class="text-muted" style="font-size:0.88rem;line-height:1.75;margin-bottom:10px;">
+        عناوين شحن حفظها العميل في حسابه (المتجر/SAAD)؛ تُعرض عند الحاجة فقط لمعالجة هذا الطلب،
+        قراءة فقط دون تعديل، ويُسجَّل الاطّلاع في سجل التدقيق.
+      </p>
+      ${order.userId ? `
+      <button type="button" id="btn-load-customer-addresses" class="btn btn-ghost btn-sm">
+        <i data-lucide="eye"></i><span>عرض عناوين العميل المحفوظة</span>
+      </button>
+      <div id="customer-addresses-host" style="margin-top:12px;"></div>` : `
+      <p class="text-muted" style="font-size:0.88rem;">هذا الطلب بلا حساب مرتبط، فلا عناوين محفوظة له.</p>`}
+    </section>` : ""}
+
     <section class="glass-card section-card">
       <h4 class="section-title" style="margin-bottom:12px;"><i data-lucide="shopping-bag"></i><span>محتويات الفاتورة</span></h4>
       <div style="display:flex;flex-direction:column;gap:10px;">
@@ -389,6 +405,54 @@ function renderOrderDetailPage(container, order, ctx) {
     showToast("تم حذف الفاتورة.", "success");
     await loadOrders(true);
     renderOrdersList(container, ctx);
+  });
+
+  const addrBtn = container.querySelector("#btn-load-customer-addresses");
+  addrBtn?.addEventListener("click", () => {
+    if (!(can("orders.view") || isAdminOrDev())) {
+      return showToast("عرض عناوين العميل يحتاج صلاحية orders.view.", "warning");
+    }
+    runButtonAction(addrBtn, async () => {
+      const host = container.querySelector("#customer-addresses-host");
+      try {
+        const snap = await getDocs(collection(db, "users", order.userId, "addresses"));
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (b.isDefault === true) - (a.isDefault === true));
+        await logAudit("view_customer_addresses", "order", order.id,
+          `اطّلاع على عناوين عميل الفاتورة ${invCode} المحفوظة (${list.length})`);
+        if (host) {
+          host.innerHTML = list.length === 0
+            ? `<p class="text-muted" style="font-size:0.9rem;">لا عناوين محفوظة في حساب هذا العميل بعد.</p>`
+            : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;">
+                ${list.map((a) => {
+                  const maps = safeUrl(a.mapsUrl);
+                  const line = [a.country, a.region, a.city, a.detail].filter(Boolean).join(" — ");
+                  return `
+                  <article class="info-tile" style="display:flex;flex-direction:column;gap:5px;">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                      <strong>${escapeHtml(a.label || a.recipientName || "عنوان محفوظ")}</strong>
+                      ${a.isDefault === true ? `<span class="badge badge-brand">الافتراضي</span>` : ""}
+                    </div>
+                    <div style="font-size:0.9rem;line-height:1.8;">
+                      <div>${escapeHtml(a.recipientName || "—")} • <span class="ltr-text">${escapeHtml(a.phone || "—")}</span></div>
+                      <div>${escapeHtml(line || "—")}</div>
+                      ${a.notes ? `<div class="text-muted">${escapeHtml(a.notes)}</div>` : ""}
+                      ${maps ? `<a href="${escapeHtml(maps)}" target="_blank" rel="noopener" style="font-weight:700;">فتح الموقع على الخريطة</a>` : ""}
+                    </div>
+                  </article>`;
+                }).join("")}
+              </div>`;
+          refreshIcons(host);
+        }
+        showToast(list.length ? `عُرضت عناوين العميل المحفوظة (${list.length}).` : "لا عناوين محفوظة لهذا العميل.", "success");
+        return true;
+      } catch (err) {
+        if (host) host.innerHTML = `<p class="text-muted" style="font-size:0.9rem;">تعذر تحميل عناوين العميل: ${escapeHtml(err?.message || "")}</p>`;
+        showToast(err?.message || "تعذر تحميل عناوين العميل المحفوظة.", "danger");
+        return false;
+      }
+    }, { loadingText: "جارٍ التحميل...", doneText: "تم العرض", burst: false });
   });
 
   refreshIcons(container);
