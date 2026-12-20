@@ -4,7 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>صفقات كنترول</title>
-  <meta name="theme-color" content="#C62828" />
+  <meta name="theme-color" content="#9E1B32" />
+  <script>
+    /* تهيئة المظهر قبل الرسم الأول لمنع الوميض (فاتح ورقي افتراضي، داكن دافئ اختياري) */
+    (function () {
+      try {
+        var saved = localStorage.getItem("safaqat_kontrol_theme_v1");
+        var theme = saved === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-sfq-theme", theme);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#140E10" : "#9E1B32");
+      } catch (_) {
+        document.documentElement.setAttribute("data-sfq-theme", "light");
+      }
+    })();
+  </script>
   <meta name="description" content="لوحة الإدارة والتحكم الذكية لدار صفقات كتابية: الكتب والطلبات والاشتراكات وتحديثات العملاء والإعدادات." />
   <meta name="application-name" content="صفقات كنترول" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -22,22 +36,24 @@
   <meta property="og:image" content="https://kontrol.safaqatkitabiya.com/assets/icon-512.png" />
   <style>
     /* PWA: مؤشرا الاتصال والتحديث ومساعدة التثبيت (داخل index فقط) */
-    .pwa-pill{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:150;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:9px 16px;border-radius:999px;background:rgba(59,35,35,.94);color:#fff;font-size:.85rem;font-weight:700;box-shadow:0 14px 36px rgba(40,10,10,.3);white-space:nowrap}
-    .pwa-pill button{border:0;border-radius:999px;padding:6px 14px;background:#fff;color:#8E1414;font:inherit;font-weight:800;cursor:pointer}
-    .pwa-help-backdrop{position:fixed;inset:0;z-index:160;display:grid;place-items:center;padding:18px;background:rgba(40,14,14,.45);backdrop-filter:blur(8px)}
-    .pwa-help-card{background:#fff;border-radius:28px;padding:26px 24px;max-width:420px;width:100%;box-shadow:0 28px 70px rgba(40,10,10,.3)}
-    .pwa-help-card h3{margin:0 0 10px;color:#8E1414}
-    .pwa-help-card ol{margin:0 0 18px;padding-inline-start:22px;line-height:2;color:#5C4040}
-    .pwa-help-card button{width:100%;border:0;border-radius:999px;padding:12px;background:#C62828;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+    .pwa-pill{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:150;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:8px 14px;border-radius:12px;background:var(--sfq-ink,#211417);color:var(--sfq-bg,#FBF7F2);font-size:.84rem;font-weight:700;box-shadow:0 12px 32px rgba(33,20,23,.28);white-space:nowrap}
+    .pwa-pill button{min-height:36px;border:0;border-radius:8px;padding:6px 14px;background:var(--sfq-surface,#FFFFFF);color:var(--sfq-brand-strong,#7E1428);font:inherit;font-weight:700;cursor:pointer}
+    .pwa-help-backdrop{position:fixed;inset:0;z-index:160;display:grid;place-items:center;padding:18px;background:rgba(20,14,16,.48);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+    .pwa-help-card{background:var(--sfq-surface,#FFFFFF);color:var(--sfq-ink,#211417);border:1px solid var(--sfq-border,rgba(33,20,23,.12));border-radius:16px;padding:24px 22px;max-width:420px;width:100%;box-shadow:0 24px 60px rgba(20,14,16,.28)}
+    .pwa-help-card h3{margin:0 0 10px;color:var(--sfq-brand,#9E1B32)}
+    .pwa-help-card ol{margin:0 0 18px;padding-inline-start:22px;line-height:1.95;color:var(--sfq-text-secondary,#5E4A4F)}
+    .pwa-help-card button{width:100%;min-height:44px;border:0;border-radius:8px;padding:10px 16px;background:var(--sfq-brand,#9E1B32);color:#FFF8F4;font:inherit;font-weight:700;cursor:pointer}
   </style>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/variables.css" />
-  <link rel="stylesheet" href="./css/layout.css" />
-  <link rel="stylesheet" href="./css/components.css" />
-  <link rel="stylesheet" href="./css/customer-updates.css" />
-  <link rel="stylesheet" href="./css/editorial-sanctuary.css?v=3" />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/variables.css?v=20261220p4" />
+  <link rel="stylesheet" href="./css/layout.css?v=20261220p4" />
+  <link rel="stylesheet" href="./css/components.css?v=20261220p4" />
+  <link rel="stylesheet" href="./css/customer-updates.css?v=20261220p4" />
+  <link rel="stylesheet" href="./css/editorial-sanctuary.css?v=20261220p4" />
+  <link rel="stylesheet" href="./css/sfq-tokens.css?v=20261220p4" />
+  <link rel="stylesheet" href="./css/kontrol-redesign.css?v=20261220p4" />
   <!-- Lucide مثبّت الإصدار: لا @latest حتى لا تنكسر أسماء الأيقونات صامتاً -->
   <script defer src="https://unpkg.com/lucide@0.544.0/dist/umd/lucide.min.js"></script>
 </head>
@@ -109,22 +125,38 @@
             <i data-lucide="alert-triangle"></i>
           </div>
 
+          <button id="btn-kontrol-theme" class="banner-circle-btn" type="button" aria-label="التبديل إلى الوضع الداكن الدافئ" aria-pressed="false" title="تبديل المظهر">
+            <i data-lucide="moon"></i>
+          </button>
+
           <button id="btn-open-search-overlay" class="banner-circle-btn" type="button" aria-label="بحث ذكي" title="بحث ذكي">
             <i data-lucide="search"></i>
           </button>
 
           <div class="account-menu-wrap">
-            <button id="btn-account-menu" class="banner-circle-btn" type="button" aria-label="الحساب" title="الحساب" aria-haspopup="true">
-              <img id="user-avatar-img" class="banner-user-avatar hidden" alt="الحساب" />
+            <button id="btn-account-menu" class="banner-circle-btn" type="button" aria-label="الحساب" title="الحساب" aria-haspopup="true" aria-expanded="false">
+              <img id="user-avatar-img" class="banner-user-avatar hidden" alt="الحساب" width="44" height="44" />
               <i id="user-avatar-icon" data-lucide="user-round"></i>
             </button>
 
             <div id="account-popover" class="glass-card account-popover hidden">
               <div class="account-popover-head">
-                <strong id="user-display-name">المستخدم</strong>
-                <span id="sidebar-role-badge" class="role-pill">إدارة الدار</span>
+                <div class="account-popover-avatar-row">
+                  <div class="account-popover-avatar">
+                    <img id="popover-avatar-img" class="hidden" alt="صورة الحساب" width="48" height="48" />
+                    <i id="popover-avatar-icon" data-lucide="user-round"></i>
+                  </div>
+                  <div class="account-popover-meta">
+                    <strong id="user-display-name">المستخدم</strong>
+                    <span id="sidebar-role-badge" class="role-pill">إدارة الدار</span>
+                  </div>
+                </div>
                 <small id="user-email-text" class="ltr-text">user@domain.com</small>
               </div>
+              <button id="btn-change-account-avatar" class="btn btn-ghost btn-sm btn-block" type="button">
+                <i data-lucide="camera"></i>
+                <span>تغيير صورة الحساب</span>
+              </button>
               <button id="btn-install-pwa-menu" class="btn btn-ghost btn-sm btn-block hidden" type="button">
                 <i data-lucide="download"></i>
                 <span>تثبيت كـ تطبيق ويب</span>
@@ -360,6 +392,7 @@
           });
           let lastCheck = Date.now();
           const checkForUpdate = () => {
+            if (document.hidden) return;
             if (Date.now() - lastCheck < 30 * 60e3) return;
             lastCheck = Date.now();
             reg.update().catch(() => {});

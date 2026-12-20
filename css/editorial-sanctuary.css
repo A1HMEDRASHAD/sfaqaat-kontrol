@@ -61,21 +61,23 @@ input,select,textarea{width:100%}
 .chip,.pill-btn,.badge,.tag,.filter-chip{border-radius:var(--r-chip);height:auto;min-width:0}
 
 /* Prominent floating surfaces only: 12-16px */
-.store-dock,.morphing-dock,.modal,.modal-dialog,.sheet,.toast,.search-suggest,.popover,.dropdown{
+.bottom-dock,.store-dock,.morphing-dock,.modal,.modal-dialog,.sheet,.toast,.toast-item,.search-overlay-card,.search-suggest,.account-popover,.popover,.dropdown{
   background:var(--glass-dock);backdrop-filter:blur(var(--glass-blur)) saturate(1.4);
   -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(1.4);
   border:1px solid var(--glass-border);border-radius:var(--r-prominent);
   min-width:0;max-width:calc(100vw - 16px);height:auto;overflow-wrap:break-word;
 }
-.store-dock .dock-icon-btn,.morphing-dock button{border-radius:12px;min-width:0}
+.bottom-dock .dock-item,.store-dock .dock-icon-btn,.morphing-dock button{border-radius:12px;min-width:0}
+.bottom-dock .dock-item.active,.bottom-dock .dock-item[aria-current="page"],
 .store-dock .dock-icon-btn.active,.store-dock .dock-icon-btn[aria-current="page"],
 .store-dock .dock-icon-btn[aria-selected="true"],.store-dock .dock-icon-btn:active{
   background:linear-gradient(135deg,var(--brand-500),var(--brand-600));
   color:#FFF8F4;box-shadow:0 6px 16px var(--brand-glow);
 }
+.bottom-dock .dock-item.active :where(svg,i,span),
 .store-dock .dock-icon-btn.active :where(svg,i,span),
 .store-dock .dock-icon-btn:active :where(svg,i,span){color:#FFF8F4}
-.store-dock .dock-pill-indicator{opacity:0}
+.bottom-dock .dock-pill-indicator,.store-dock .dock-pill-indicator{opacity:0}
 
 .btn-primary,button[type="submit"],.pill-btn.active,.filter-chip.active,.chip.active{
   background-color:var(--brand-500);color:#FFF8F4;

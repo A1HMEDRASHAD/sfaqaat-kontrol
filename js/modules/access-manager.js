@@ -1,4 +1,4 @@
-import { db, collection, getDocs } from "../core/firebase-client.js";
+import { db, collection, getDocs, query, limit } from "../core/firebase-client.js";
 import {
   PERMISSION_CATALOG, PERMISSION_TEMPLATES, templatePermissions,
   expandLegacyPermissions, normalizeEmail, adminDefaultPermissions
@@ -24,7 +24,7 @@ export async function render(container, ctx = {}) {
     refreshIcons(container);
     return;
   }
-  const snap = await getDocs(collection(db, "staff_accounts")).catch(() => ({ docs: [] }));
+  const snap = await getDocs(query(collection(db, "staff_accounts"), limit(200))).catch(() => ({ docs: [] }));
   state.accounts = snap.docs
     .map((d) => ({ email: d.id, ...d.data() }))
     .filter((a) => a.email !== PRIMARY_DEV_EMAIL)
@@ -139,7 +139,7 @@ function openGrantModal(account, container, ctx) {
           <label class="form-label">الدور</label>
           <select id="acc-role" class="form-control">
             <option value="staff" ${account?.role !== "admin" ? "selected" : ""}>موظف — فقط ما يُمنح فعلاً بفعل</option>
-            <option value="admin" ${account?.role === "admin" ? "selected" : ""}>إدارة الدار — وحدات العمل عدا المحاسبة وإشعارات صاد والمنح والمفاتيح</option>
+            <option value="admin" ${account?.role === "admin" ? "selected" : ""}>إدارة الدار — وحدات العمل عدا المحاسبة وإشعارات SAAD والمنح والمفاتيح</option>
           </select>
         </div>
       </div>

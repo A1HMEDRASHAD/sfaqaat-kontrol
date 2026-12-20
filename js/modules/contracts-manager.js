@@ -30,7 +30,7 @@ export async function render(container, ctx = {}) {
     return;
   }
   const [cSnap, bSnap, aSnap] = await Promise.all([
-    getDocs(collection(db, "contracts")).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "contracts"), limit(200))).catch(() => ({ docs: [] })),
     getDocs(query(collection(db, "books"), limit(300))).catch(() => ({ docs: [] })),
     getDocs(query(collection(db, "authors"), limit(300))).catch(() => ({ docs: [] }))
   ]);
@@ -80,7 +80,7 @@ function renderMain(container, ctx) {
           ${list.map((c) => `
             <article class="glass-card slim-card" data-open-contract="${escapeHtml(c.id)}">
               ${safeUrl(c.imageUrl)
-                ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(c.imageUrl))}" alt="" />`
+                ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(c.imageUrl))}" alt="" width="50" height="50" loading="lazy" decoding="async" />`
                 : `<div class="slim-thumb square"><i data-lucide="file-signature"></i></div>`}
               <div class="slim-body">
                 <div class="slim-title">${escapeHtml(c.title || "تعاقد")}</div>
@@ -375,8 +375,8 @@ function openContractModal(contract, container, ctx) {
     });
     if (!ok) return;
     try {
-      if (contract.imageKey) await deleteFromBridge(contract.imageKey).catch(() => {});
       await deleteDoc(doc(db, "contracts", contract.id));
+      if (contract.imageKey) await deleteFromBridge(contract.imageKey).catch(() => {});
       await logAudit("delete_contract", "contract", contract.id, `حذف تعاقد «${contract.title}»`);
       closeModal();
       showToast("حُذف التعاقد.", "success");

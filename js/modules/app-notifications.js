@@ -15,7 +15,7 @@ import {
 } from "../core/ui.js";
 
 /**
- * وحدة إشعارات تطبيق صاد SAAD — في «النظام»، لمن مُنح app.notify
+ * وحدة إشعارات تطبيق SAAD — في «النظام»، لمن مُنح app.notify
  * صراحةً أو المطور وحدهما (ليست من افتراضي إدارة الدار).
  * إرسال عام لكل مستخدمي التطبيق بصورة ورابط، وحالة FCM، وسجل إرسال،
  * كلها عبر الجسر (FCM خادمي؛ لا مفتاح في المتصفح) وبصدق حالة:
@@ -34,7 +34,7 @@ let state = {
 export async function render(container, ctx = {}) {
   if (!can("app.notify") || !kontrolFeatureVisible(APP_NOTIFICATIONS_FLAG)) {
     container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i>
-      <p>إشعارات تطبيق صاد لمن مُنح صلاحية app.notify صراحةً أو المطور فقط.</p></div>`;
+      <p>إشعارات تطبيق SAAD لمن مُنح صلاحية app.notify صراحةً أو المطور فقط.</p></div>`;
     refreshIcons(container);
     return;
   }
@@ -150,12 +150,12 @@ function renderMain(container, ctx) {
       ${r.failedCount !== null ? `• فشل ${r.failedCount.toLocaleString("en-US")}` : ""}
       ${r.message ? `• ${escapeHtml(r.message)}` : ""}</div>` : ""}
     <section class="glass-card section-card" style="margin-bottom:14px;">
-      <h3 class="section-title"><i data-lucide="bell-ring"></i><span>إشعار عام لكل مستخدمي صاد</span></h3>
+      <h3 class="section-title"><i data-lucide="bell-ring"></i><span>إشعار عام لكل مستخدمي SAAD</span></h3>
       <div class="form-grid">
         <div class="form-group full-span">
           <label class="form-label">العنوان *</label>
           <input type="text" id="appn-title" class="form-control" maxlength="120"
-            value="${escapeHtml(d.title)}" placeholder="مثال: إصدار جديد وصل صاد" />
+            value="${escapeHtml(d.title)}" placeholder="مثال: إصدار جديد وصل SAAD" />
         </div>
         <div class="form-group full-span">
           <label class="form-label">النص *</label>
@@ -251,7 +251,7 @@ function bindMain(container, ctx) {
     if (errors.length) return showToast(errors[0], "warning");
     const ok = await confirmAction({
       title: "إرسال إشعار عام",
-      message: `سيصل هذا الإشعار إلى كل مستخدمي تطبيق صاد: «${state.draft.title.trim()}». لا يمكن سحبه بعد الإرسال. متابعة؟`,
+      message: `سيصل هذا الإشعار إلى كل مستخدمي تطبيق SAAD: «${state.draft.title.trim()}». لا يمكن سحبه بعد الإرسال. متابعة؟`,
       confirmText: "نعم، أرسل للجميع"
     });
     if (!ok) return;
@@ -265,7 +265,7 @@ function bindMain(container, ctx) {
       const result = normalizeSendResult(raw);
       state.lastResult = result;
       await logAudit("app_broadcast", "app_notification", result.logId,
-        `إشعار صاد عام «${state.draft.title.trim()}» (${result.status})`);
+        `إشعار SAAD عام «${state.draft.title.trim()}» (${result.status})`);
       if (result.status === "sent") {
         showToast("أُرسل الإشعار لكل مستخدمي التطبيق.", "success");
         state.draft = { title: "", body: "", imageUrl: "", url: "" };
@@ -305,11 +305,11 @@ export async function notifyNewBookPublished(book, { isNew = false, wasPublished
     // مهلة قصوى حتى لا يعلّق نشر الكتاب على جسر بطيء؛ النتيجة عندها غير مؤكدة بصدق
     const raw = await Promise.race([
       notifyNewBookViaBridge(buildNewBookPayload(book)),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("انتهت مهلة إشعار صاد (10 ثوانٍ) دون تأكيد الجسر.")), 10000))
+      new Promise((_, reject) => setTimeout(() => reject(new Error("انتهت مهلة إشعار SAAD (10 ثوانٍ) دون تأكيد الجسر.")), 10000))
     ]);
     const result = normalizeSendResult(raw);
     await logAudit("app_new_book_notify", "book", book.id,
-      `إشعار صاد بكتاب «${book.title || ""}» (${result.status})`).catch(() => {});
+      `إشعار SAAD بكتاب «${book.title || ""}» (${result.status})`).catch(() => {});
     return {
       attempted: true,
       ok: result.status !== "failed",

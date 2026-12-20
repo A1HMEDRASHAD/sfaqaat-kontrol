@@ -16,6 +16,7 @@ import {
 import { authorAvatarSrc } from "./core/author-avatar.js";
 import {
   resolveAccessForUser,
+  setCurrentPhotoURL,
   can,
   isDeveloper,
   isAdminOrDev
@@ -24,7 +25,8 @@ import {
   AppStore,
   hydrateFromLocalCache,
   loadGlobalSettings,
-  loadCategoriesAndTags
+  loadCategoriesAndTags,
+  applyDynamicThemeAndChrome
 } from "./core/store.js";
 import {
   refreshIcons,
@@ -54,18 +56,66 @@ import * as ShippingManager from "./modules/shipping-manager.js";
 import * as AppNotifications from "./modules/app-notifications.js";
 import * as SettingsCenter from "./modules/settings-center.js";
 import { kontrolFeatureVisible } from "./core/features.js";
-import { uploadToBridge } from "./core/bridge-client.js";
+import { uploadToBridge, deleteFromBridge, fetchFeaturesViaBridge } from "./core/bridge-client.js";
+import { normalizeFeatureFlags } from "./core/catalog.js";
 import { normalizeSearchText, rankSearchItems, buildSmartSuggestions } from "./core/search-logic.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
 hydrateFromLocalCache();
 
-// تسجيل Service Worker لتمكين تثبيت لوحة التحكم كتطبيق ويب PWA
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
+// ملاحظة: تسجيل Service Worker يتم مرة واحدة فقط من index.html (لتفادي التسجيل المزدوج)
+// ويُدير هناك إشعار التحديث والتحقق عند visibilitychange.
+
+const THEME_KEY = "safaqat_kontrol_theme_v1";
+function syncThemeButton(theme) {
+  const btn = document.getElementById("btn-kontrol-theme");
+  if (!btn) return;
+  const isDark = theme === "dark";
+  btn.setAttribute("aria-pressed", String(isDark));
+  btn.setAttribute("aria-label", isDark ? "التبديل إلى الوضع الفاتح الورقي" : "التبديل إلى الوضع الداكن الدافئ");
+  btn.title = isDark ? "الوضع الفاتح الورقي" : "الوضع الداكن الدافئ";
+  btn.innerHTML = `<i data-lucide="${isDark ? "sun" : "moon"}"></i>`;
+  refreshIcons(btn);
 }
+function applyKontrolTheme(nextTheme) {
+  const t = nextTheme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-sfq-theme", t);
+  try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+  applyDynamicThemeAndChrome();
+  syncThemeButton(t);
+}
+window.addEventListener("kontrol-theme-change", (e) => {
+  syncThemeButton(e?.detail?.theme || document.documentElement.getAttribute("data-sfq-theme") || "light");
+});
+
+// استطلاع هادئ لمفاتيح الميزات: متوقف تماماً في التبويبات المخفية وبفترة 120 ثانية
+const FEATURES_POLL_MS = 120 * 1000;
+let featuresPollTimer = null;
+let lastFeaturesPollAt = 0;
+function stopFeaturesPolling() {
+  if (featuresPollTimer) { clearInterval(featuresPollTimer); featuresPollTimer = null; }
+}
+async function pollFeaturesIfVisible({ force = false } = {}) {
+  if (document.hidden || !auth.currentUser) return;
+  if (!force && (Date.now() - lastFeaturesPollAt) < FEATURES_POLL_MS) return;
+  lastFeaturesPollAt = Date.now();
+  try {
+    const remote = await fetchFeaturesViaBridge({ force });
+    if (remote?.flags && typeof remote.flags === "object") {
+      AppStore.features = normalizeFeatureFlags(remote.flags);
+      AppStore.featuresMeta = { updatedBy: remote.updatedBy || "", updatedAt: remote.updatedAt || null };
+      window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
+    }
+  } catch (_) {}
+}
+function startFeaturesPolling() {
+  stopFeaturesPolling();
+  lastFeaturesPollAt = Date.now();
+  featuresPollTimer = setInterval(() => { pollFeaturesIfVisible({ force: true }); }, FEATURES_POLL_MS);
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && auth.currentUser) pollFeaturesIfVisible();
+});
 
 let deferredPwaPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => {
@@ -188,7 +238,7 @@ const DOCK_GROUPS = [
         label: "إعدادات الشحن",
         subtitle: "مناطق مصر والدول العربية وأسعارها وتفعيلها ومنعها",
         icon: "truck",
-        allowed: () => isDeveloper() || (kontrolFeatureVisible("kontrol.shipping") && can("shipping.view")),
+        allowed: () => isDeveloper() || (kontrolFeatureVisible("kontrol.shipping") && (can("settings.shipping_view") || can("settings.shipping"))),
         module: ShippingManager
       },
       {
@@ -246,7 +296,7 @@ const DOCK_GROUPS = [
         label: "الفريق والدعم",
         subtitle: "الموظفون، تذاكر الدعم، التقييمات، والرقابة",
         icon: "users",
-        allowed: () => isAdminOrDev() || can("support") || can("reviews"),
+        allowed: () => isAdminOrDev() || can("audit.view") || can("support") || can("reviews"),
         module: TeamSupport
       },
       {
@@ -265,7 +315,7 @@ const DOCK_GROUPS = [
       },
       {
         id: "app-notifications",
-        label: "إشعارات صاد",
+        label: "إشعارات SAAD",
         subtitle: "إشعار عام لمستخدمي تطبيق SAAD بصورة ورابط، وحالة FCM وسجل الإرسال",
         icon: "bell-ring",
         allowed: () => kontrolFeatureVisible("kontrol.app_notifications") && can("app.notify"),
@@ -314,6 +364,9 @@ const els = {
   sidebarRoleBadge: document.getElementById("sidebar-role-badge"),
   userAvatarImg: document.getElementById("user-avatar-img"),
   userAvatarIcon: document.getElementById("user-avatar-icon"),
+  popoverAvatarImg: document.getElementById("popover-avatar-img"),
+  popoverAvatarIcon: document.getElementById("popover-avatar-icon"),
+  btnChangeAvatar: document.getElementById("btn-change-account-avatar"),
   userDisplayName: document.getElementById("user-display-name"),
   userEmailText: document.getElementById("user-email-text"),
   accountPopover: document.getElementById("account-popover"),
@@ -498,7 +551,7 @@ function renderSmartSearchResults() {
       <div class="empty-state" style="padding:24px 12px;">
         <i data-lucide="sparkles"></i>
         <p>اكتب حرفين بس وهتلاقي اقتراحات وكتباً بأغلفتها ومؤلفين ببطاقاتهم وأقسام الكنترول فوراً</p>
-        ${tags.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px">${tags.map((t) => `<button type="button" class="ss-term" data-ss-term="${escapeHtml(t)}" style="width:auto;border:1px solid rgba(155,28,28,.18)"><i data-lucide="hash"></i><span class="ss-term-text">${escapeHtml(t)}</span></button>`).join("")}</div>` : ""}
+        ${tags.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px">${tags.map((t) => `<button type="button" class="ss-term" data-ss-term="${escapeHtml(t)}" style="width:auto;border:1px solid var(--brand-border,rgba(158,27,50,.22))"><i data-lucide="hash"></i><span class="ss-term-text">${escapeHtml(t)}</span></button>`).join("")}</div>` : ""}
       </div>
     `;
     els.searchResults.querySelectorAll("[data-ss-term]").forEach((b) => b.addEventListener("click", () => {
@@ -600,19 +653,19 @@ function renderSmartSearchResults() {
       </button>`).join("")}</div>` : ""}
     ${authors.length ? `<div class="ss-group-label">المؤلفون</div><div class="ss-authors">${authors.map(({ item }) => `
       <button type="button" class="ss-author-card ss-focusable" data-sr-idx="${idxOf(item)}">
-        ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" loading="lazy" />` : `<span class="ss-author-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
+        ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" width="56" height="56" loading="lazy" decoding="async" />` : `<span class="ss-author-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
         <strong>${escapeHtml(item.title)}</strong>
         <small>مؤلف لدى الدار</small>
       </button>`).join("")}</div>` : ""}
     ${books.length ? `<div class="ss-group-label">الكتب</div><div class="ss-books">${books.map(({ item }) => `
       <button type="button" class="ss-book-card ss-focusable" data-sr-idx="${idxOf(item)}">
-        ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" loading="lazy" />` : `<span class="ss-book-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
+        ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" width="96" height="144" loading="lazy" decoding="async" />` : `<span class="ss-book-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
         <strong>${escapeHtml(item.title)}</strong>
         <small>${escapeHtml(item.subtitle)}</small>
       </button>`).join("")}</div>` : ""}
     ${rest.length ? `<div class="ss-group-label">نتائج أخرى</div>${rest.map(({ item }) => `
       <div class="smart-item ss-focusable" data-sr-idx="${idxOf(item)}" role="button" tabindex="0">
-        ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" loading="lazy" />`
+        ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" width="40" height="40" loading="lazy" decoding="async" />`
           : `<div class="smart-item-thumb"><i data-lucide="${escapeHtml(item.icon || "sparkles")}"></i></div>`}
         <div class="smart-item-info">
           <strong>${escapeHtml(item.title)}</strong>
@@ -640,12 +693,25 @@ function renderSmartSearchResults() {
 
 // ربط أحداث الواجهة
 document.getElementById("btn-banner-home")?.addEventListener("click", () => navigateTo("home"));
+document.getElementById("btn-kontrol-theme")?.addEventListener("click", () => {
+  const current = document.documentElement.getAttribute("data-sfq-theme") === "dark" ? "dark" : "light";
+  applyKontrolTheme(current === "dark" ? "light" : "dark");
+});
+syncThemeButton(document.documentElement.getAttribute("data-sfq-theme") === "dark" ? "dark" : "light");
 document.getElementById("btn-open-search-overlay")?.addEventListener("click", openSearchOverlay);
 document.getElementById("btn-close-search-overlay")?.addEventListener("click", closeSearchOverlay);
 els.searchOverlay?.addEventListener("click", (e) => { if (e.target === els.searchOverlay) closeSearchOverlay(); });
-els.searchInput?.addEventListener("input", renderSmartSearchResults);
+let searchDebounceTimer = null;
+els.searchInput?.addEventListener("input", () => {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(renderSmartSearchResults, 90);
+});
 els.searchInput?.addEventListener("keydown", (e) => {
-  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeSearchOverlay();
+    document.getElementById("btn-open-search-overlay")?.focus();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     const items = [...els.searchResults.querySelectorAll(".ss-focusable")];
     if (!items.length) return;
     e.preventDefault();
@@ -669,11 +735,28 @@ document.getElementById("btn-pwa-dismiss")?.addEventListener("click", () => {
 
 document.getElementById("btn-account-menu")?.addEventListener("click", (e) => {
   e.stopPropagation();
-  els.accountPopover.classList.toggle("hidden");
+  const nextHidden = !els.accountPopover.classList.contains("hidden");
+  els.accountPopover.classList.toggle("hidden", nextHidden);
+  e.currentTarget.setAttribute("aria-expanded", String(!nextHidden));
 });
 document.addEventListener("click", (e) => {
-  if (els.accountPopover && !els.accountPopover.contains(e.target)) {
+  const wrap = els.accountPopover?.parentElement;
+  if (els.accountPopover && wrap && !wrap.contains(e.target)) {
     els.accountPopover.classList.add("hidden");
+    document.getElementById("btn-account-menu")?.setAttribute("aria-expanded", "false");
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (els.searchOverlay && !els.searchOverlay.classList.contains("hidden")) {
+    closeSearchOverlay();
+    document.getElementById("btn-open-search-overlay")?.focus();
+    return;
+  }
+  if (els.accountPopover && !els.accountPopover.classList.contains("hidden")) {
+    els.accountPopover.classList.add("hidden");
+    document.getElementById("btn-account-menu")?.setAttribute("aria-expanded", "false");
+    document.getElementById("btn-account-menu")?.focus();
   }
 });
 
@@ -702,6 +785,9 @@ onAuthStateChanged(auth, async (user) => {
   const settingsReady = loadGlobalSettings().catch(() => {});
 
   if (!user) {
+    stopFeaturesPolling();
+    window.__kontrolPhotoUnsub?.();
+    window.__kontrolPhotoUnsub = null;
     if (els.btnGoogleLogin) els.btnGoogleLogin.disabled = false;
     showScreen("auth");
     refreshIcons(els.authScreen);
@@ -727,28 +813,78 @@ onAuthStateChanged(auth, async (user) => {
     els.userDisplayName.textContent = access.displayName;
     els.userEmailText.textContent = access.email;
 
-    if (safeUrl(access.photoURL)) {
-      els.userAvatarImg.src = safeUrl(access.photoURL);
-      els.userAvatarImg.classList.remove("hidden");
-      els.userAvatarIcon.classList.add("hidden");
-    } else {
-      els.userAvatarImg.classList.add("hidden");
-      els.userAvatarIcon.classList.remove("hidden");
-    }
+    const paintUnifiedPhoto = (rawUrl) => {
+      const url = safeUrl(rawUrl);
+      setCurrentPhotoURL(url);
+      if (url) {
+        els.userAvatarImg.src = url;
+        els.userAvatarImg.classList.remove("hidden");
+        els.userAvatarIcon.classList.add("hidden");
+        if (els.popoverAvatarImg) { els.popoverAvatarImg.src = url; els.popoverAvatarImg.classList.remove("hidden"); }
+        if (els.popoverAvatarIcon) els.popoverAvatarIcon.classList.add("hidden");
+      } else {
+        els.userAvatarImg.classList.add("hidden");
+        els.userAvatarIcon.classList.remove("hidden");
+        if (els.popoverAvatarImg) els.popoverAvatarImg.classList.add("hidden");
+        if (els.popoverAvatarIcon) els.popoverAvatarIcon.classList.remove("hidden");
+      }
+    };
 
-    /* صورة موحدة: استماع لحظي + نقر الصورة يغيّرها في كل المنصة */
+    paintUnifiedPhoto(access.photoURL);
+
+    /* صورة موحدة من مصدر واحد (users/{uid}): استماع لحظي + زر مستقل داخل القائمة (بلا تصادم مع زر القائمة)
+       ومع حذف الأفاتار القديم من R2 بعد نجاح الحفظ فقط */
     window.__kontrolPhotoUnsub?.();
-    const paintPhoto=(url)=>{ if(safeUrl(url)){els.userAvatarImg.src=safeUrl(url);els.userAvatarImg.classList.remove("hidden");els.userAvatarIcon.classList.add("hidden");} };
-    window.__kontrolPhotoUnsub=onSnapshot(doc(db,"users",user.uid),(s)=>paintPhoto(s.data()?.avatarUrl||s.data()?.photoURL),()=>{});
-    const avatarWrap=els.userAvatarImg?.parentElement;
-    if(avatarWrap&&!avatarWrap.dataset.photoBound){ avatarWrap.dataset.photoBound="1"; avatarWrap.title="تغيير صورة حسابي"; avatarWrap.style.cursor="pointer";
-      avatarWrap.addEventListener("click",()=>{ const inp=document.createElement("input"); inp.type="file"; inp.accept="image/*";
-        inp.onchange=async()=>{ const file=inp.files?.[0]; if(!file)return; try{ const res=await uploadToBridge(file,"public/avatars");
-          await setDoc(doc(db,"users",user.uid),{avatarUrl:res.url,photoURL:res.url,avatarKey:res.key||"",updatedAt:serverTimestamp()},{merge:true});
-          paintPhoto(res.url); showToast("تم تحديث صورتك في كل المنصة.","success"); }catch(e){ showToast(e.message||"تعذر رفع الصورة.","error"); } };
-        inp.click(); }); }
+    let currentAvatarKey = "";
+    window.__kontrolPhotoUnsub = onSnapshot(doc(db, "users", user.uid), (snap) => {
+      const d = snap.data() || {};
+      if (typeof d.avatarKey === "string") currentAvatarKey = d.avatarKey;
+      const unified = d.avatarUrl || d.photoURL || access.photoURL || "";
+      paintUnifiedPhoto(unified);
+    }, () => {});
+
+    if (els.btnChangeAvatar && !els.btnChangeAvatar.dataset.photoBound) {
+      els.btnChangeAvatar.dataset.photoBound = "1";
+      els.btnChangeAvatar.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = "image/*";
+        inp.onchange = async () => {
+          const file = inp.files?.[0];
+          if (!file) return;
+          const prevKey = currentAvatarKey;
+          els.btnChangeAvatar.disabled = true;
+          try {
+            const res = await uploadToBridge(file, "public/avatars");
+            const nextUrl = safeUrl(res.url);
+            const nextKey = res.key || "";
+            if (!nextUrl) throw new Error("لم يرجع الجسر رابط صورة صالحاً.");
+            await setDoc(doc(db, "users", user.uid), {
+              avatarUrl: nextUrl,
+              photoURL: nextUrl,
+              avatarKey: nextKey,
+              updatedAt: serverTimestamp()
+            }, { merge: true });
+            currentAvatarKey = nextKey;
+            paintUnifiedPhoto(nextUrl);
+            if (prevKey && prevKey !== nextKey) {
+              await deleteFromBridge(prevKey).catch(() => {});
+            }
+            window.dispatchEvent(new CustomEvent("kontrol-avatar-updated", { detail: { url: nextUrl } }));
+            showToast("تم تحديث صورتك في كل المنصة وحذف القديمة.", "success");
+          } catch (err) {
+            showToast(err?.message || "تعذر رفع الصورة.", "danger");
+          } finally {
+            els.btnChangeAvatar.disabled = false;
+          }
+        };
+        inp.click();
+      });
+    }
     showScreen("dashboard");
     refreshIcons(els.dashboardShell);
+    startFeaturesPolling();
     window.dispatchEvent(new CustomEvent("kontrol-access-ready"));
 
     loadCategoriesAndTags().catch(() => {});

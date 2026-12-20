@@ -7,6 +7,8 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  query,
+  limit,
   serverTimestamp
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
@@ -38,16 +40,21 @@ let state = {
 };
 
 export async function render(container, ctx = {}) {
+  if (!can("coupons.view") && !can("coupons")) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض الكوبونات والعروض يحتاج صلاحية coupons.view.</p></div>`;
+    refreshIcons(container);
+    return;
+  }
   await loadData();
   renderCurrent(container, ctx);
 }
 
 async function loadData() {
   const [cSnap, bSnap, booksSnap, catSnap] = await Promise.all([
-    getDocs(collection(db, "coupons")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "bundles")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "books")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "categories")).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "coupons"), limit(200))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "bundles"), limit(200))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "books"), limit(500))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "categories"), limit(200))).catch(() => ({ docs: [] }))
   ]);
 
   state.coupons = cSnap.docs
@@ -104,7 +111,9 @@ function renderList(container, ctx) {
       ? (can("coupons.create")
         ? `<button type="button" class="btn btn-primary btn-sm" id="btn-add-cp-top"><i data-lucide="plus-circle"></i><span>كوبون جديد</span></button>`
         : "")
-      : `<button type="button" class="btn btn-primary btn-sm" id="btn-add-bnd-top"><i data-lucide="gift"></i><span>باكج جديد</span></button>`
+      : (can("coupons.create")
+        ? `<button type="button" class="btn btn-primary btn-sm" id="btn-add-bnd-top"><i data-lucide="gift"></i><span>باكج جديد</span></button>`
+        : "")
   );
 
   container.innerHTML = `
@@ -192,6 +201,7 @@ function renderCouponDetail(container, c, ctx) {
       icon: c.active === false ? "play-circle" : "pause-circle",
       variant: "ghost",
       onClick: async () => {
+        if (!can("coupons.deactivate")) return showToast("لا صلاحية إيقاف أو تفعيل الكوبون.", "warning");
         const next = c.active === false;
         await updateDoc(doc(db, "coupons", c.code), { active: next, updatedAt: serverTimestamp() });
         await logAudit(next ? "activate_coupon" : "deactivate_coupon", "coupon", c.code,
@@ -208,6 +218,7 @@ function renderCouponDetail(container, c, ctx) {
       icon: "trash-2",
       variant: "danger",
       onClick: async () => {
+        if (!can("coupons.deactivate")) return showToast("لا صلاحية حذف الكوبون.", "warning");
         const ok = await confirmAction({ title: "حذف الكوبون", message: `هل تريد حذف الكوبون (${c.code}) نهائياً؟`, danger: true });
         if (!ok) return;
         await deleteDoc(doc(db, "coupons", c.code));
@@ -432,12 +443,13 @@ function openCouponModal(coupon, container, ctx) {
     });
     if (!sanitized.ok) return showToast(sanitized.error, "warning");
     const data = sanitized.value;
-    await setDoc(doc(db, "coupons", data.code), {
+    // منع السباق غير الذري: عند تعديل كوبون قائم لا نكتب usedCount إطلاقاً حتى لا نطمس عدادات الاستخدام الحية
+    const writePayload = {
       ...data,
-      usedCount: safeNumber(coupon?.usedCount),
       updatedAt: serverTimestamp(),
-      ...(isEdit ? {} : { createdAt: serverTimestamp() })
-    }, { merge: true });
+      ...(isEdit ? {} : { usedCount: 0, createdAt: serverTimestamp() })
+    };
+    await setDoc(doc(db, "coupons", data.code), writePayload, { merge: true });
 
     await logAudit("save_coupon", "coupon", data.code,
       `حفظ كوبون ${data.code} (نطاق ${data.scope}، سقف ${data.maxDiscount || "بلا سقف"}، حد عميل ${data.perCustomerLimit})`);
@@ -462,7 +474,7 @@ function renderBundlesCards(currency) {
     <div class="entity-cards-list">
       ${state.bundles.map((b) => `
         <article class="glass-card slim-card" data-open-cb="${escapeHtml(b.id)}">
-          ${safeUrl(b.coverUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" />` : `<div class="slim-thumb square"><i data-lucide="gift"></i></div>`}
+          ${safeUrl(b.coverUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" width="50" height="50" loading="lazy" decoding="async" />` : `<div class="slim-thumb square"><i data-lucide="gift"></i></div>`}
           <div class="slim-body">
             <div class="slim-title">${escapeHtml(b.title)}</div>
             <div class="slim-sub">${(b.bookIds || []).length} كتب مجمّعة</div>
@@ -483,26 +495,32 @@ function renderBundleDetail(container, bnd, ctx) {
   const titles = (bnd.bookIds || []).map((id) => state.books.find((b) => b.id === id)?.title).filter(Boolean);
 
   ctx.setHeadingActions?.("");
-  ctx.setContextualDock?.([
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
-    { id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openBundleModal(bnd, container, ctx) },
-    {
+  const bndDock = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } }
+  ];
+  if (can("coupons.edit")) {
+    bndDock.push({ id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openBundleModal(bnd, container, ctx) });
+  }
+  if (can("coupons.deactivate")) {
+    bndDock.push({
       id: "del",
       label: "حذف",
       icon: "trash-2",
       variant: "danger",
       onClick: async () => {
+        if (!can("coupons.deactivate")) return showToast("لا صلاحية حذف الباكج.", "warning");
         const ok = await confirmAction({ title: "حذف الباكج", message: `حذف باكج «${bnd.title}» نهائياً؟`, danger: true });
         if (!ok) return;
-        if (bnd.coverKey) await deleteFromBridge(bnd.coverKey).catch(() => {});
         await deleteDoc(doc(db, "bundles", bnd.id));
+        if (bnd.coverKey) await deleteFromBridge(bnd.coverKey).catch(() => {});
         state.selectedId = null;
         showToast("تم حذف الباكج.", "success");
         await loadData();
         renderCurrent(container, ctx);
       }
-    }
-  ]);
+    });
+  }
+  ctx.setContextualDock?.(bndDock);
 
   container.innerHTML = `
     <section class="glass-card detail-hero-card">
@@ -582,6 +600,9 @@ function openBundleModal(bnd, container, ctx) {
 
   document.getElementById("btn-bd-cancel").onclick = closeModal;
   document.getElementById("btn-bd-save").onclick = async () => {
+    if (isEdit ? !can("coupons.edit") : !can("coupons.create")) {
+      return showToast(isEdit ? "لا صلاحية تعديل الباكج." : "لا صلاحية إنشاء الباكج.", "warning");
+    }
     const title = document.getElementById("bd-title").value.trim();
     const bookIds = Array.from(document.querySelectorAll(".bd-bk-cb:checked")).map((c) => c.value);
     if (!title || bookIds.length < 2) return showToast("أدخل العنوان واختر كتابين على الأقل.", "warning");

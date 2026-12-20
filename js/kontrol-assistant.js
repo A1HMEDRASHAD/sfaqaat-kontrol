@@ -13,27 +13,32 @@ style.textContent = `
    شقيقاً لحاوية العناصر داخل #bottom-dock يحفظه في كل تبديل سياقي. */
 #bottom-dock.ka-dock-has-assistant{display:flex;align-items:stretch;gap:4px;width:min(calc(100% - 16px),560px)}
 #bottom-dock.ka-dock-has-assistant #dock-items-wrap{flex:1 1 auto;min-width:0}
-.ka-dock-btn{position:relative;z-index:2;flex:0 0 54px;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;border:0;border-radius:26px;background:transparent;color:var(--text-secondary,#7A5A5A);font-size:.74rem;font-weight:700;line-height:1.1;cursor:pointer;font-family:inherit;white-space:nowrap;transition:color .25s ease,transform .15s ease}
-.ka-dock-btn:active{transform:scale(.94)}
-.ka-dock-btn .ka-ava{width:26px;height:26px;border:2px solid rgba(198,40,40,.45);box-shadow:0 4px 12px rgba(140,20,20,.25)}
-.ka-dock-btn[aria-expanded="true"]{color:#8E1414}
-.ka-dock-btn[aria-expanded="true"] .ka-ava{border-color:#C62828;box-shadow:0 0 0 3px rgba(198,40,40,.22),0 6px 16px rgba(140,20,20,.35)}
-.ka-dock-btn:focus-visible{outline:2px solid #C62828;outline-offset:-2px}
+.ka-dock-btn{position:relative;z-index:2;flex:0 0 54px;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;border:0;border-radius:12px;background:transparent;color:var(--text-secondary,#5E4A4F);font-size:.74rem;font-weight:700;line-height:1.1;cursor:pointer;font-family:inherit;white-space:nowrap;min-height:44px;transition:color .2s ease,transform .15s ease}
+.ka-dock-btn:active{transform:scale(.95)}
+.ka-dock-btn .ka-ava{width:26px;height:26px;border:2px solid var(--brand-border,rgba(158,27,50,.45));box-shadow:0 3px 10px rgba(33,20,23,.18)}
+.ka-dock-btn[aria-expanded="true"]{color:var(--brand-600,#7E1428)}
+.ka-dock-btn[aria-expanded="true"] .ka-ava{border-color:var(--brand-500,#9E1B32);box-shadow:0 0 0 3px var(--brand-soft,rgba(158,27,50,.22))}
+.ka-dock-btn:focus-visible{outline:2px solid var(--brand-500,#9E1B32);outline-offset:-2px}
 @media (max-width:420px){#bottom-dock.ka-dock-has-assistant .dock-item{padding-inline:2px;font-size:.68rem}.ka-dock-btn{flex-basis:48px;font-size:.68rem}.ka-dock-btn .ka-ava{width:24px;height:24px}}
-.ka-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:70;width:min(430px,calc(100vw - 24px));height:min(600px,calc(100dvh - 128px));display:none;flex-direction:column;border-radius:28px;overflow:hidden;background:rgba(255,255,255,.94);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid rgba(198,40,40,.25);box-shadow:0 28px 70px rgba(40,10,10,.28);font-family:inherit}
-.ka-close{margin-inline-start:auto;flex:0 0 auto;width:34px;height:34px;border:0;border-radius:50%;background:#FFF5F5;color:#8E1414;font-size:1.05rem;font-weight:800;cursor:pointer;font-family:inherit;line-height:1}
+.ka-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:70;width:min(430px,calc(100vw - 24px));height:min(600px,calc(100dvh - 128px));display:none;flex-direction:column;border-radius:16px;overflow:hidden;background:var(--sfq-glass-floating-bg,rgba(251,247,242,.90));backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);border:1px solid var(--sfq-glass-floating-border,rgba(33,20,23,.12));box-shadow:0 24px 60px rgba(33,20,23,.24);color:var(--sfq-ink,#211417);font-family:inherit}
+.ka-close{margin-inline-start:auto;flex:0 0 44px;width:44px;height:44px;border:1px solid var(--brand-border,rgba(158,27,50,.24));border-radius:10px;background:var(--brand-soft,rgba(158,27,50,.10));color:var(--brand-600,#7E1428);font-size:1.25rem;font-weight:800;cursor:pointer;font-family:inherit;line-height:1}
+.ka-close:hover,.ka-close:active{background:var(--brand-500,#9E1B32);color:#FFF8F4}
+.ka-close:focus-visible{outline:2px solid var(--brand-500,#9E1B32);outline-offset:2px}
 .ka-panel.open{display:flex}
-.ka-head{padding:14px 18px;background:linear-gradient(135deg,#fff,#FDECEC);border-bottom:1px solid rgba(0,0,0,.06)}
-.ka-head b{font-size:1.02rem}.ka-head small{display:block;color:#8E1414;font-weight:700;margin-top:2px}
+.ka-head{padding:12px 14px;background:var(--sfq-surface-raised,#FFFDFB);border-bottom:1px solid var(--sfq-border,rgba(33,20,23,.10))}
+.ka-head b{font-size:1rem;color:var(--sfq-ink,#211417)}.ka-head small{display:block;color:var(--brand-500,#9E1B32);font-weight:700;margin-top:2px}
 .ka-msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
-.ka-msg{max-width:88%;padding:10px 14px;border-radius:20px;line-height:1.75;font-size:.9rem;white-space:pre-line}
-.ka-msg.bot{align-self:flex-start;background:#fff;border:1px solid rgba(0,0,0,.07);border-start-start-radius:8px}
-.ka-msg.me{align-self:flex-end;background:linear-gradient(135deg,#C62828,#A51D24);color:#fff;border-start-end-radius:8px}
-.ka-act{align-self:flex-start;border:1px solid rgba(198,40,40,.4);background:#FFF5F5;color:#8E1414;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer;font-family:inherit}
-.ka-form{display:flex;gap:8px;padding:12px;background:#fff;border-top:1px solid rgba(0,0,0,.06)}
-.ka-form input{flex:1;min-width:0;border:1px solid rgba(0,0,0,.12);border-radius:999px;padding:11px 16px;font-family:inherit}
-.ka-ava{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid #fff}.ka-head{display:flex;align-items:center;gap:10px}.ka-head .ka-ava{width:46px;height:46px;border-color:rgba(198,40,40,.35)}
-.ka-form button{border:0;border-radius:999px;padding:11px 18px;background:#C62828;color:#fff;font-weight:800;cursor:pointer;font-family:inherit}`;
+.ka-msg{max-width:88%;padding:10px 14px;border-radius:10px;line-height:1.7;font-size:.9rem;white-space:pre-line;color:var(--sfq-ink,#211417)}
+.ka-msg.bot{align-self:flex-start;background:var(--sfq-surface,#FFFFFF);border:1px solid var(--sfq-border,rgba(33,20,23,.10));border-start-start-radius:4px}
+.ka-msg.me{align-self:flex-end;background:linear-gradient(135deg,var(--brand-500,#9E1B32),var(--brand-600,#7E1428));color:#FFF8F4;border-start-end-radius:4px}
+.ka-act{align-self:flex-start;min-height:44px;border:1px solid var(--brand-border,rgba(158,27,50,.32));background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#7E1428);border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;font-family:inherit}
+.ka-act:focus-visible{outline:2px solid var(--brand-500,#9E1B32);outline-offset:2px}
+.ka-form{display:flex;gap:8px;padding:10px 12px;background:var(--sfq-surface,#FFFFFF);border-top:1px solid var(--sfq-border,rgba(33,20,23,.10))}
+.ka-form input{flex:1;min-width:0;min-height:44px;border:1px solid var(--sfq-border,rgba(33,20,23,.16));border-radius:8px;padding:10px 14px;background:var(--sfq-bg,#FBF7F2);color:var(--sfq-ink,#211417);font-family:inherit}
+.ka-form input:focus-visible{outline:2px solid var(--brand-500,#9E1B32);outline-offset:1px}
+.ka-ava{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;border:2px solid var(--sfq-surface,#fff)}.ka-head{display:flex;align-items:center;gap:10px}.ka-head .ka-ava{width:46px;height:46px;border-color:var(--brand-border,rgba(158,27,50,.35))}
+.ka-form button{min-height:44px;border:0;border-radius:8px;padding:10px 18px;background:var(--brand-500,#9E1B32);color:#FFF8F4;font-weight:700;cursor:pointer;font-family:inherit}
+.ka-form button:focus-visible{outline:2px solid var(--brand-500,#9E1B32);outline-offset:2px}`;
 document.head.append(style);
 const btn = document.createElement("button");
 btn.type = "button";
@@ -78,7 +83,7 @@ function actionBtn(label, fn) {
 const ROUTE_GROUP = {
   home: "home", books: "content", categories: "content", authors: "content",
   accessories: "content", contracts: "content", orders: "sales",
-  subscriptions: "sales", "customer-updates": "sales", coupons: "sales",
+  subscriptions: "sales", "customer-updates": "sales", shipping: "sales", coupons: "sales",
   events: "sales", distribution: "sales", settings: "system", "settings-center": "system", team: "system",
   internal: "system", "app-notifications": "system", features: "system", access: "system", "dev-studio": "system"
 };

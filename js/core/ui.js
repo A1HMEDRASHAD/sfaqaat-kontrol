@@ -43,10 +43,14 @@ export function safeNumber(value, fallback = 0) {
   return Number.isFinite(num) ? num : fallback;
 }
 
-/** لون سداسي آمن للأنماط المضمّنة؛ غيره يعود للون الهوية. */
-export function safeColor(value, fallback = "#C62828") {
+/** لون سداسي آمن للأنماط المضمّنة؛ غيره يعود للون الهوية Garnet. */
+export function safeColor(value, fallback = "#9E1B32") {
   const raw = String(value ?? "").trim();
-  return /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : fallback;
+  if (!/^#[0-9a-fA-F]{6}$/.test(raw)) return fallback;
+  const up = raw.toUpperCase();
+  if (up === "#C62828" || up === "#9B1C1C" || up === "#B71C1C") return "#9E1B32";
+  if (up === "#A51D24" || up === "#8E1414" || up === "#8E161C") return "#7E1428";
+  return raw;
 }
 
 export function escapeHtml(str) {
@@ -208,9 +212,42 @@ export function showToast(message, type = "info", duration = 3600) {
   }, duration);
 }
 
+let modalPrevFocus = null;
+let submodalPrevFocus = null;
+let confirmPrevFocus = null;
+
+function focusablesIn(root) {
+  if (!root) return [];
+  return [...root.querySelectorAll(
+    'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+  )].filter((el) => el.offsetParent !== null || el === document.activeElement);
+}
+
+function trapTabKey(e, container) {
+  if (e.key !== "Tab" || !container) return;
+  const list = focusablesIn(container);
+  if (!list.length) return;
+  const first = list[0];
+  const last = list[list.length - 1];
+  if (e.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (document.activeElement === last || !container.contains(document.activeElement))) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+function restoreFocus(el) {
+  if (el && typeof el.focus === "function" && el.isConnected) {
+    try { el.focus(); } catch (_) {}
+  }
+}
+
 export function openModal({ title, icon = "layers", bodyHtml = "", footerHtml = "", size = "md" }) {
   const backdrop = document.getElementById("modal-backdrop");
   const dialog = document.getElementById("modal-dialog");
+  modalPrevFocus = document.activeElement;
   dialog.classList.remove("modal-sm", "modal-lg");
   if (size === "sm") dialog.classList.add("modal-sm");
   if (size === "lg") dialog.classList.add("modal-lg");
@@ -225,17 +262,27 @@ export function openModal({ title, icon = "layers", bodyHtml = "", footerHtml = 
 
   backdrop.classList.remove("hidden");
   refreshIcons(dialog);
+  requestAnimationFrame(() => {
+    const first = focusablesIn(dialog)[0];
+    if (first) first.focus();
+  });
 }
 
 export function closeModal() {
-  document.getElementById("modal-backdrop").classList.add("hidden");
+  const backdrop = document.getElementById("modal-backdrop");
+  if (!backdrop || backdrop.classList.contains("hidden")) return;
+  backdrop.classList.add("hidden");
   document.getElementById("modal-body").innerHTML = "";
   document.getElementById("modal-footer").innerHTML = "";
+  const prev = modalPrevFocus;
+  modalPrevFocus = null;
+  restoreFocus(prev);
 }
 
 export function openSubModal({ title, icon = "plus-circle", bodyHtml = "", footerHtml = "" }) {
   const backdrop = document.getElementById("submodal-backdrop");
   const dialog = document.getElementById("submodal-dialog");
+  submodalPrevFocus = document.activeElement;
   document.getElementById("submodal-title").textContent = title;
   document.getElementById("submodal-icon").setAttribute("data-lucide", icon);
   document.getElementById("submodal-body").innerHTML = bodyHtml;
@@ -246,12 +293,21 @@ export function openSubModal({ title, icon = "plus-circle", bodyHtml = "", foote
 
   backdrop.classList.remove("hidden");
   refreshIcons(dialog);
+  requestAnimationFrame(() => {
+    const first = focusablesIn(dialog)[0];
+    if (first) first.focus();
+  });
 }
 
 export function closeSubModal() {
-  document.getElementById("submodal-backdrop").classList.add("hidden");
+  const backdrop = document.getElementById("submodal-backdrop");
+  if (!backdrop || backdrop.classList.contains("hidden")) return;
+  backdrop.classList.add("hidden");
   document.getElementById("submodal-body").innerHTML = "";
   document.getElementById("submodal-footer").innerHTML = "";
+  const prev = submodalPrevFocus;
+  submodalPrevFocus = null;
+  restoreFocus(prev);
 }
 
 export function confirmAction({
@@ -267,6 +323,7 @@ export function confirmAction({
     const iconEl = document.getElementById("confirm-icon");
     const btnAccept = document.getElementById("btn-confirm-accept");
     const btnCancel = document.getElementById("btn-confirm-cancel");
+    confirmPrevFocus = document.activeElement;
 
     document.getElementById("confirm-title").textContent = title;
     document.getElementById("confirm-message").textContent = message;
@@ -278,13 +335,26 @@ export function confirmAction({
 
     backdrop.classList.remove("hidden");
     refreshIcons(backdrop);
+    requestAnimationFrame(() => (danger ? btnCancel : btnAccept)?.focus());
 
     const cleanup = (val) => {
       backdrop.classList.add("hidden");
       btnAccept.onclick = null;
       btnCancel.onclick = null;
+      backdrop.onclick = null;
+      document.removeEventListener("keydown", onKey, true);
+      const prev = confirmPrevFocus;
+      confirmPrevFocus = null;
+      restoreFocus(prev);
       resolve(val);
     };
+    const onKey = (e) => {
+      if (backdrop.classList.contains("hidden")) return;
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cleanup(false); }
+      else if (e.key === "Tab") trapTabKey(e, backdrop.querySelector(".confirm-dialog"));
+    };
+    document.addEventListener("keydown", onKey, true);
+    backdrop.onclick = (e) => { if (e.target === backdrop) cleanup(false); };
     btnAccept.onclick = () => cleanup(true);
     btnCancel.onclick = () => cleanup(false);
   });
@@ -391,7 +461,7 @@ export function formatDateArabic(ts) {
   return date.toLocaleDateString("ar-EG", { year: "numeric", month: "short", day: "numeric" });
 }
 
-export function formatCurrency(amount, currency = "ر.س") {
+export function formatCurrency(amount, currency = "ج.م") {
   return `${safeNumber(amount, 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
 }
 
@@ -410,5 +480,20 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-submodal-close")?.addEventListener("click", closeSubModal);
   document.getElementById("submodal-backdrop")?.addEventListener("click", (e) => {
     if (e.target === e.currentTarget) closeSubModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    const confirmBd = document.getElementById("confirm-backdrop");
+    if (confirmBd && !confirmBd.classList.contains("hidden")) return;
+    const subBd = document.getElementById("submodal-backdrop");
+    if (subBd && !subBd.classList.contains("hidden")) {
+      if (e.key === "Escape") { e.preventDefault(); closeSubModal(); }
+      else if (e.key === "Tab") trapTabKey(e, document.getElementById("submodal-dialog"));
+      return;
+    }
+    const modBd = document.getElementById("modal-backdrop");
+    if (modBd && !modBd.classList.contains("hidden")) {
+      if (e.key === "Escape") { e.preventDefault(); closeModal(); }
+      else if (e.key === "Tab") trapTabKey(e, document.getElementById("modal-dialog"));
+    }
   });
 });

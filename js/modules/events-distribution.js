@@ -8,10 +8,12 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  query,
+  limit,
   serverTimestamp
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
-import { isDeveloper, logAudit } from "../core/permissions.js";
+import { can, isDeveloper, logAudit } from "../core/permissions.js";
 import { AppStore, savePublicSettings } from "../core/store.js";
 import {
   refreshIcons,
@@ -57,8 +59,8 @@ export async function render(container, ctx = {}) {
 
 async function loadData() {
   const [evSnap, distSnap] = await Promise.all([
-    getDocs(collection(db, "events")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "distribution_points")).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "events"), limit(200))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "distribution_points"), limit(200))).catch(() => ({ docs: [] }))
   ]);
 
   state.events = evSnap.docs
@@ -99,9 +101,9 @@ function renderCurrent(container, ctx) {
 function renderMain(container, ctx) {
   const admin = isDeveloper();
   const topBtn =
-    state.tab === "events"
+    state.tab === "events" && can("events.create")
       ? `<button type="button" class="btn btn-primary btn-sm" id="btn-add-ev-top"><i data-lucide="calendar-plus"></i><span>فعالية جديدة</span></button>`
-      : state.tab === "distribution"
+      : state.tab === "distribution" && can("events.create")
         ? `<button type="button" class="btn btn-primary btn-sm" id="btn-add-dp-top"><i data-lucide="map-pin-plus"></i><span>نقطة توزيع</span></button>`
         : "";
   ctx.setHeadingActions?.(topBtn);
@@ -168,7 +170,7 @@ function renderEventsCards() {
         const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.event;
         return `
           <article class="glass-card slim-card" data-open-ed="${escapeHtml(ev.id)}">
-            ${safeUrl(ev.imageUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(ev.imageUrl))}" alt="" />` : `<div class="slim-thumb square"><i data-lucide="calendar-days"></i></div>`}
+            ${safeUrl(ev.imageUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(ev.imageUrl))}" alt="" width="50" height="50" loading="lazy" decoding="async" />` : `<div class="slim-thumb square"><i data-lucide="calendar-days"></i></div>`}
             <div class="slim-body">
               <div class="slim-title">${escapeHtml(ev.title)}</div>
               <div class="slim-sub">${escapeHtml(ev.location || ev.dateLabel || "فعالية الدار")}</div>
@@ -187,26 +189,32 @@ function renderEventsCards() {
 
 function renderEventDetail(container, ev, ctx) {
   ctx.setHeadingActions?.("");
-  ctx.setContextualDock?.([
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
-    { id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openEventModal(ev, container, ctx) },
-    {
+  const evDock = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } }
+  ];
+  if (can("events.edit")) {
+    evDock.push({ id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openEventModal(ev, container, ctx) });
+  }
+  if (can("events.delete")) {
+    evDock.push({
       id: "del",
       label: "حذف",
       icon: "trash-2",
       variant: "danger",
       onClick: async () => {
+        if (!can("events.delete")) return showToast("لا صلاحية حذف الفعاليات.", "warning");
         const ok = await confirmAction({ title: "حذف الفعالية", message: `حذف «${ev.title}» نهائياً؟`, danger: true });
         if (!ok) return;
-        if (ev.imageKey) await deleteFromBridge(ev.imageKey).catch(() => {});
         await deleteDoc(doc(db, "events", ev.id));
+        if (ev.imageKey) await deleteFromBridge(ev.imageKey).catch(() => {});
         state.selectedId = null;
         showToast("تم حذف الفعالية.", "success");
         await loadData();
         renderCurrent(container, ctx);
       }
-    }
-  ]);
+    });
+  }
+  ctx.setContextualDock?.(evDock);
 
   container.innerHTML = `
     <section class="glass-card section-card">
@@ -271,6 +279,9 @@ function openEventModal(ev, container, ctx) {
 
   document.getElementById("btn-ev-cancel").onclick = closeModal;
   document.getElementById("btn-ev-save").onclick = async () => {
+    if (isEdit ? !can("events.edit") : !can("events.create")) {
+      return showToast(isEdit ? "لا صلاحية تعديل الفعاليات." : "لا صلاحية إنشاء الفعاليات.", "warning");
+    }
     const title = document.getElementById("ev-title").value.trim();
     if (!title) return showToast("أدخل العنوان.", "warning");
     const payload = {
@@ -287,9 +298,10 @@ function openEventModal(ev, container, ctx) {
       active: document.getElementById("ev-act").checked,
       updatedAt: serverTimestamp()
     };
-    if (isEdit) await updateDoc(doc(db, "events", ev.id), payload);
+    if (isEdit) {
+      await updateDoc(doc(db, "events", ev.id), payload);
       if (ev.imageKey && ev.imageKey !== imageKey) await deleteFromBridge(ev.imageKey).catch(() => {});
-    else {
+    } else {
       const ref = await addDoc(collection(db, "events"), { ...payload, createdAt: serverTimestamp() });
       state.selectedId = ref.id;
     }
@@ -335,15 +347,20 @@ function renderDistributorsCards() {
 
 function renderDistributorDetail(container, dp, ctx) {
   ctx.setHeadingActions?.("");
-  ctx.setContextualDock?.([
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
-    { id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openDistributorModal(dp, container, ctx) },
-    {
+  const dpDock = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } }
+  ];
+  if (can("events.edit")) {
+    dpDock.push({ id: "edit", label: "تعديل", icon: "pencil", variant: "primary", onClick: () => openDistributorModal(dp, container, ctx) });
+  }
+  if (can("events.delete")) {
+    dpDock.push({
       id: "del",
       label: "حذف",
       icon: "trash-2",
       variant: "danger",
       onClick: async () => {
+        if (!can("events.delete")) return showToast("لا صلاحية حذف نقاط التوزيع.", "warning");
         const ok = await confirmAction({ title: "حذف نقطة التوزيع", message: `حذف مكتبة «${dp.name}» نهائياً؟`, danger: true });
         if (!ok) return;
         await deleteDoc(doc(db, "distribution_points", dp.id));
@@ -352,8 +369,9 @@ function renderDistributorDetail(container, dp, ctx) {
         await loadData();
         renderCurrent(container, ctx);
       }
-    }
-  ]);
+    });
+  }
+  ctx.setContextualDock?.(dpDock);
 
   container.innerHTML = `
     <section class="glass-card section-card">
@@ -404,6 +422,9 @@ function openDistributorModal(dp, container, ctx) {
 
   document.getElementById("btn-dp-cancel").onclick = closeModal;
   document.getElementById("btn-dp-save").onclick = async () => {
+    if (isEdit ? !can("events.edit") : !can("events.create")) {
+      return showToast(isEdit ? "لا صلاحية تعديل نقاط التوزيع." : "لا صلاحية إضافة نقاط التوزيع.", "warning");
+    }
     const name = document.getElementById("dp-name").value.trim();
     const country = document.getElementById("dp-country").value.trim();
     const region = document.getElementById("dp-region").value.trim();
@@ -515,7 +536,7 @@ function renderAdminSettings() {
       </section>
 
       <section class="glass-card section-card">
-        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="smartphone"></i><span>روابط تحميل تطبيق ص والموقع</span></h3>
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="smartphone"></i><span>روابط تحميل تطبيق SAAD والموقع</span></h3>
         <div class="form-grid">
           <div class="form-group full-span"><label class="form-label">رابط الموقع العام الرئيسي (للمشاركة والفهرسة)</label><input type="url" id="set-web-url" class="form-control ltr-text" value="${escapeHtml(links.webBaseUrl || "")}" placeholder="https://safaqatkitabiya.com" /></div>
           <div class="form-group full-span">

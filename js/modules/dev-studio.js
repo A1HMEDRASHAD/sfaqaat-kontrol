@@ -7,6 +7,8 @@ import {
   setDoc,
   addDoc,
   deleteDoc,
+  query,
+  limit,
   serverTimestamp
 } from "../core/firebase-client.js";
 import {
@@ -64,8 +66,8 @@ const LABEL_FIELDS = {
   buyPaperBtn: "نص زر إضافة النسخة الورقية للسلة",
   confirmWhatsappBtn: "نص زر تأكيد الطلب عبر واتساب",
   similarBooksTitle: "عنوان قسم الأعمال المشابهة",
-  appPromoTitle: "عنوان قسم ترويج تطبيق ص",
-  appPromoSubtitle: "وصف قسم ترويج تطبيق ص"
+  appPromoTitle: "عنوان قسم ترويج تطبيق SAAD",
+  appPromoSubtitle: "وصف قسم ترويج تطبيق SAAD"
 };
 
 let state = {
@@ -103,14 +105,14 @@ export async function render(container, ctx = {}) {
 async function loadTabData() {
   if (state.tab === "accounts") {
     const [dSnap, aSnap] = await Promise.all([
-      getDocs(collection(db, "dev_accounts")).catch(() => ({ docs: [] })),
-      getDocs(collection(db, "admin_accounts")).catch(() => ({ docs: [] }))
+      getDocs(query(collection(db, "dev_accounts"), limit(100))).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "admin_accounts"), limit(100))).catch(() => ({ docs: [] }))
     ]);
     state.devAccounts = dSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
     state.adminAccounts = aSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
   } else if (state.tab === "storage") {
     const [relSnap, health, statsRes, filesRes] = await Promise.all([
-      getDocs(collection(db, "app_releases")).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "app_releases"), limit(50))).catch(() => ({ docs: [] })),
       getBridgeHealth().catch(() => ({ ok: false })),
       getStorageStats().catch(() => null),
       listStorageFiles(state.storagePrefix).catch(() => ({ files: [] }))
@@ -203,7 +205,7 @@ function renderBrandingTab() {
           </div>
           <div class="form-group">
             <label class="form-label">اللون الثانوي الغامق (للتدرج)</label>
-            <input type="color" id="br-dark" class="form-control" style="height:46px;padding:4px;" value="${escapeHtml(safeColor(b.primaryDark, "#A51D24"))}" />
+            <input type="color" id="br-dark" class="form-control" style="height:46px;padding:4px;" value="${escapeHtml(safeColor(b.primaryDark, "#7E1428"))}" />
           </div>
           <div class="form-group full-span">
             <label class="form-label">درجة ضبابية الزجاج (Blur): <strong id="br-blur-val">${safeNumber(b.glassBlurPx, 22)}px</strong></label>
@@ -220,7 +222,7 @@ function renderBrandingTab() {
         </div>
       </section>
 
-      <!-- الصور الرسمية الأربع (البانر، المشاركة، الأيقونة، وأيقونة تطبيق ص 3D) -->
+      <!-- الصور الرسمية الأربع (البانر، المشاركة، الأيقونة، وأيقونة تطبيق SAAD 3D) -->
       <section class="glass-card section-card">
         <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="images"></i><span>الشعارات والأيقونات الرسمية</span></h3>
         <div class="form-group" style="gap:10px;">
@@ -252,7 +254,7 @@ function renderBrandingTab() {
           </div>
 
           <div class="upload-box">
-            <label class="form-label">4. أيقونة تطبيق «ص» ثلاثية الأبعاد (تطفو وتدور 360° بكل الاتجاهات)</label>
+            <label class="form-label">4. أيقونة تطبيق SAAD ثلاثية الأبعاد (تطفو وتدور 360° بكل الاتجاهات)</label>
             <div class="upload-preview-row">
               <img id="prev-appicon" class="upload-thumb ${safeUrl(b.appIconUrl) ? "" : "hidden"}" style="height:46px;width:46px;" src="${escapeHtml(safeUrl(b.appIconUrl || ""))}" alt="" />
               <input type="file" id="up-appicon" accept="image/*" class="form-control" style="flex:1;" />
@@ -281,13 +283,13 @@ function renderBrandingTab() {
         </div>
       </section>
 
-      <!-- قسم «ليه تثبّت تطبيق ص؟» + بطاقة المطور + مركز الاشتراكات الخارجي -->
+      <!-- قسم «ليه تثبّت تطبيق SAAD؟» + بطاقة المطور + مركز الاشتراكات الخارجي -->
       <section class="glass-card section-card">
-        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="sparkles"></i><span>ترويج تطبيق «ص»، بطاقة المطور، ومركز الاشتراكات</span></h3>
+        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="sparkles"></i><span>ترويج تطبيق SAAD، بطاقة المطور، ومركز الاشتراكات</span></h3>
         <div class="form-grid">
           <div class="form-group full-span">
             <div class="switch-row">
-              <span>إظهار بطاقة ترويج تطبيق «ص» ثلاثية الأبعاد بالموقع</span>
+              <span>إظهار بطاقة ترويج تطبيق SAAD ثلاثية الأبعاد بالموقع</span>
               <label class="switch-control">
                 <input type="checkbox" id="pr-on" ${promo.enabled !== false ? "checked" : ""} />
                 <span class="switch-slider"></span>
@@ -422,13 +424,20 @@ function bindBrandingTab(container, ctx) {
   });
 
   container.querySelector("#btn-save-branding")?.addEventListener("click", async () => {
+    const prevBrandKeys = {
+      logoKey: b.logoKey || "",
+      ogImageKey: b.ogImageKey || "",
+      faviconKey: b.faviconKey || "",
+      appIconKey: b.appIconKey || "",
+      extIconKey: b.externalSubCenter?.iconKey || ""
+    };
     const feats = container.querySelector("#pr-feats").value.split("\n").map((x) => x.trim()).filter(Boolean);
     await saveBranding({
       primaryColor: container.querySelector("#br-primary").value,
       primaryDark: container.querySelector("#br-dark").value,
-      glassBlurPx: safeNumber(container.querySelector("#br-blur").value, 22),
-      glassOpacity: safeNumber(container.querySelector("#br-op").value, 0.78),
-      motifOpacity: safeNumber(container.querySelector("#br-motif").value, 0.055),
+      glassBlurPx: safeNumber(container.querySelector("#br-blur").value, 16),
+      glassOpacity: safeNumber(container.querySelector("#br-op").value, 0.84),
+      motifOpacity: safeNumber(container.querySelector("#br-motif").value, 0.03),
       logoUrl: safeUrl(draft.logoUrl),
       logoKey: draft.logoKey,
       ogImageUrl: safeUrl(draft.ogImageUrl),
@@ -463,6 +472,12 @@ function bindBrandingTab(container, ctx) {
         iconKey: draft.extIconKey
       }
     });
+    // بعد نجاح حفظ الهوية فقط: احذف أصول الهوية المستبدلة من R2 منعاً لترك أيتام
+    for (const k of ["logoKey", "ogImageKey", "faviconKey", "appIconKey", "extIconKey"]) {
+      if (prevBrandKeys[k] && prevBrandKeys[k] !== draft[k]) {
+        await deleteFromBridge(prevBrandKeys[k]).catch(() => {});
+      }
+    }
     await logAudit("update_branding", "settings", "branding", "تحديث الهوية البصرية والألوان");
     showToast("تم حفظ واعتماد الهوية البصرية بنجاح.", "success");
   });
@@ -524,9 +539,9 @@ async function buildLiveSitemapXml() {
   const today = new Date().toISOString().slice(0, 10);
 
   const [booksSnap, authorsSnap, catsSnap] = await Promise.all([
-    getDocs(collection(db, "books")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "authors")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "categories")).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "books"), limit(1000))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "authors"), limit(500))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "categories"), limit(200))).catch(() => ({ docs: [] }))
   ]);
 
   const books = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => b.published !== false);
@@ -878,8 +893,8 @@ function bindStorageReleasesTab(container, ctx) {
       if (!rel) return;
       const ok = await confirmAction({ title: "حذف الإصدار", message: `حذف v${rel.versionName}؟`, danger: true });
       if (!ok) return;
-      if (rel.apkKey) await deleteFromBridge(rel.apkKey).catch(() => {});
       await deleteDoc(doc(db, "app_releases", rel.id));
+      if (rel.apkKey) await deleteFromBridge(rel.apkKey).catch(() => {});
       await loadTabData();
       renderView(container, ctx);
     });

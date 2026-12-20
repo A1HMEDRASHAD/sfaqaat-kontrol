@@ -1,6 +1,18 @@
 import { getFreshIdToken } from "./firebase-client.js";
 
-export const BRIDGE_BASE_URL = "https://safaqat-bridge.a1hmedrashad.workers.dev";
+export const BRIDGE_BASE_URL = "https://api.safaqatkitabiya.com";
+
+const FEATURES_CACHE_TTL_MS = 2 * 60 * 1000;
+const CURRENCY_CACHE_TTL_MS = 5 * 60 * 1000;
+let featuresCache = { at: 0, value: null };
+let featuresInFlight = null;
+let currencyCache = { at: 0, value: null };
+let currencyInFlight = null;
+
+export function invalidateBridgeReadCaches() {
+  featuresCache = { at: 0, value: null };
+  currencyCache = { at: 0, value: null };
+}
 
 async function authorizedFetch(path, options = {}) {
   const token = await getFreshIdToken();
@@ -91,11 +103,13 @@ export async function uploadToBridge(file, folder, { bookId = "", replaceKey = "
  * Firestore منشورة لازمة، ويزامن نسخة Firestore عند الإمكان فقط.
  */
 export async function toggleFeatureViaBridge(key, on) {
-  return await authorizedFetch("/admin/features", {
+  const saved = await authorizedFetch("/admin/features", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ key, on: on === true })
   });
+  featuresCache = { at: Date.now(), value: saved };
+  return saved;
 }
 
 /**
@@ -112,12 +126,20 @@ export async function fetchCurrencyConfig() {
   return await authorizedFetch("/admin/currency", { method: "GET" });
 }
 
-/** عملة المتجر العامة بلا صلاحية (GET /currency) لعرض الكنترول الصحيح. */
-export async function fetchPublicCurrency() {
-  const res = await fetch(`${BRIDGE_BASE_URL}/currency`, { cache: "no-store" });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.ok === false) throw new Error(data.message || "تعذرت قراءة عملة المتجر.");
-  return data.currency;
+/** عملة المتجر العامة بلا صلاحية (GET /currency) مع single-flight وكاش TTL. */
+export async function fetchPublicCurrency({ force = false } = {}) {
+  if (!force && currencyCache.value && (Date.now() - currencyCache.at) < CURRENCY_CACHE_TTL_MS) {
+    return currencyCache.value;
+  }
+  if (!force && currencyInFlight) return currencyInFlight;
+  currencyInFlight = (async () => {
+    const res = await fetch(`${BRIDGE_BASE_URL}/currency`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) throw new Error(data.message || "تعذرت قراءة عملة المتجر.");
+    currencyCache = { at: Date.now(), value: data.currency };
+    return data.currency;
+  })().finally(() => { currencyInFlight = null; });
+  return currencyInFlight;
 }
 
 /** معاينة عملة بلا أي كتابة (POST /admin/currency/preview). */
@@ -130,23 +152,37 @@ export async function previewCurrency(request) {
 
 /** تطبيق مؤكد بهاش المعاينة (POST /admin/currency/apply). */
 export async function applyCurrency(request) {
-  return await authorizedFetch("/admin/currency/apply", {
+  const res = await authorizedFetch("/admin/currency/apply", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request)
   });
+  currencyCache = { at: 0, value: null };
+  return res;
 }
 
 /** تراجع بضغطة من النسخة الاحتياطية (POST /admin/currency/rollback). */
 export async function rollbackCurrency(backupId) {
-  return await authorizedFetch("/admin/currency/rollback", {
+  const res = await authorizedFetch("/admin/currency/rollback", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ backupId, confirm: true })
   });
+  currencyCache = { at: 0, value: null };
+  return res;
 }
 
-/** كل مفاتيح الميزات من الجسر (GET /admin/features) لفريق الكنترول. */
-export async function fetchFeaturesViaBridge() {
-  return await authorizedFetch("/admin/features", { method: "GET" });
+/** كل مفاتيح الميزات من الجسر (GET /admin/features) مع single-flight وكاش TTL. */
+export async function fetchFeaturesViaBridge({ force = false } = {}) {
+  if (!force && featuresCache.value && (Date.now() - featuresCache.at) < FEATURES_CACHE_TTL_MS) {
+    return featuresCache.value;
+  }
+  if (!force && featuresInFlight) return featuresInFlight;
+  featuresInFlight = authorizedFetch("/admin/features", { method: "GET" })
+    .then((data) => {
+      featuresCache = { at: Date.now(), value: data };
+      return data;
+    })
+    .finally(() => { featuresInFlight = null; });
+  return featuresInFlight;
 }
 
 /** حفظ صورة معاينة الرابط (OG) عند الجسر: POST /settings/preview بتوكن المطور. */
@@ -159,7 +195,7 @@ export async function saveLinkPreviewViaBridge({ ogImageUrl, ogImageKey = "" } =
 }
 
 /* ============================================================================
- * إشعارات تطبيق صاد SAAD عبر الجسر (FCM خادمياً؛ لا مفتاح في المتصفح).
+ * إشعارات تطبيق SAAD عبر الجسر (FCM خادمياً؛ لا مفتاح في المتصفح).
  * الوحدة لمن مُنح app.notify أو المطور، والجسر يفرض الصلاحية خادمياً أيضاً.
  * ========================================================================== */
 

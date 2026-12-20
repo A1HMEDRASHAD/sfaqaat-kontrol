@@ -2,7 +2,7 @@ import {
   fetchCurrencyConfig, previewCurrency, applyCurrency, rollbackCurrency
 } from "../core/bridge-client.js";
 import { buildCurrencyRequest, previewSummaryRows, applyConfirmText, ROUNDING_LABELS, SCOPE_LABELS } from "../core/currency.js";
-import { can, isAdminOrDev, logAudit } from "../core/permissions.js";
+import { can, logAudit } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
 import { escapeHtml, showToast, confirmAction, refreshIcons } from "../core/ui.js";
 
@@ -15,7 +15,7 @@ import { escapeHtml, showToast, confirmAction, refreshIcons } from "../core/ui.j
  */
 
 export function canSeeCurrencyManager() {
-  return isAdminOrDev() || can("settings.currency");
+  return can("settings.currency");
 }
 
 export function currencyManagerHtml() {

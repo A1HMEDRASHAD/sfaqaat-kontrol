@@ -1,6 +1,6 @@
 import {
   db, collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
-  query, where, limit, writeBatch, serverTimestamp
+  query, where, limit, writeBatch, runTransaction, serverTimestamp
 } from "../core/firebase-client.js";
 import {
   STOCK_MOVEMENT_TYPES, availableQty, isLowStock, applyStockMovement,
@@ -71,7 +71,7 @@ async function loadTab() {
   if (state.tab === "inventory") {
     const [bSnap, iSnap, mSnap] = await Promise.all([
       getDocs(query(collection(db, "books"), limit(300))).catch(() => ({ docs: [] })),
-      getDocs(collection(db, "inventory_items")).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "inventory_items"), limit(500))).catch(() => ({ docs: [] })),
       getDocs(query(collection(db, "stock_movements"), limit(200))).catch(() => ({ docs: [] }))
     ]);
     state.books = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -80,9 +80,9 @@ async function loadTab() {
       .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   } else if (state.tab === "accounting") {
     const [aSnap, eSnap, pSnap, bSnap, oSnap] = await Promise.all([
-      getDocs(collection(db, "accounting_accounts")).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "accounting_accounts"), limit(200))).catch(() => ({ docs: [] })),
       getDocs(query(collection(db, "accounting_entries"), limit(500))).catch(() => ({ docs: [] })),
-      getDocs(collection(db, "accounting_periods")).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "accounting_periods"), limit(120))).catch(() => ({ docs: [] })),
       getDocs(query(collection(db, "books"), limit(300))).catch(() => ({ docs: [] })),
       can("orders.view")
         ? getDocs(query(collection(db, "orders"), limit(200))).catch(() => ({ docs: [] }))
@@ -99,7 +99,7 @@ async function loadTab() {
   } else if (state.tab === "reports") {
     await loadReports();
   } else if (state.tab === "employees") {
-    const snap = await getDocs(collection(db, "employees")).catch(() => ({ docs: [] }));
+    const snap = await getDocs(query(collection(db, "employees"), limit(300))).catch(() => ({ docs: [] }));
     state.employees = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
   }
@@ -382,23 +382,39 @@ function openMovementModal(row, container, ctx) {
     if (reservedError) return showToast(reservedError, "warning");
     const actor = getAccessState();
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, "inventory_items", row.book.id), {
-        bookId: row.book.id, bookTitle: row.book.title || "", authorName: row.book.authorName || "",
-        onHand: result.onHand, reserved,
-        reorderLevel: Math.max(0, safeNumber(document.getElementById("mv-reorder").value, 5)),
-        location: document.getElementById("mv-location").value.trim(),
-        costPrice: safeNumber(row.item?.costPrice),
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+      const itemRef = doc(db, "inventory_items", row.book.id);
       const moveRef = doc(collection(db, "stock_movements"));
-      batch.set(moveRef, {
-        bookId: row.book.id, bookTitle: row.book.title || "", type, qty,
-        refType: "manual", refId: "",
-        note: document.getElementById("mv-note").value.trim(),
-        actorEmail: actor.email, createdAt: serverTimestamp()
+      const reorderLevel = Math.max(0, safeNumber(document.getElementById("mv-reorder").value, 5));
+      const location = document.getElementById("mv-location").value.trim();
+      const note = document.getElementById("mv-note").value.trim();
+      const wantedReserved = can("inventory.adjust")
+        ? Number(document.getElementById("mv-reserved").value || 0) : null;
+
+      // معاملة ذرية: إعادة قراءة onHand الحية قبل تعديل المخزون لمنع السباقات
+      await runTransaction(db, async (tx) => {
+        const liveSnap = await tx.get(itemRef);
+        const liveData = liveSnap.exists() ? liveSnap.data() : {};
+        const liveOnHand = liveSnap.exists() ? safeNumber(liveData.onHand) : 0;
+        const liveReserved = liveSnap.exists() ? safeNumber(liveData.reserved) : 0;
+        const txResult = applyStockMovement({ onHand: liveOnHand }, qty);
+        if (txResult.error) throw new Error(txResult.error);
+        const nextReserved = wantedReserved !== null ? wantedReserved : liveReserved;
+        const txResErr = validateReserved(txResult.onHand, nextReserved);
+        if (txResErr) throw new Error(txResErr);
+
+        tx.set(itemRef, {
+          bookId: row.book.id, bookTitle: row.book.title || "", authorName: row.book.authorName || "",
+          onHand: txResult.onHand, reserved: nextReserved,
+          reorderLevel, location,
+          costPrice: safeNumber(liveData.costPrice ?? row.item?.costPrice),
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        tx.set(moveRef, {
+          bookId: row.book.id, bookTitle: row.book.title || "", type, qty,
+          refType: "manual", refId: "", note,
+          actorEmail: actor.email, createdAt: serverTimestamp()
+        });
       });
-      await batch.commit();
       await logAudit("stock_movement", "inventory", row.book.id,
         `${STOCK_MOVEMENT_TYPES[type]} ${qty > 0 ? "+" : ""}${qty} ل«${row.book.title}»`);
       closeModal();
@@ -439,7 +455,9 @@ function royaltyReport() {
       if (!book) continue;
       const pct = safeNumber(book.royaltyPercent);
       if (pct <= 0) continue;
-      const sales = safeNumber(line.price ?? book.price) * Math.max(1, safeNumber(line.qty ?? line.quantity, 1));
+      // بنود الطلب تحفظ unitPrice والكتب تحفظ paperPrice (مع توافق خلفي مع price)
+      const unitPrice = safeNumber(line.unitPrice ?? line.price ?? book.paperPrice ?? book.price);
+      const sales = unitPrice * Math.max(1, safeNumber(line.qty ?? line.quantity, 1));
       const key = book.authorName || "مؤلف";
       dues.set(key, (dues.get(key) || 0) + royaltyDue(sales, pct));
     }
@@ -450,7 +468,7 @@ function royaltyReport() {
 function renderAccounting() {
   const entries = monthEntries();
   const byCurrency = summarizeEntriesByCurrency(entries);
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const locked = periodLocked(state.month);
   const royalties = can("accounting.view_reports") ? royaltyReport() : [];
 
@@ -686,7 +704,7 @@ function openAccountModal(container, ctx, account) {
 function openEntryModal(container, ctx, entry = null) {
   const allAccounts = state.accounts.length ? state.accounts : DEFAULT_ACCOUNTING_ACCOUNTS;
   const accounts = allAccounts.filter((a) => a.active !== false || a.code === entry?.accountCode);
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   openModal({
     title: entry ? "تعديل قيد محاسبي" : "قيد محاسبي جديد",
     icon: "calculator",
@@ -1081,43 +1099,51 @@ function openEmployeeModal(emp, container, ctx) {
       try {
         const actor = getAccessState();
         const payId = salaryDocId(emp.id, period);
-        const existing = await getDoc(doc(db, "salary_payments", payId)).catch(() => null);
-        const legacy = existing?.exists() ? null : await getDocs(query(collection(db, "salary_payments"),
+        const legacy = await getDocs(query(collection(db, "salary_payments"),
           where("employeeId", "==", emp.id), where("period", "==", period), limit(1))).catch(() => ({ docs: [] }));
-        if (existing?.exists() || legacy?.docs.length) {
+        if (legacy?.docs.length) {
           return showToast(`راتب ${emp.name} عن ${period} مسجل أصلاً؛ لا صرف مكرر.`, "warning");
         }
-        // قيد الرواتب ذرياً مع الصرف متى توفرت الصلاحية والفترة مفتوحة؛
-        // غيابه يُقال صراحة ولا يُبتلع بصمت.
+        const payRef = doc(db, "salary_payments", payId);
+        const note = document.getElementById("sal-note").value.trim();
+        const canEntry = can("accounting.create_entry");
+        const entryRef = doc(collection(db, "accounting_entries"));
+        const periodRef = doc(db, "accounting_periods", period);
         let entryNote = "";
-        const batch = writeBatch(db);
-        batch.set(doc(db, "salary_payments", payId), {
-          employeeId: emp.id, employeeName: emp.name, period,
-          baseSalary: calc.base, allowances: calc.allowances, deductions: calc.deductions,
-          absentDays: calc.absentDays, absentDeduction: calc.absentDeduction,
-          gross: calc.gross, net: calc.net, amount: calc.net,
-          note: document.getElementById("sal-note").value.trim(),
-          actorEmail: actor.email, createdAt: serverTimestamp()
-        });
-        if (can("accounting.create_entry")) {
-          const periodSnap = await getDoc(doc(db, "accounting_periods", period)).catch(() => null);
-          if (periodSnap?.exists() && periodSnap.data()?.locked === true && !isDeveloper()) {
-            entryNote = " الفترة المحاسبية مقفلة فلم يُنشأ قيد الرواتب؛ أنشئه يدوياً بعد فتحها.";
-          } else {
-            batch.set(doc(collection(db, "accounting_entries")), {
-              type: "expense", accountCode: "salaries", amount: calc.net,
-              currency: AppStore.publicSettings.currency || "ر.س",
-              date: new Date().toISOString().slice(0, 10), period,
-              refType: "employee", refId: emp.id,
-              note: `راتب ${emp.name} عن ${period}`,
-              actorEmail: actor.email, createdAt: serverTimestamp()
-            });
-            entryNote = " وسُجّل قيد رواتب في المحاسبة.";
+
+        // معاملة ذرية: منع الصرف المزدوج المتزامن وإنشاء قيد الرواتب في نفس العملية
+        await runTransaction(db, async (tx) => {
+          const existing = await tx.get(payRef);
+          if (existing.exists()) {
+            throw new Error(`__DUP__راتب ${emp.name} عن ${period} مسجل أصلاً؛ لا صرف مكرر.`);
           }
-        } else {
-          entryNote = " بلا صلاحية محاسبة فلم يُنشأ قيد رواتب.";
-        }
-        await batch.commit();
+          const periodSnap = canEntry ? await tx.get(periodRef) : null;
+          tx.set(payRef, {
+            employeeId: emp.id, employeeName: emp.name, period,
+            baseSalary: calc.base, allowances: calc.allowances, deductions: calc.deductions,
+            absentDays: calc.absentDays, absentDeduction: calc.absentDeduction,
+            gross: calc.gross, net: calc.net, amount: calc.net,
+            note,
+            actorEmail: actor.email, createdAt: serverTimestamp()
+          });
+          if (canEntry) {
+            if (periodSnap?.exists() && periodSnap.data()?.locked === true && !isDeveloper()) {
+              entryNote = " الفترة المحاسبية مقفلة فلم يُنشأ قيد الرواتب؛ أنشئه يدوياً بعد فتحها.";
+            } else {
+              tx.set(entryRef, {
+                type: "expense", accountCode: "salaries", amount: calc.net,
+                currency: AppStore.publicSettings.currency || "ج.م",
+                date: new Date().toISOString().slice(0, 10), period,
+                refType: "employee", refId: emp.id,
+                note: `راتب ${emp.name} عن ${period}`,
+                actorEmail: actor.email, createdAt: serverTimestamp()
+              });
+              entryNote = " وسُجّل قيد رواتب في المحاسبة.";
+            }
+          } else {
+            entryNote = " بلا صلاحية محاسبة فلم يُنشأ قيد رواتب.";
+          }
+        });
         await logAudit("pay_salary", "employee", emp.id,
           `صرف راتب ${emp.name} عن ${period}: صافي ${calc.net}`);
         closeModal();
@@ -1125,7 +1151,11 @@ function openEmployeeModal(emp, container, ctx) {
         await loadTab();
         renderMain(container, ctx);
       } catch (err) {
-        showToast(err?.message || "تعذر تسجيل صرف الراتب.", "danger");
+        if (String(err?.message || "").startsWith("__DUP__")) {
+          showToast(err.message.replace("__DUP__", ""), "warning");
+        } else {
+          showToast(err?.message || "تعذر تسجيل صرف الراتب.", "danger");
+        }
       }
     });
   });
@@ -1148,10 +1178,10 @@ async function loadEnterprise() {
         .catch(() => ({ docs: [] }))).docs.map((d) => ({ id: d.id, ...d.data() }))
     : [];
   const [employees, attendance, leaves, tasks] = await Promise.all([
-    grab("employees", needEmployees),
+    grab("employees", needEmployees, 300),
     grab("attendance_records", can("attendance.view"), 500),
-    grab("leave_requests", can("attendance.view")),
-    grab("tasks", can("tasks.view"))
+    grab("leave_requests", can("attendance.view"), 300),
+    grab("tasks", can("tasks.view"), 300)
   ]);
   state.employees = employees;
   state.attendance = attendance.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));

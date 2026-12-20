@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seedZones, mergeSeedZones, filterZones, applyBulk, validateZone, isConfigured, zoneStats, EGYPT_GOVERNORATES, ARAB_COUNTRIES } from "../js/core/shipping-zones.js";
-import { FEATURE_CATALOG, PERMISSION_CATALOG, templatePermissions } from "../js/core/catalog.js";
+import { FEATURE_CATALOG, PERMISSION_CATALOG, GRANTABLE_PERMISSION_KEYS, expandLegacyPermissions, templatePermissions } from "../js/core/catalog.js";
 import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -28,8 +28,16 @@ test("merge saved wins, filter and bulk copy price", () => {
 test("feature keys and shipping permissions registered", () => {
   for (const key of ["kontrol.customer_updates", "kontrol.shipping"])
     assert.ok(FEATURE_CATALOG.some((f) => f.key === key), key);
-  assert.ok(PERMISSION_CATALOG.some((m) => m.module === "shipping"));
-  assert.equal(templatePermissions("orders_shipping")["shipping.edit"], true);
+  // موحّدة مع الجسر والقواعد: settings.shipping_view وsettings.shipping
+  assert.ok(GRANTABLE_PERMISSION_KEYS.includes("settings.shipping_view"));
+  assert.ok(GRANTABLE_PERMISSION_KEYS.includes("settings.shipping"));
+  assert.ok(PERMISSION_CATALOG.some((m) => m.module === "settings" && m.actions.some((a) => a.action === "shipping")));
+  assert.equal(templatePermissions("orders_shipping")["settings.shipping"], true);
+  assert.equal(templatePermissions("orders_shipping")["settings.shipping_view"], true);
+  // توافق خلفي مع مفاتيح shipping.* القديمة
+  const expanded = expandLegacyPermissions({ "shipping.edit": true });
+  assert.equal(expanded["settings.shipping"], true);
+  assert.equal(expanded["settings.shipping_view"], true);
 });
 test("boot fallback, dev visibility, sales tabs and safe test wired", () => {
   const index = read("../index.html"), app = read("../js/app.js"), sw = read("../sw.js");

@@ -148,7 +148,7 @@
 }
 
 .cu-channel:has(input:checked) {
-  border-color: rgba(198, 40, 40, 0.45);
+  border-color: rgba(158, 27, 50, 0.45);
   box-shadow: 0 0 0 2px var(--brand-soft);
 }
 
