@@ -266,7 +266,7 @@ export async function fetchAdminShipping() {
   }
   return { ...first, zones };
 }
-export async function saveAdminShipping(zones) {
+export async function saveAdminShipping(zones, general = null) {
   // عقد الجسر: configured يميز السعر المضبوط (والصفر المجاني) عن غير المضبوط
   const mapped = (zones || []).map((z) => ({
     ...z,
@@ -275,7 +275,7 @@ export async function saveAdminShipping(zones) {
   }));
   return await authorizedFetch("/admin/shipping", {
     method: "PUT", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ zones: mapped })
+    body: JSON.stringify(general ? { zones: mapped, general } : { zones: mapped })
   });
 }
 export async function testAdminShipping(payload) {

@@ -14,6 +14,7 @@ import { refreshIcons, escapeHtml, showToast, confirmAction, openModal, closeMod
  * /admin/shipping/test معاينة عنوان فقط، لا إرسال لأي عميل. */
 
 let zones = [];
+let general = { price: null, freeAbove: null, perItem: 0, perKg: 0, enabled: false, configured: false, includeEgypt: false };
 let loaded = false;
 let loadError = "";
 let filters = { q: "", country: "", region: "", state: "" };
@@ -41,6 +42,7 @@ export async function render(container, ctx = {}) {
   try {
     const data = await fetchAdminShipping();
     zones = mergeSeedZones(data?.zones || data?.shipping?.zones || []);
+    if (data?.general) general = { ...general, ...data.general, price: data.general.configured ? data.general.price : null };
     loaded = true; loadError = "";
   } catch (err) {
     // الجسر لم يجهز بعد أو تعذر: اعرض البذرة محلياً بصدق، والحفظ سيعيد المحاولة
@@ -115,6 +117,22 @@ function paint(container, ctx) {
       </div>
     </section>
 
+
+    ${canEdit() ? `<section class="glass-card section-card" style="margin-bottom:14px;">
+      <h3 class="section-title" style="margin-bottom:10px;"><i data-lucide="globe"></i><span>سعر التوصيل العام الذكي</span></h3>
+      <p class="form-hint" style="margin-bottom:12px;">الأولوية: سعر المنطقة المحددة، ثم سعر البلد، ثم هذا السعر العام (خارج مصر، ويمكن شمول مصر). بلا سعر عام يمر الطلب ويُبلَّغ العميل قبل موافقته ودفعه.</p>
+      <div class="form-grid">
+        <div class="form-group"><label class="form-label" for="gen-price"><span>السعر العام</span></label>
+          <input id="gen-price" class="form-control" type="number" min="0" step="0.01" placeholder="فارغ = غير مضبوط" value="${general.price ?? ""}" /></div>
+        <div class="form-group"><label class="form-label" for="gen-free"><span>شحن مجاني فوق</span></label>
+          <input id="gen-free" class="form-control" type="number" min="0" step="0.01" value="${general.freeAbove ?? ""}" /></div>
+        <div class="form-group"><label class="form-label" for="gen-enabled"><span>التفعيل</span></label>
+          <select id="gen-enabled" class="form-control"><option value="0" ${general.enabled ? "" : "selected"}>موقوف</option><option value="1" ${general.enabled ? "selected" : ""}>مفعّل</option></select></div>
+        <div class="form-group"><label class="form-label" for="gen-egypt"><span>يشمل مصر؟</span></label>
+          <select id="gen-egypt" class="form-control"><option value="0" ${general.includeEgypt ? "" : "selected"}>خارج مصر فقط</option><option value="1" ${general.includeEgypt ? "selected" : ""}>يشمل مصر</option></select></div>
+      </div>
+      <div style="margin-top:12px;"><button type="button" class="btn btn-primary btn-sm" id="gen-save" ${loaded ? "" : "disabled"}><i data-lucide="save"></i><span>حفظ السعر العام</span></button></div>
+    </section>` : ""}
     ${canEdit() ? `
     <section class="glass-card section-card" style="margin-bottom:14px;">
       <h3 class="section-title" style="margin-bottom:10px;"><i data-lucide="layers"></i><span>تحرير جماعي ونسخ سعر (${selCount} مختارة)</span></h3>
@@ -371,6 +389,18 @@ function bind(container, ctx, filtered) {
   container.querySelector("#ship-state")?.addEventListener("change", (e) => { filters.state = e.target.value; page = 0; rerender(); });
   container.querySelector("#ship-prev")?.addEventListener("click", () => { page--; rerender(); });
   container.querySelector("#ship-next")?.addEventListener("click", () => { page++; rerender(); });
+  container.querySelector("#gen-save")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget; if (btn.dataset.busy) return; btn.dataset.busy = "1"; btn.disabled = true;
+    const num = (id) => { const v = container.querySelector(id)?.value.trim(); return v === "" || v == null ? null : Number(v); };
+    const price = num("#gen-price");
+    const next = { ...general, price: price ?? 0, configured: price !== null,
+      freeAbove: num("#gen-free"), enabled: container.querySelector("#gen-enabled")?.value === "1" && price !== null,
+      includeEgypt: container.querySelector("#gen-egypt")?.value === "1" };
+    try { await saveAdminShipping(zones, next); general = { ...next, price };
+      await logAudit("update_shipping_general", "shipping", "general", "حفظ سعر التوصيل العام").catch(() => {});
+      showToast("حُفظ سعر التوصيل العام.", "success"); paint(container, ctx);
+    } catch (err) { showToast(err?.message || "تعذر حفظ السعر العام.", "danger"); btn.disabled = false; delete btn.dataset.busy; }
+  });
   container.querySelector("#ship-add")?.addEventListener("click", () => openZoneForm(container, ctx, null));
   container.querySelector("#ship-test-open")?.addEventListener("click", () => openTest(container, ctx));
   container.querySelectorAll("[data-ship-sel]").forEach((box) => box.addEventListener("change", () => {
