@@ -73,8 +73,10 @@ function paint(container, ctx) {
       <h3 class="section-title" style="margin-bottom:10px;"><i data-lucide="truck"></i><span>مناطق وأسعار الشحن</span></h3>
       <p class="form-hint" style="margin-bottom:12px;">
         كل محافظات مصر بمدنها الرئيسة وكل الدول العربية بمناطقها مزروعة جاهزة.
-        السعر «غير مضبوط» يعني أن الإدارة لم تدخله بعد — لا يُعرض للعميل ولا يُفعَّل حتى يُدخل
-        (الصفر المدخل صراحةً = شحن مجاني مقصود). الممنوعة لا تُشحن إليها مهما كان السعر.
+        المناطق للسعر فقط لا قيد على الطلب: العميل يطلب من أي منطقة في العالم
+        حتى لو غير مضبوطة أو ممنوعة أو مخفية، ويُؤكَّد سعر الشحن معه لاحقاً.
+        السعر «غير مضبوط» يعني أن الإدارة لم تدخله بعد (الصفر المدخل صراحةً = شحن مجاني مقصود).
+        تفعيل/إخفاء المناطق أي وقت من إعدادات الميزات (مناطق الشحن) دون حذف أي منطقة.
       </p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
         <span class="badge badge-neutral">المناطق: ${stats.total}</span>
@@ -223,7 +225,7 @@ function zoneFormHtml(z) {
     <div class="form-group"><label class="form-label" for="zf-note"><span>ملحوظة</span></label>
       <input id="zf-note" class="form-control" value="${v("note")}" /></div>
     <div class="form-group"><label class="perm-check"><input type="checkbox" id="zf-enabled" ${z.enabled ? "checked" : ""} /><span>مفعّلة للعملاء</span></label></div>
-    <div class="form-group"><label class="perm-check"><input type="checkbox" id="zf-blocked" ${z.blocked ? "checked" : ""} /><span>ممنوع الشحن إليها</span></label></div>
+    <div class="form-group"><label class="perm-check"><input type="checkbox" id="zf-blocked" ${z.blocked ? "checked" : ""} /><span>سعرها غير معروض (الطلب يمر ويُؤكَّد السعر لاحقاً)</span></label></div>
   </div>`;
 }
 
