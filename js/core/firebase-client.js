@@ -21,6 +21,7 @@ import {
   deleteDoc,
   deleteField,
   writeBatch,
+  runTransaction,
   query,
   where,
   orderBy,
@@ -69,9 +70,9 @@ export async function logoutUser() {
   await signOut(auth);
 }
 
-export async function getFreshIdToken() {
+export async function getFreshIdToken(forceRefresh = false) {
   if (!auth.currentUser) return null;
-  return await auth.currentUser.getIdToken(true);
+  return await auth.currentUser.getIdToken(forceRefresh === true);
 }
 
 export {
@@ -87,6 +88,7 @@ export {
   deleteDoc,
   deleteField,
   writeBatch,
+  runTransaction,
   query,
   where,
   orderBy,

@@ -21,13 +21,14 @@ let selected = new Set();
 let page = 0;
 const PAGE_SIZE = 60;
 
-const canEdit = () => can("shipping.edit");
-const canDelete = () => can("shipping.delete");
-const canTest = () => can("shipping.test");
+const canView = () => isDeveloper() || can("settings.shipping_view") || can("settings.shipping");
+const canEdit = () => can("settings.shipping");
+const canDelete = () => can("settings.shipping");
+const canTest = () => can("settings.shipping");
 
 export async function render(container, ctx = {}) {
-  if (!can("shipping.view") && !isDeveloper()) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>مناطق الشحن تحتاج صلاحية «عرض المناطق».</p></div>`;
+  if (!canView()) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>مناطق الشحن تحتاج صلاحية «عرض مناطق وأسعار الشحن» (settings.shipping_view).</p></div>`;
     refreshIcons(container);
     return;
   }
@@ -63,9 +64,9 @@ function paint(container, ctx) {
 
   container.innerHTML = `
     ${hiddenFeatureBanner("kontrol.shipping")}
-    ${loadError ? `<div class="alert-box alert-warning" style="margin-bottom:12px;">
-      تعذر قراءة المحفوظ من الجسر (${escapeHtml(loadError)}). المعروض الآن المناطق المزروعة بأسعار غير مضبوطة؛
-      عدّل ثم احفظ وسيُرسل كل شيء إلى الجسر، أو أعد التحميل.
+    ${loadError ? `<div class="alert-box alert-danger" style="margin-bottom:12px;">
+      تعذر قراءة المحفوظ من الجسر (${escapeHtml(loadError)}). المعروض الآن المناطق المزروعة للمعاينة فقط،
+      <strong>وتم إيقاف الحفظ والتعديل مؤقتاً لحماية أسعارك ومناطقك المحفوظة من المسح.</strong>
       <button type="button" class="btn btn-ghost btn-sm" id="ship-reload"><i data-lucide="refresh-cw"></i><span>إعادة التحميل</span></button>
     </div>` : ""}
     <section class="glass-card section-card" style="margin-bottom:14px;">
@@ -104,7 +105,7 @@ function paint(container, ctx) {
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-        ${canEdit() ? `<button type="button" class="btn btn-primary btn-sm" id="ship-add"><i data-lucide="plus"></i><span>إضافة منطقة</span></button>` : ""}
+        ${canEdit() ? `<button type="button" class="btn btn-primary btn-sm" id="ship-add" ${loaded ? "" : "disabled"}><i data-lucide="plus"></i><span>إضافة منطقة</span></button>` : ""}
         ${canTest() ? `<button type="button" class="btn btn-ghost btn-sm" id="ship-test-open"><i data-lucide="flask-conical"></i><span>معاينة واختبار عنوان</span></button>` : ""}
         <span class="form-hint" style="align-self:center;">المعروض ${filtered.length} من ${stats.total} — صفحة ${page + 1}/${pages}</span>
         <button type="button" class="btn btn-ghost btn-sm" id="ship-prev" ${page === 0 ? "disabled" : ""}><i data-lucide="chevron-right"></i><span>السابق</span></button>
@@ -133,7 +134,7 @@ function paint(container, ctx) {
         <button type="button" class="btn btn-ghost btn-sm" id="ship-select-page"><i data-lucide="check-square"></i><span>اختيار المعروض</span></button>
         <button type="button" class="btn btn-ghost btn-sm" id="ship-select-filtered"><i data-lucide="list-checks"></i><span>اختيار كل المفلتر (${filtered.length})</span></button>
         <button type="button" class="btn btn-ghost btn-sm" id="ship-clear-sel"><span>إلغاء الاختيار</span></button>
-        <button type="button" class="btn btn-primary btn-sm" id="ship-bulk-apply" ${selCount ? "" : "disabled"}>
+        <button type="button" class="btn btn-primary btn-sm" id="ship-bulk-apply" ${(selCount && loaded) ? "" : "disabled"}>
           <i data-lucide="copy"></i><span>تطبيق على المختارة وحفظ</span></button>
       </div>
     </section>` : ""}
@@ -159,10 +160,10 @@ function paint(container, ctx) {
                 : z.enabled ? `<span class="badge badge-success">مفعّلة</span>`
                 : `<span class="badge badge-neutral">موقوفة</span>`}</td>
               <td><div style="display:flex;gap:6px;flex-wrap:wrap;">
-                ${canEdit() ? `<button type="button" class="btn btn-ghost btn-sm" data-ship-edit="${escapeHtml(z.id)}"><i data-lucide="pencil"></i><span>تعديل</span></button>
-                <button type="button" class="btn btn-ghost btn-sm" data-ship-toggle="${escapeHtml(z.id)}">${z.enabled ? "إيقاف" : "تفعيل"}</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-ship-block="${escapeHtml(z.id)}">${z.blocked ? "رفع المنع" : "منع"}</button>` : ""}
-                ${canDelete() ? `<button type="button" class="btn btn-danger btn-sm" data-ship-del="${escapeHtml(z.id)}"><i data-lucide="trash-2"></i><span>حذف</span></button>` : ""}
+                ${canEdit() ? `<button type="button" class="btn btn-ghost btn-sm" data-ship-edit="${escapeHtml(z.id)}" ${loaded ? "" : "disabled"}><i data-lucide="pencil"></i><span>تعديل</span></button>
+                <button type="button" class="btn btn-ghost btn-sm" data-ship-toggle="${escapeHtml(z.id)}" ${loaded ? "" : "disabled"}>${z.enabled ? "إيقاف" : "تفعيل"}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-ship-block="${escapeHtml(z.id)}" ${loaded ? "" : "disabled"}>${z.blocked ? "رفع المنع" : "منع"}</button>` : ""}
+                ${canDelete() ? `<button type="button" class="btn btn-danger btn-sm" data-ship-del="${escapeHtml(z.id)}" ${loaded ? "" : "disabled"}><i data-lucide="trash-2"></i><span>حذف</span></button>` : ""}
               </div></td>
             </tr>`).join("") || `<tr><td colspan="6"><div class="empty-state"><p>لا مناطق مطابقة للفلترة.</p></div></td></tr>`}
           </tbody>
@@ -174,6 +175,14 @@ function paint(container, ctx) {
 }
 
 async function persist(container, ctx, nextZones, successMsg) {
+  if (!canEdit()) {
+    showToast("إدارة مناطق الشحن تتطلب صلاحية settings.shipping.", "warning");
+    return false;
+  }
+  if (!loaded) {
+    showToast("تم منع الحفظ لأن البيانات المحفوظة لم تُحمَّل من الجسر بعد — أعد التحميل أولاً لحماية مناطقك وأسعارك.", "danger");
+    return false;
+  }
   const bad = nextZones.map(validateZone).find(Boolean);
   if (bad) { showToast(bad, "warning"); return false; }
   try {
@@ -337,7 +346,14 @@ function bindZoneCombobox(scope, id, allZones, onPick, onType = null) {
     }
   });
   wrap.querySelector("[data-zone-clear]")?.addEventListener("click", () => { input.value = ""; close(); onPick(null); input.focus(); });
-  document.addEventListener("pointerdown", (e) => { if (!wrap.contains(e.target)) close(); }, { once: true });
+  const onOutsidePointerDown = (e) => {
+    if (!document.contains(wrap)) {
+      document.removeEventListener("pointerdown", onOutsidePointerDown);
+      return;
+    }
+    if (!wrap.contains(e.target)) close();
+  };
+  document.addEventListener("pointerdown", onOutsidePointerDown);
 }
 function bind(container, ctx, filtered) {
   const rerender = () => paint(container, ctx);

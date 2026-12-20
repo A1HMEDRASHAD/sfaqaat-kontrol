@@ -8,13 +8,16 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  runTransaction,
   query,
   where,
+  orderBy,
+  limit,
   deleteField,
   serverTimestamp
 } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
-import { logAudit, getAccessState } from "../core/permissions.js";
+import { can, logAudit, getAccessState } from "../core/permissions.js";
 import { validDeviceLimit, resolveDeviceLimit, classifyDevices } from "../core/catalog.js";
 import { AppStore } from "../core/store.js";
 import {
@@ -74,6 +77,11 @@ let state = {
 };
 
 export async function render(container, ctx = {}) {
+  if (!can("subscriptions.view") && !can("subscriptions")) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض الاشتراكات يحتاج صلاحية subscriptions.view.</p></div>`;
+    refreshIcons(container);
+    return;
+  }
   if (ctx.initialTab) state.tab = ctx.initialTab;
   await loadData();
   if (ctx.focusId) {
@@ -85,10 +93,11 @@ export async function render(container, ctx = {}) {
 
 async function loadData() {
   const [ordSnap, subSnap, pkgSnap, bankSnap] = await Promise.all([
-    getDocs(collection(db, "subscription_orders")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "subscriptions")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "packages")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "payment_methods")).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "subscription_orders"), orderBy("createdAt", "desc"), limit(200)))
+      .catch(() => getDocs(query(collection(db, "subscription_orders"), limit(200))).catch(() => ({ docs: [] }))),
+    getDocs(query(collection(db, "subscriptions"), limit(300))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "packages"), limit(100))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "payment_methods"), limit(100))).catch(() => ({ docs: [] }))
   ]);
 
   state.subOrders = ordSnap.docs
@@ -139,9 +148,9 @@ function renderListShell(container, ctx) {
 
   const actionBtns = {
     orders: `<button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-sub-all"><i data-lucide="refresh-cw"></i><span>تحديث</span></button>`,
-    active: `<button type="button" class="btn btn-primary btn-sm" id="btn-grant-sub-top"><i data-lucide="user-check"></i><span>تفعيل يدوي</span></button>`,
-    packages: `<button type="button" class="btn btn-primary btn-sm" id="btn-new-pkg-top"><i data-lucide="plus-circle"></i><span>باقة جديدة</span></button>`,
-    banks: `<button type="button" class="btn btn-primary btn-sm" id="btn-new-bank-top"><i data-lucide="landmark"></i><span>طريقة تحويل</span></button>`
+    active: can("subscriptions.approve") ? `<button type="button" class="btn btn-primary btn-sm" id="btn-grant-sub-top"><i data-lucide="user-check"></i><span>تفعيل يدوي</span></button>` : "",
+    packages: can("subscriptions.edit_packages") ? `<button type="button" class="btn btn-primary btn-sm" id="btn-new-pkg-top"><i data-lucide="plus-circle"></i><span>باقة جديدة</span></button>` : "",
+    banks: can("subscriptions.edit_packages") ? `<button type="button" class="btn btn-primary btn-sm" id="btn-new-bank-top"><i data-lucide="landmark"></i><span>طريقة تحويل</span></button>` : ""
   };
   ctx.setHeadingActions?.(actionBtns[state.tab] || "");
 
@@ -210,7 +219,7 @@ function renderListShell(container, ctx) {
  * ========================================================================== */
 
 function renderSubOrdersList() {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const q = state.search.trim().toLowerCase();
   const list = state.subOrders.filter((o) =>
     !q || `${o.ticketCode || ""} ${o.targetEmail || ""} ${o.customerName || ""} ${o.packageName || ""}`.toLowerCase().includes(q)
@@ -232,7 +241,7 @@ function renderSubOrdersList() {
           const st = SUB_ORDER_STATUS[o.status] || { label: o.status || "جديد", cls: "badge-neutral" };
           return `
             <article class="glass-card slim-card" data-open-item="${escapeHtml(o.id)}">
-              ${safeUrl(o.receiptUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(o.receiptUrl))}" alt="إيصال" />`
+              ${(can("subscriptions.view_receipts") && safeUrl(o.receiptUrl)) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(o.receiptUrl))}" alt="إيصال" width="50" height="50" loading="lazy" decoding="async" />`
                 : `<div class="slim-thumb square"><i data-lucide="crown"></i></div>`
               }
               <div class="slim-body">
@@ -254,35 +263,39 @@ function renderSubOrdersList() {
 }
 
 function renderSubOrderDetail(container, ord, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const st = SUB_ORDER_STATUS[ord.status] || { label: ord.status || "جديد", cls: "badge-neutral" };
   const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
   const waDigits = normalizeWhatsAppNumber(ord.customerPhone || "");
 
   ctx.setHeadingActions?.("");
   const dock = [
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
-    {
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } }
+  ];
+  if (can("subscriptions.approve")) {
+    dock.push({
       id: "activate",
       label: "اعتماد وتفعيل",
       icon: "check-circle",
       variant: "primary",
       onClick: () => handleApproveSubOrder(ord, container, ctx)
-    },
-    {
-      id: "pdf",
-      label: "فاتورة PDF",
-      icon: "printer",
-      onClick: () => printInvoiceDocument(buildSubOrderInvoicePdf(ord))
-    },
-    {
+    });
+  }
+  dock.push({
+    id: "pdf",
+    label: "فاتورة PDF",
+    icon: "printer",
+    onClick: () => printInvoiceDocument(buildSubOrderInvoicePdf(ord))
+  });
+  if (can("subscriptions.reject")) {
+    dock.push({
       id: "reject",
       label: "رفض",
       icon: "x-circle",
       variant: "danger",
       onClick: () => handleRejectSubOrder(ord, container, ctx)
-    }
-  ];
+    });
+  }
   ctx.setContextualDock?.(dock);
 
   container.innerHTML = `
@@ -316,10 +329,12 @@ function renderSubOrderDetail(container, ord, ctx) {
 
     <section class="glass-card section-card">
       <h4 class="section-title" style="margin-bottom:12px;"><i data-lucide="image"></i><span>إيصال التحويل المرفق</span></h4>
-      ${safeUrl(ord.receiptUrl) ? `
+      ${!can("subscriptions.view_receipts")
+        ? `<p class="text-muted">رؤية إيصالات التحويل تتطلب صلاحية subscriptions.view_receipts.</p>`
+        : safeUrl(ord.receiptUrl) ? `
         <div style="text-align:center;">
           <a href="${escapeHtml(safeUrl(ord.receiptUrl))}" target="_blank" rel="noopener">
-            <img src="${escapeHtml(safeUrl(ord.receiptUrl))}" style="max-width:100%;max-height:420px;border-radius:16px;border:1px solid var(--glass-border);" alt="إيصال التحويل" />
+            <img src="${escapeHtml(safeUrl(ord.receiptUrl))}" style="max-width:100%;max-height:420px;border-radius:10px;border:1px solid var(--sfq-border,var(--glass-border));" alt="إيصال التحويل" loading="lazy" decoding="async" />
           </a>
           <div class="form-hint" style="margin-top:8px;">اضغط على صورة الإيصال لفتحها بالحجم الكامل والتحقق من المبلغ والرقم المرجعي.</div>
         </div>
@@ -331,6 +346,7 @@ function renderSubOrderDetail(container, ord, ctx) {
 }
 
 async function handleApproveSubOrder(ord, container, ctx) {
+  if (!can("subscriptions.approve")) return showToast("اعتماد الاشتراكات يتطلب صلاحية subscriptions.approve.", "warning");
   const email = (ord.targetEmail || "").toLowerCase().trim();
   if (!email) return showToast("لا يوجد بريد مستهدف في الطلب.", "danger");
 
@@ -338,47 +354,67 @@ async function handleApproveSubOrder(ord, container, ctx) {
   if (!Number.isInteger(days) || days < 1) {
     return showToast("مدة الاشتراك في الطلب غير صالحة؛ لا يُعتمد طلب بلا مدة موجبة حتى لا يتحول لاشتراك دائم.", "danger");
   }
-  // لقطة للعرض فقط؛ الحسم الحي عند القراءة: تجاوز المشترك ← حد الباقة
-  // الحالي ← العام، لذا لا تجاوز خاصاً لطلب شراء (يتبع باقته دائماً).
   const ordPkg = state.packages.find((p) => p.id === ord.packageId) || null;
   const maxDevices = validDeviceLimit(ordPkg?.maxDevices)
     ?? validDeviceLimit(ord.maxDevices)
     ?? globalDeviceLimit();
   const ok = await confirmAction({
     title: "اعتماد الحوالة وتفعيل الاشتراك",
-    message: `سيتم تفعيل باقة «${ord.packageName}» لمدة ${days} يوماً (حد ${maxDevices} أجهزة) للحساب (${email}) فوراً وسيتعرف عليه تطبيق «ص» والموقع.`
+    message: `سيتم تفعيل باقة «${ord.packageName}» لمدة ${days} يوماً (حد ${maxDevices} أجهزة) للحساب (${email}) فوراً وسيتعرف عليه تطبيق SAAD والموقع.`
   });
   if (!ok) return;
 
-  const prevSub = state.subscriptions?.find((x) => x.email === email);
-  const prevExpiry = prevSub?.expiresAt ? new Date(prevSub.expiresAt).getTime() : 0;
-  const expiresAt = new Date(Math.max(Date.now(), prevExpiry || 0) + days * 24 * 60 * 60 * 1000).toISOString();
+  try {
+    // معاملة ذرية: تمنع الاعتماد أو التمديد المزدوج إذا ضغط موظفان في نفس اللحظة
+    const ordRef = doc(db, "subscription_orders", ord.id);
+    const subRef = doc(db, "subscriptions", email);
+    await runTransaction(db, async (tx) => {
+      const [liveOrdSnap, liveSubSnap] = await Promise.all([tx.get(ordRef), tx.get(subRef)]);
+      if (!liveOrdSnap.exists()) throw new Error("طلب الاشتراك غير موجود.");
+      const liveOrd = liveOrdSnap.data() || {};
+      if (liveOrd.status === "activated") throw new Error("__ALREADY__تم اعتماد هذا الطلب وتفعيله مسبقاً.");
+      if (liveOrd.status === "rejected") throw new Error("__ALREADY__هذا الطلب مرفوض مسبقاً ولا يمكن اعتماده.");
 
-  await setDoc(doc(db, "subscriptions", email), {
-    email,
-    status: "active",
-    packageId: ord.packageId || "custom",
-    packageName: ord.packageName || `باقة ${days} يوم`,
-    // بلا حد خاص: يتبع حد الباقة الحالي ثم العام في الجسر عند كل قراءة
-    maxDevices: null,
-    maxDevicesOverride: null,
-    ...(ord.userId || prevSub?.userId ? { userId: ord.userId || prevSub.userId } : {}),
-    expiresAt,
-    source: "site_transfer",
-    ticketCode: ord.ticketCode || "",
-    kind: ord.kind || "purchase",
-    trialUsedAt: ord.kind === "trial" ? new Date().toISOString() : (prevSub?.trialUsedAt || null),
-    autoRenew: ord.autoRenew !== false, cancelAtPeriodEnd: false,
-    note: `تفعيل من طلب الموقع ${ord.ticketCode || ord.id}`,
-    updatedAt: serverTimestamp(),
-    createdAt: serverTimestamp()
-  }, { merge: true });
+      const liveSub = liveSubSnap.exists() ? (liveSubSnap.data() || {}) : {};
+      const livePrevExpiry = liveSub.expiresAt ? new Date(liveSub.expiresAt).getTime() : 0;
+      const expiresAt = new Date(Math.max(Date.now(), livePrevExpiry || 0) + days * 24 * 60 * 60 * 1000).toISOString();
 
-  await updateDoc(doc(db, "subscription_orders", ord.id), {
-    status: "activated",
-    activatedAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  });
+      tx.set(subRef, {
+        email,
+        status: "active",
+        packageId: liveOrd.packageId || ord.packageId || "custom",
+        packageName: liveOrd.packageName || ord.packageName || `باقة ${days} يوم`,
+        maxDevices: null,
+        maxDevicesOverride: null,
+        ...(liveOrd.userId || ord.userId || liveSub.userId ? { userId: liveOrd.userId || ord.userId || liveSub.userId } : {}),
+        expiresAt,
+        source: "site_transfer",
+        ticketCode: liveOrd.ticketCode || ord.ticketCode || "",
+        kind: liveOrd.kind || ord.kind || "purchase",
+        trialUsedAt: (liveOrd.kind || ord.kind) === "trial" ? new Date().toISOString() : (liveSub.trialUsedAt || null),
+        autoRenew: (liveOrd.autoRenew ?? ord.autoRenew) !== false,
+        cancelAtPeriodEnd: false,
+        note: `تفعيل من طلب الموقع ${liveOrd.ticketCode || ord.ticketCode || ord.id}`,
+        updatedAt: serverTimestamp(),
+        ...(liveSubSnap.exists() ? {} : { createdAt: serverTimestamp() })
+      }, { merge: true });
+
+      tx.update(ordRef, {
+        status: "activated",
+        activatedAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    });
+  } catch (err) {
+    if (String(err?.message || "").startsWith("__ALREADY__")) {
+      showToast(err.message.replace("__ALREADY__", ""), "warning");
+      await loadData();
+      renderCurrent(container, ctx);
+      return;
+    }
+    showToast(err?.message || "تعذر اعتماد الاشتراك.", "danger");
+    return;
+  }
 
   await logAudit("activate_sub_order", "subscription_order", ord.id, `تفعيل اشتراك ${email} من طلب ${ord.ticketCode || ord.id}`);
   import("./customer-updates.js").then((m) => m.notifyOrderEvent?.("subscription", ord.id, "subscription_activated")).catch(() => {});
@@ -388,6 +424,7 @@ async function handleApproveSubOrder(ord, container, ctx) {
 }
 
 async function handleRejectSubOrder(ord, container, ctx) {
+  if (!can("subscriptions.reject")) return showToast("رفض الاشتراكات يتطلب صلاحية subscriptions.reject.", "warning");
   openModal({
     title: "رفض طلب الاشتراك",
     icon: "x-circle",
@@ -523,7 +560,7 @@ async function resolveSubscriberUid(sub) {
     o.userId && String(o.targetEmail || o.userEmail || "").toLowerCase() === sub.email);
   if (ord) return ord.userId;
   for (const col of ["subscription_devices", "users"]) {
-    const snap = await getDocs(query(collection(db, col), where("email", "==", sub.email)))
+    const snap = await getDocs(query(collection(db, col), where("email", "==", sub.email), limit(1)))
       .catch(() => null);
     if (snap?.docs?.[0]?.id) return snap.docs[0].id;
   }
@@ -700,6 +737,7 @@ function openSubGrantModal(sub, container, ctx) {
 
   document.getElementById("btn-sg-cancel").onclick = closeModal;
   document.getElementById("btn-sg-save").onclick = async () => {
+    if (!can("subscriptions.approve")) return showToast("تفعيل أو تعديل الاشتراك يتطلب صلاحية subscriptions.approve.", "warning");
     const email = document.getElementById("sg-email").value.trim().toLowerCase();
     if (!email || !email.includes("@") || /\s/.test(email)) return showToast("أدخل بريداً صحيحاً.", "warning");
     const days = safeNumber(document.getElementById("sg-days").value, NaN);
@@ -742,7 +780,7 @@ function openSubGrantModal(sub, container, ctx) {
  * ========================================================================== */
 
 function renderPackagesList() {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   return state.packages.length === 0 ? `
     <div class="glass-card empty-state"><i data-lucide="layers"></i><p>لا توجد باقات منشأة بعد. اضغط «باقة جديدة» لإنشاء باقاتك الشهرية أو السنوية.</p></div>
   ` : `
@@ -771,7 +809,7 @@ function renderPackagesList() {
 }
 
 function renderPackageDetail(container, pkg, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   ctx.setHeadingActions?.("");
   ctx.setContextualDock?.([
     { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
@@ -885,6 +923,7 @@ function openPackageModal(pkg, container, ctx) {
   bindFormDraft(draftKey, document.getElementById("pkg-form-root"));
   document.getElementById("btn-pk-cancel").onclick = closeModal;
   document.getElementById("btn-pk-save").onclick = async () => {
+    if (!can("subscriptions.edit_packages")) return showToast("تعديل الباقات يتطلب صلاحية subscriptions.edit_packages.", "warning");
     const name = document.getElementById("pk-name").value.trim();
     const durationDays = safeNumber(document.getElementById("pk-days").value, NaN);
     const price = safeNumber(document.getElementById("pk-price").value, NaN);
@@ -949,7 +988,7 @@ function renderBanksList() {
     <div class="entity-cards-list">
       ${state.paymentMethods.map((b) => `
         <article class="glass-card slim-card" data-open-item="${escapeHtml(b.id)}">
-          ${safeUrl(b.iconUrl) ? `<img class="slim-thumb square" style="object-fit:contain;padding:4px;background:#fff;" src="${escapeHtml(safeUrl(b.iconUrl))}" alt="" />`
+          ${safeUrl(b.iconUrl) ? `<img class="slim-thumb square" style="object-fit:contain;padding:4px;background:#fff;" src="${escapeHtml(safeUrl(b.iconUrl))}" alt="" width="50" height="50" loading="lazy" decoding="async" />`
             : `<div class="slim-thumb square"><i data-lucide="landmark"></i></div>`
           }
           <div class="slim-body">
@@ -978,10 +1017,11 @@ function renderBankDetail(container, bank, ctx) {
       icon: "trash-2",
       variant: "danger",
       onClick: async () => {
+        if (!can("subscriptions.edit_packages")) return showToast("حذف وسائل الدفع يتطلب صلاحية subscriptions.edit_packages.", "warning");
         const ok = await confirmAction({ title: "حذف طريقة الدفع", message: `هل تريد حذف «${bank.bankName}»؟`, danger: true });
         if (!ok) return;
-        if (bank.iconKey) await deleteFromBridge(bank.iconKey).catch(() => {});
         await deleteDoc(doc(db, "payment_methods", bank.id));
+        if (bank.iconKey) await deleteFromBridge(bank.iconKey).catch(() => {});
         state.selectedId = null;
         showToast("تم حذف طريقة الدفع.", "success");
         await loadData();
@@ -1066,7 +1106,7 @@ function openBankModal(bank, container, ctx) {
     const st = document.getElementById("bk-m-icon-st");
     st.textContent = "جاري رفع شعار البنك...";
     try {
-      const res = await uploadToBridge(file, "public/brand");
+      const res = await uploadToBridge(file, "public/brand", { oldKey: iconKey !== (bank?.iconKey || "") ? iconKey : "" });
       iconUrl = safeUrl(res.url);
       iconKey = res.key;
       st.textContent = "تم رفع الشعار بنجاح.";
@@ -1075,6 +1115,7 @@ function openBankModal(bank, container, ctx) {
 
   document.getElementById("btn-bkm-cancel").onclick = closeModal;
   document.getElementById("btn-bkm-save").onclick = async () => {
+    if (!can("subscriptions.edit_packages")) return showToast("إدارة الحسابات البنكية تتطلب صلاحية subscriptions.edit_packages.", "warning");
     const bankName = document.getElementById("bk-m-name").value.trim();
     const accountHolder = document.getElementById("bk-m-holder").value.trim();
     const accountNumber = document.getElementById("bk-m-acc").value.trim();
@@ -1096,7 +1137,10 @@ function openBankModal(bank, container, ctx) {
       updatedAt: serverTimestamp()
     };
 
-    if (isEdit) await updateDoc(doc(db, "payment_methods", bank.id), payload);
+    if (isEdit) {
+      await updateDoc(doc(db, "payment_methods", bank.id), payload);
+      if (bank.iconKey && bank.iconKey !== iconKey) await deleteFromBridge(bank.iconKey).catch(() => {});
+    }
     else {
       const ref = await addDoc(collection(db, "payment_methods"), { ...payload, createdAt: serverTimestamp() });
       state.selectedId = ref.id;
@@ -1110,7 +1154,7 @@ function openBankModal(bank, container, ctx) {
 }
 
 function buildSubOrderInvoicePdf(ord) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
   const brandColor = safeColor(AppStore.branding.primaryColor);
   const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");

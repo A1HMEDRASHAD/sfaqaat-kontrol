@@ -8,6 +8,9 @@ import {
   deleteDoc,
   query,
   where,
+  orderBy,
+  limit,
+  startAfter,
   serverTimestamp
 } from "../core/firebase-client.js";
 import {
@@ -34,7 +37,9 @@ let state = {
   tickets: [],
   reviews: [],
   comments: [],
-  logs: []
+  logs: [],
+  logsLastDoc: null,
+  logsHasMore: false
 };
 
 function getAllowedTabs() {
@@ -42,43 +47,70 @@ function getAllowedTabs() {
   if (isAdminOrDev()) tabs.push("staff");
   if (can("support")) tabs.push("support");
   if (can("reviews")) tabs.push("reviews");
-  if (isAdminOrDev()) tabs.push("audit");
+  if (isDeveloper() || can("audit.view")) tabs.push("audit");
   return tabs;
 }
 
 export async function render(container, ctx = {}) {
   const allowed = getAllowedTabs();
-  if (!allowed.includes(state.tab)) state.tab = allowed[0] || "support";
+  if (!allowed.length) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>لا توجد صلاحية لعرض أقسام الفريق والدعم.</p></div>`;
+    refreshIcons(container);
+    return;
+  }
+  if (!allowed.includes(state.tab)) state.tab = allowed[0];
   await loadTab();
   renderCurrent(container, ctx);
 }
 
 async function loadTab() {
   if (state.tab === "staff" && isAdminOrDev()) {
-    const snap = await getDocs(collection(db, "staff_accounts")).catch(() => ({ docs: [] }));
+    const snap = await getDocs(query(collection(db, "staff_accounts"), limit(200))).catch(() => ({ docs: [] }));
     state.staff = snap.docs.map((d) => ({ email: d.id, ...d.data() }));
   } else if (state.tab === "support" && can("support")) {
-    const snap = await getDocs(collection(db, "support_tickets")).catch(() => ({ docs: [] }));
+    const snap = await getDocs(query(collection(db, "support_tickets"), orderBy("updatedAt", "desc"), limit(150)))
+      .catch(() => getDocs(query(collection(db, "support_tickets"), limit(150))).catch(() => ({ docs: [] })));
     state.tickets = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.updatedAt?.seconds || b.createdAt?.seconds || 0) - (a.updatedAt?.seconds || a.createdAt?.seconds || 0));
   } else if (state.tab === "reviews" && can("reviews")) {
     const [rSnap, cSnap] = await Promise.all([
-      getDocs(collection(db, "reviews")).catch(() => ({ docs: [] })),
-      getDocs(collection(db, "comments")).catch(() => ({ docs: [] }))
+      getDocs(query(collection(db, "reviews"), orderBy("createdAt", "desc"), limit(150)))
+        .catch(() => getDocs(query(collection(db, "reviews"), limit(150))).catch(() => ({ docs: [] }))),
+      getDocs(query(collection(db, "comments"), orderBy("createdAt", "desc"), limit(150)))
+        .catch(() => getDocs(query(collection(db, "comments"), limit(150))).catch(() => ({ docs: [] })))
     ]);
     state.reviews = rSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
     state.comments = cSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-  } else if (state.tab === "audit" && isAdminOrDev()) {
+  } else if (state.tab === "audit" && (isDeveloper() || can("audit.view"))) {
+    const AUDIT_PAGE = 80;
     const qLogs = isDeveloper()
-      ? collection(db, "audit_logs")
-      : query(collection(db, "audit_logs"), where("visibility", "==", "admin"));
-    const snap = await getDocs(qLogs).catch(() => ({ docs: [] }));
+      ? query(collection(db, "audit_logs"), orderBy("createdAt", "desc"), limit(AUDIT_PAGE))
+      : query(collection(db, "audit_logs"), where("visibility", "==", "admin"), orderBy("createdAt", "desc"), limit(AUDIT_PAGE));
+    const fallbackQ = isDeveloper()
+      ? query(collection(db, "audit_logs"), limit(AUDIT_PAGE))
+      : query(collection(db, "audit_logs"), where("visibility", "==", "admin"), limit(AUDIT_PAGE));
+    const snap = await getDocs(qLogs).catch(() => getDocs(fallbackQ).catch(() => ({ docs: [] })));
     state.logs = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
-      .slice(0, 120);
+      .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+    state.logsLastDoc = snap.docs[snap.docs.length - 1] || null;
+    state.logsHasMore = snap.docs.length === AUDIT_PAGE;
   }
+}
+
+async function loadMoreAuditLogs(container, ctx) {
+  if (!state.logsLastDoc || !(isDeveloper() || can("audit.view"))) return;
+  const AUDIT_PAGE = 80;
+  const qLogs = isDeveloper()
+    ? query(collection(db, "audit_logs"), orderBy("createdAt", "desc"), startAfter(state.logsLastDoc), limit(AUDIT_PAGE))
+    : query(collection(db, "audit_logs"), where("visibility", "==", "admin"), orderBy("createdAt", "desc"), startAfter(state.logsLastDoc), limit(AUDIT_PAGE));
+  const snap = await getDocs(qLogs).catch(() => ({ docs: [] }));
+  const more = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.logs = [...state.logs, ...more];
+  state.logsLastDoc = snap.docs[snap.docs.length - 1] || null;
+  state.logsHasMore = snap.docs.length === AUDIT_PAGE;
+  renderCurrent(container, ctx);
 }
 
 async function renderCurrent(container, ctx) {
@@ -133,6 +165,9 @@ function renderList(container, ctx) {
   });
 
   if (state.tab === "reviews") bindReviewsActions(container, ctx);
+  if (state.tab === "audit") {
+    container.querySelector("#btn-audit-load-more")?.addEventListener("click", () => loadMoreAuditLogs(container, ctx));
+  }
   refreshIcons(container);
 }
 
@@ -165,14 +200,18 @@ function renderStaffCards() {
 
 function renderStaffDetail(container, st, ctx) {
   ctx.setHeadingActions?.("");
-  ctx.setContextualDock?.([
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
-    {
+  const staffDock = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } }
+  ];
+  // حذف حسابات staff_accounts للمطور وحده (يُمنع المدير/المديرة من الحذف أو السحب)
+  if (isDeveloper()) {
+    staffDock.push({
       id: "del",
       label: "حذف",
       icon: "trash-2",
       variant: "danger",
       onClick: async () => {
+        if (!isDeveloper()) return showToast("حذف حسابات الموظفين وصلاحياتهم للمطور وحده.", "warning");
         const ok = await confirmAction({ title: "حذف حساب موظف", message: `سحب صلاحيات (${st.email}) وحذفه؟`, danger: true });
         if (!ok) return;
         await deleteDoc(doc(db, "staff_accounts", st.email));
@@ -182,8 +221,9 @@ function renderStaffDetail(container, st, ctx) {
         await loadTab();
         renderCurrent(container, ctx);
       }
-    }
-  ]);
+    });
+  }
+  ctx.setContextualDock?.(staffDock);
 
   const granted = STAFF_PERMISSION_KEYS.filter((p) => st.permissions?.[p.key]);
   container.innerHTML = `
@@ -237,26 +277,32 @@ function renderTicketsCards() {
 }
 
 async function renderTicketDetail(container, ticket, ctx) {
-  const snap = await getDocs(collection(db, "support_tickets", ticket.id, "messages")).catch(() => ({ docs: [] }));
+  const snap = await getDocs(query(collection(db, "support_tickets", ticket.id, "messages"), limit(200))).catch(() => ({ docs: [] }));
   const messages = snap.docs.map((d) => d.data()).sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
 
   ctx.setHeadingActions?.("");
-  ctx.setContextualDock?.([
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } },
-    { id: "send", label: "إرسال الرد", icon: "send", variant: "primary", onClick: () => document.getElementById("btn-tk-send-inline")?.click() },
-    {
+  const ticketDock = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderCurrent(container, ctx); } }
+  ];
+  if (can("support.reply")) {
+    ticketDock.push({ id: "send", label: "إرسال الرد", icon: "send", variant: "primary", onClick: () => document.getElementById("btn-tk-send-inline")?.click() });
+  }
+  if (can("support.close")) {
+    ticketDock.push({
       id: "toggle",
       label: ticket.status === "closed" ? "إعادة فتح" : "إغلاق",
       icon: ticket.status === "closed" ? "rotate-ccw" : "check-circle",
       onClick: async () => {
+        if (!can("support.close")) return showToast("لا صلاحية إغلاق أو فتح التذاكر.", "warning");
         const next = ticket.status === "closed" ? "open" : "closed";
         await updateDoc(doc(db, "support_tickets", ticket.id), { status: next, updatedAt: serverTimestamp() });
         showToast("تم تحديث حالة التذكرة.", "success");
         await loadTab();
         renderCurrent(container, ctx);
       }
-    }
-  ]);
+    });
+  }
+  ctx.setContextualDock?.(ticketDock);
 
   container.innerHTML = `
     <section class="glass-card section-card">
@@ -274,7 +320,7 @@ async function renderTicketDetail(container, ticket, ctx) {
 
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
         ${messages.map((m) => `
-          <div class="info-tile" style="background:${m.senderRole === "staff" ? "var(--brand-soft)" : "#fff"};">
+          <div class="info-tile" style="background:${m.senderRole === "staff" ? "var(--brand-soft)" : "var(--surface-subtle)"};">
             <div style="display:flex;justify-content:space-between;font-size:0.78rem;">
               <strong>${escapeHtml(m.senderName || "رد")}</strong>
               <span class="text-muted">${formatDateArabic(m.createdAt)}</span>
@@ -284,16 +330,18 @@ async function renderTicketDetail(container, ticket, ctx) {
         `).join("")}
       </div>
 
+      ${can("support.reply") ? `
       <div class="form-group">
         <textarea id="tk-inline-reply" class="form-control" placeholder="اكتب ردك هنا..."></textarea>
         <button type="button" id="btn-tk-send-inline" class="btn btn-primary btn-sm" style="width:fit-content;">
           <i data-lucide="send"></i><span>إرسال الرد</span>
         </button>
-      </div>
+      </div>` : `<p class="form-hint">عرض فقط: الرد على التذاكر يحتاج صلاحية support.reply.</p>`}
     </section>
   `;
 
   container.querySelector("#btn-tk-send-inline")?.addEventListener("click", async () => {
+    if (!can("support.reply")) return showToast("لا صلاحية الرد على التذاكر.", "warning");
     const text = container.querySelector("#tk-inline-reply").value.trim();
     if (!text) return showToast("اكتب الرد أولاً.", "warning");
     const actor = getAccessState();
@@ -315,6 +363,7 @@ async function renderTicketDetail(container, ticket, ctx) {
 }
 
 function renderReviewsList() {
+  const canMod = can("reviews.moderate");
   return `
     <div class="two-col-grid">
       <section class="glass-card section-card">
@@ -328,7 +377,7 @@ function renderReviewsList() {
                   <div class="text-muted" style="font-size:0.78rem;">${escapeHtml(r.bookTitle || "")}</div>
                   <p style="font-size:0.86rem;margin-top:4px;">${escapeHtml(r.text || "")}</p>
                 </div>
-                <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-rv="${escapeHtml(r.id)}"><i data-lucide="trash-2"></i></button>
+                ${canMod ? `<button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-rv="${escapeHtml(r.id)}" aria-label="حذف التقييم"><i data-lucide="trash-2"></i></button>` : ""}
               </div>
             `).join("")}
           </div>
@@ -345,7 +394,7 @@ function renderReviewsList() {
                   <strong>${escapeHtml(c.userName || "قارئ")}</strong>
                   <p style="font-size:0.86rem;margin-top:4px;">${escapeHtml(c.text || "")}</p>
                 </div>
-                <button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-cm="${escapeHtml(c.id)}"><i data-lucide="trash-2"></i></button>
+                ${canMod ? `<button type="button" class="icon-only-btn" style="color:var(--danger);" data-del-cm="${escapeHtml(c.id)}" aria-label="حذف التعليق"><i data-lucide="trash-2"></i></button>` : ""}
               </div>
             `).join("")}
           </div>
@@ -358,6 +407,7 @@ function renderReviewsList() {
 function bindReviewsActions(container, ctx) {
   container.querySelectorAll("[data-del-rv]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (!can("reviews.moderate")) return showToast("لا صلاحية حذف التقييمات.", "warning");
       const ok = await confirmAction({ title: "حذف التقييم", message: "حذف هذا التقييم نهائياً؟", danger: true });
       if (!ok) return;
       await deleteDoc(doc(db, "reviews", btn.getAttribute("data-del-rv")));
@@ -368,6 +418,7 @@ function bindReviewsActions(container, ctx) {
   });
   container.querySelectorAll("[data-del-cm]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (!can("reviews.moderate")) return showToast("لا صلاحية حذف التعليقات.", "warning");
       const ok = await confirmAction({ title: "حذف التعليق", message: "حذف هذا التعليق نهائياً؟", danger: true });
       if (!ok) return;
       await deleteDoc(doc(db, "comments", btn.getAttribute("data-del-cm")));
@@ -398,5 +449,6 @@ function renderAuditList() {
         </div>
       `).join("")}
     </div>
+    ${state.logsHasMore ? `<div style="text-align:center;margin-top:12px;"><button type="button" id="btn-audit-load-more" class="btn btn-ghost btn-sm">تحميل المزيد من السجل</button></div>` : ""}
   `;
 }

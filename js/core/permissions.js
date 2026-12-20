@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  updateDoc,
   deleteDoc,
   addDoc,
   collection,
@@ -29,7 +30,7 @@ import {
  * - منح الصلاحيات ومفاتيح الميزات للمطور وحده؛ لا تُمنح لبريد أبداً
  *   (sanitizePermissions تسقطها قبل الحفظ).
  * - دور «إدارة الدار» (role:"admin" في وثيقته) يأخذ وحدات العمل افتراضياً
- *   عدا المحاسبة وإشعارات تطبيق صاد (app.notify) ومنح الصلاحيات والمفاتيح؛
+ *   عدا المحاسبة وإشعارات تطبيق SAAD (app.notify) ومنح الصلاحيات والمفاتيح؛
  *   وما يُمنح صراحةً في وثيقته (كـ app.notify للمديرة) يُضاف فوق الافتراضي،
  *   وما يُسحب صراحةً (false) يُحذف منه.
  *
@@ -64,6 +65,12 @@ let currentAccess = {
 
 export function getAccessState() {
   return currentAccess;
+}
+
+export function setCurrentPhotoURL(url) {
+  if (currentAccess && currentAccess.authenticated) {
+    currentAccess = { ...currentAccess, photoURL: String(url || "") };
+  }
 }
 
 const ROLE_LABELS = {
@@ -133,7 +140,13 @@ export async function resolveAccessForUser(user) {
             permissions = { ...adminDefaultPermissions(), ...permissions };
             // سحب صريح من افتراضي الإدارة: false في الوثيقة يحذف الفعل
             for (const [k, v] of Object.entries(data.permissions || {})) {
-              if (v === false) delete permissions[k];
+              if (v === false) {
+                delete permissions[k];
+                if (k === "shipping.view") delete permissions["settings.shipping_view"];
+                if (k === "shipping.edit" || k === "shipping.delete" || k === "shipping.test") {
+                  delete permissions["settings.shipping"];
+                }
+              }
             }
           }
           currentAccess = {
@@ -173,9 +186,9 @@ export function can(permissionKey) {
   if (!permissionKey.includes(".")) {
     const granular = LEGACY_PERMISSION_MAP[permissionKey] || [];
     if (granular.some((k) => currentAccess.permissions?.[k] === true)) return true;
-    // أي فعل آخر في الوحدة نفسها يفتح تبويبتها للعرض
-    return Object.keys(currentAccess.permissions || {}).some(
-      (k) => k.startsWith(`${permissionKey}.`)
+    // أي فعل آخر مُفعّل صراحةً في الوحدة نفسها يفتح تبويبتها للعرض (تجاهل المسحوب بـ false)
+    return Object.entries(currentAccess.permissions || {}).some(
+      ([k, v]) => k.startsWith(`${permissionKey}.`) && v === true
     );
   }
   return false;
@@ -222,7 +235,7 @@ export async function grantAccess(emailRaw, { name = "", jobTitle = "", role = "
   const beforePerms = before?.exists() ? expandLegacyPermissions(before.data().permissions || {}) : {};
   const diff = permissionDiff(beforePerms, clean);
 
-  await setDoc(ref, {
+  const accessPayload = {
     email,
     name: String(name || "").trim(),
     jobTitle: String(jobTitle || "").trim(),
@@ -231,9 +244,14 @@ export async function grantAccess(emailRaw, { name = "", jobTitle = "", role = "
     permissions: clean,
     active: true,
     grantedBy: currentAccess.email,
-    updatedAt: serverTimestamp(),
-    ...(before?.exists() ? {} : { createdAt: serverTimestamp() })
-  }, { merge: true });
+    updatedAt: serverTimestamp()
+  };
+  // updateDoc يستبدل خريطة permissions كاملةً بدل دمجها، فيسري سحب أي صلاحية فعلاً
+  if (before?.exists()) {
+    await updateDoc(ref, accessPayload);
+  } else {
+    await setDoc(ref, { ...accessPayload, createdAt: serverTimestamp() });
+  }
 
   await logAudit(
     before?.exists() ? "update_access" : "grant_access",

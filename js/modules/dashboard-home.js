@@ -70,7 +70,7 @@ export async function render(container, ctx) {
 
   const pendingOrders = orders.filter((o) => o.status === "pending_whatsapp" || o.status === "confirmed").length;
   const pendingSubOrders = subOrders.filter((s) => s.status === "pending_verification" || s.status === "pending_whatsapp").length;
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
 
   container.innerHTML = `
     <div class="kpi-grid">
@@ -108,7 +108,7 @@ export async function render(container, ctx) {
     </div>
 
     ${pendingSubOrders > 0 && can("subscriptions") ? `
-      <div class="glass-card slim-card" data-go="subscriptions" style="border-color:rgba(198,40,40,0.3);">
+      <div class="glass-card slim-card" data-go="subscriptions" style="border-color:var(--brand-border,rgba(158,27,50,0.28));">
         <div class="slim-thumb square" style="background:var(--brand-soft);color:var(--brand-600);">
           <i data-lucide="bell-ring"></i>
         </div>
@@ -184,7 +184,7 @@ export async function render(container, ctx) {
               const firstImg = o.items?.[0]?.image || "";
               return `
                 <article class="glass-card slim-card" data-open-order="${escapeHtml(o.id)}">
-                  ${safeUrl(firstImg) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(firstImg))}" alt="" />`
+                  ${safeUrl(firstImg) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(firstImg))}" alt="" width="48" height="64" loading="lazy" decoding="async" />`
                     : `<div class="slim-thumb square"><i data-lucide="receipt"></i></div>`
                   }
                   <div class="slim-body">

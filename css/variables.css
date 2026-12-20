@@ -1,53 +1,54 @@
 :root {
-  /* متغيرات الهوية الديناميكية (يتحكم بها استوديو المطور لحظياً) */
-  --brand-500: #C62828;
-  --brand-600: #A51D24;
-  --brand-400: #DA3E3E;
-  --brand-soft: rgba(198, 40, 40, 0.10);
-  --brand-glow: rgba(198, 40, 40, 0.26);
+  /* متغيرات الهوية الديناميكية — Garnet (يتحكم بها استوديو المطور لحظياً) */
+  --brand-500: #C4324B;
+  --brand-600: #A3243A;
+  --brand-400: #D94F67;
+  --brand-soft: rgba(196, 50, 75, 0.10);
+  --brand-glow: rgba(196, 50, 75, 0.24);
 
-  --glass-blur: 22px;
-  --glass-opacity: 0.78;
-  --motif-opacity: 0.055;
+  --glass-blur: 16px;
+  --glass-opacity: 0.84;
+  --motif-opacity: 0.03;
 
-  /* الخلفية النهارية الدافئة وأسطح الزجاج المصنفر */
-  --bg-paper: #FAF7F5;
-  --bg-paper-alt: #F3ECE9;
-  --glass-bg: rgba(255, 255, 255, var(--glass-opacity));
-  --glass-bg-strong: rgba(255, 255, 255, 0.94);
-  --glass-dock: rgba(255, 255, 255, 0.88);
-  --glass-border: rgba(34, 24, 24, 0.08);
-  --glass-highlight: rgba(255, 255, 255, 0.90);
-  --glass-shadow: 0 10px 30px rgba(45, 20, 20, 0.055);
-  --glass-shadow-lg: 0 22px 56px rgba(45, 16, 16, 0.14);
+  /* الخلفية الورقية الدافئة وأسطح العرض */
+  --bg-paper: #FBF7F2;
+  --bg-paper-alt: #F4ECE4;
+  --glass-bg: rgba(255, 252, 249, var(--glass-opacity));
+  --glass-bg-strong: rgba(255, 252, 249, 0.96);
+  --glass-dock: rgba(251, 247, 242, 0.86);
+  --glass-border: rgba(33, 20, 23, 0.10);
+  --glass-highlight: rgba(255, 255, 255, 0.88);
+  --glass-shadow: 0 2px 8px rgba(33, 20, 23, 0.05);
+  --glass-shadow-lg: 0 16px 40px rgba(33, 20, 23, 0.14);
 
   /* النصوص والعناوين */
-  --ink-900: #1C1616;
-  --ink-800: #2C2222;
-  --text-primary: #1F1919;
-  --text-secondary: #5D5151;
-  --text-muted: #8A7D7D;
+  --ink-900: #211417;
+  --ink-800: #332227;
+  --text-primary: #24181B;
+  --text-secondary: #5E4A4F;
+  --text-muted: #7A6268;
 
   /* الألوان الدلالية */
   --success: #15803D;
   --success-soft: rgba(21, 128, 61, 0.11);
   --warning: #B45309;
   --warning-soft: rgba(180, 83, 9, 0.11);
-  --danger: #B91C1C;
-  --danger-soft: rgba(185, 28, 28, 0.11);
+  --danger: #8C1D18;
+  --danger-soft: rgba(140, 29, 24, 0.11);
   --info: #1D4ED8;
   --info-soft: rgba(29, 78, 216, 0.10);
 
-  /* الخطوط العربية العصرية الواضحة */
+  /* الخطوط العربية المعتمدة */
   --font-sans: 'IBM Plex Sans Arabic', 'Tajawal', sans-serif;
   --font-display: 'Tajawal', 'IBM Plex Sans Arabic', sans-serif;
+  --font-literary: 'Amiri', Georgia, serif;
 
-  /* الزوايا والحركة الفيزيائية السلسة */
-  --radius-sm: 12px;
-  --radius-md: 18px;
-  --radius-lg: 24px;
-  --radius-xl: 30px;
-  --radius-pill: 999px;
+  /* الزوايا المعتدلة */
+  --radius-sm: 14px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 26px;
+  --radius-pill: 9999px;
 
   --spring: cubic-bezier(0.22, 1, 0.36, 1);
   --transition-fast: 0.18s var(--spring);

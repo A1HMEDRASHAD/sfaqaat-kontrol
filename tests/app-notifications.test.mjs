@@ -36,7 +36,7 @@ test("app.notify قابلة للمنح للمديرة وليست افتراضي�
   assert.equal(expandLegacyPermissions({ books: true })["app.notify"], undefined);
   // شاشة المنح تعرضها تلقائياً من الكتالوج وتوضح الاستثناء
   assert.match(access, /PERMISSION_CATALOG/);
-  assert.match(access, /عدا المحاسبة وإشعارات صاد/);
+  assert.match(access, /عدا المحاسبة وإشعارات SAAD/);
 });
 
 test("مفتاح ميزة الوحدة مسجل ومفعّل افتراضياً (الصلاحية هي الحارس)", () => {
@@ -75,7 +75,7 @@ test("تحقق الإشعار العام وحمولته: عنوان ونص وص�
   assert.ok(validateBroadcast({ title: "ع", body: "ن", imageUrl: "http://x/i.jpg" }).length);
   assert.ok(validateBroadcast({ title: "ع", body: "ن", url: "javascript:alert(1)" }).length);
   assert.deepEqual(validateBroadcast({
-    title: "إصدار جديد", body: "وصل صاد الآن",
+    title: "إصدار جديد", body: "وصل SAAD الآن",
     imageUrl: "https://cdn.example.com/i.jpg", url: "/book/b1"
   }), []);
   const p = buildBroadcastPayload(

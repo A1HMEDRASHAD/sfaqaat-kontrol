@@ -14,11 +14,11 @@ import {
 
 test("كل ميزة كبيرة جديدة مطفأة افتراضياً والقائم مفعّل", () => {
   for (const key of ["kontrol.contracts", "kontrol.inventory", "kontrol.accounting",
-    "kontrol.employees", "contracts.tab", "contracts.home_strip", "app.landing",
-    "store.guest_checkout", "store.invoice_email", "design.glass_v2", "payments.online"]) {
+    "kontrol.employees", "contracts.home_strip",
+    "store.guest_checkout", "design.glass_v2", "payments.online"]) {
     assert.equal(resolveFlag(null, key), false, key);
   }
-  for (const key of ["store.subscriptions", "store.section.paperBooks", "store.section.events", "payments.cod"]) {
+  for (const key of ["contracts.tab", "app.landing", "store.invoice_email", "store.subscriptions", "store.section.paperBooks", "store.section.events", "payments.cod"]) {
     assert.equal(resolveFlag(null, key), true, key);
   }
   assert.equal(resolveFlag(null, "unknown.key"), false);

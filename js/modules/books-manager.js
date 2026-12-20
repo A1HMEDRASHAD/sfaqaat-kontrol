@@ -22,7 +22,7 @@ import {
   fetchBookPrivateViaBridge,
   deleteBookPrivateViaBridge
 } from "../core/bridge-client.js";
-import { logAudit } from "../core/permissions.js";
+import { can, logAudit } from "../core/permissions.js";
 import { AppStore, loadCategoriesAndTags, registerTagsToIndex } from "../core/store.js";
 import {
   refreshIcons,
@@ -60,7 +60,7 @@ const AVAILABILITY_MODES = {
 };
 
 /**
- * إشعار صاد التلقائي عند نشر كتاب جديد أو تحويله لمنشور فقط.
+ * إشعار SAAD التلقائي عند نشر كتاب جديد أو تحويله لمنشور فقط.
  * الإكسسوارات مجموعة مستقلة ولا تمر من هنا أبداً. لا يعطّل حفظ الكتاب:
  * فشله يُعلَم به بتحذير منفصل، والكتاب يبقى منشوراً كما حُفظ.
  */
@@ -69,7 +69,7 @@ async function autoNotifyNewBook(book, opts) {
     const m = await import("./app-notifications.js");
     const result = await m.notifyNewBookPublished(book, opts);
     if (result?.attempted && !result.ok) {
-      showToast(`نُشر الكتاب، لكن إشعار تطبيق صاد لم يكتمل${result.error ? `: ${result.error}` : ""}. راجع «النظام ← إشعارات صاد».`, "warning");
+      showToast(`نُشر الكتاب، لكن إشعار تطبيق SAADاد لم يكتمل${result.error ? `: ${result.error}` : ""}. راجع «النظام ← إشعارات SAAD».`, "warning");
     }
     return result;
   } catch (_) {
@@ -119,6 +119,11 @@ let state = {
 };
 
 export async function render(container, ctx = {}) {
+  if (!can("books.view") && !can("books")) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض الكتب والإكسسوارات يحتاج صلاحية books.view.</p></div>`;
+    refreshIcons(container);
+    return;
+  }
   if (ctx.initialTab === "accessories") state.mode = "accessories";
   else if (ctx.initialTab === "books") state.mode = "books";
 
@@ -142,8 +147,8 @@ async function loadInitialData(force = false) {
     getDocs(query(collection(db, "books"), orderBy("createdAt", "desc"), limit(PAGE_SIZE))).catch(() =>
       getDocs(query(collection(db, "books"), limit(PAGE_SIZE)))
     ),
-    getDocs(collection(db, "authors")).catch(() => ({ docs: [] })),
-    getDocs(collection(db, "accessories")).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "authors"), limit(300))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "accessories"), limit(200))).catch(() => ({ docs: [] }))
   ]);
 
   state.books = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -206,13 +211,13 @@ function renderCurrent(container, ctx) {
  * ========================================================================== */
 
 function renderBooksList(container, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
-  ctx.setHeadingActions?.(`
+  const currency = AppStore.publicSettings.currency || "ج.م";
+  ctx.setHeadingActions?.(can("books.create") ? `
     <button type="button" class="btn btn-primary btn-sm" id="btn-add-book-top">
       <i data-lucide="book-plus"></i>
       <span>إضافة كتاب</span>
     </button>
-  `);
+  ` : "");
 
   const q = state.searchQuery.trim().toLowerCase();
   const filtered = state.books.filter((b) => {
@@ -265,7 +270,7 @@ function renderBooksList(container, ctx) {
           return `
             <article class="glass-card slim-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}">
               <input type="checkbox" data-select-book="${escapeHtml(b.id)}" ${state.selectedIds.has(b.id) ? "checked" : ""} aria-label="تحديد الكتاب" class="book-select-box" />
-              ${safeUrl(b.coverUrl) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" loading="lazy" />`
+              ${safeUrl(b.coverUrl) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" width="48" height="64" loading="lazy" decoding="async" />`
                 : `<div class="slim-thumb"><i data-lucide="book"></i></div>`
               }
               <div class="slim-body">
@@ -352,11 +357,11 @@ function renderBooksList(container, ctx) {
  * ========================================================================== */
 
 function renderBookDetailPage(container, book, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const av = AVAILABILITY_MODES[book.availability] || AVAILABILITY_MODES.both;
 
   ctx.setHeadingActions?.("");
-  ctx.setContextualDock?.([
+  const bookDock = [
     {
       id: "back",
       label: "رجوع",
@@ -365,28 +370,35 @@ function renderBookDetailPage(container, book, ctx) {
         state.selectedId = null;
         renderCurrent(container, ctx);
       }
-    },
-    {
+    }
+  ];
+  if (can("books.edit")) {
+    bookDock.push({
       id: "edit",
       label: "تعديل",
       icon: "pencil",
       variant: "primary",
       onClick: () => openBookWizardModal(book, container, ctx)
-    },
-    {
+    });
+  }
+  if (can("books.publish")) {
+    bookDock.push({
       id: "toggle",
       label: book.published !== false ? "إخفاء" : "إظهار",
       icon: book.published !== false ? "eye-off" : "eye",
       onClick: () => handleToggleBook(book, container, ctx)
-    },
-    {
+    });
+  }
+  if (can("books.delete")) {
+    bookDock.push({
       id: "delete",
       label: "حذف",
       icon: "trash-2",
       variant: "danger",
       onClick: () => handleDeleteBook(book, container, ctx)
-    }
-  ]);
+    });
+  }
+  ctx.setContextualDock?.(bookDock);
 
   container.innerHTML = `
     <section class="glass-card detail-hero-card">
@@ -433,7 +445,7 @@ function renderBookDetailPage(container, book, ctx) {
         <strong>${safeNumber(book.paperStock)} نسخة</strong>
       </div>
       <div class="info-tile">
-        <small>نسبة المعاينة في تطبيق ص</small>
+        <small>نسبة المعاينة في تطبيق SAAD</small>
         <strong>${book.isFree ? "100% (مجاني)" : `${safeNumber(book.previewPercent, 10)}%`}</strong>
       </div>
       <div class="info-tile">
@@ -572,7 +584,7 @@ function openBookWizardModal(book, container, ctx) {
         </div>
       </div>
 
-      <!-- الخطوة 2: التسعير والتوفر ونسبة المعاينة في تطبيق ص -->
+      <!-- الخطوة 2: التسعير والتوفر ونسبة المعاينة في تطبيق SAAD -->
       <div data-step-panel="2" class="form-grid hidden">
         <div class="form-group">
           <label class="form-label">حالة توفر الكتاب</label>
@@ -600,9 +612,9 @@ function openBookWizardModal(book, container, ctx) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">نسبة المعاينة المجانية في تطبيق «ص» (%)</label>
+          <label class="form-label">نسبة المعاينة المجانية في تطبيق SAAD (%)</label>
           <input type="number" min="0" max="100" id="bk-preview-pct" class="form-control" value="${safeNumber(book?.previewPercent, 10)}" />
-          <small class="form-hint">الافتراضي 10% داخل تطبيق ص فقط (الموقع لا يستدعي الملف الرقمي).</small>
+          <small class="form-hint">الافتراضي 10% داخل تطبيق SAAD فقط (الموقع لا يستدعي الملف الرقمي).</small>
         </div>
 
         <div class="form-group">
@@ -661,7 +673,7 @@ function openBookWizardModal(book, container, ctx) {
         </div>
 
         <div class="form-group full-span">
-          <label class="form-label">ملف الكتاب الرقمي المحمي (PDF أو EPUB لتطبيق ص فقط)</label>
+          <label class="form-label">ملف الكتاب الرقمي المحمي (PDF أو EPUB لتطبيق SAAD فقط)</label>
           <div class="upload-box">
             <input type="file" id="bk-ebook-file" accept=".pdf,.epub,application/pdf,application/epub+zip" class="form-control" />
             <small id="bk-ebook-txt" class="form-hint">${ebookKey ? `الملف الحالي: ${escapeHtml(ebookKey)}` : (isEdit ? "جارٍ التحقق من الملف الرقمي الحالي…" : "لم يتم رفع ملف رقمي بعد.")}</small>
@@ -762,6 +774,7 @@ function openBookWizardModal(book, container, ctx) {
 
   // إنشاء قسم سريع عبر النافذة المتداخلة
   document.getElementById("btn-quick-category").onclick = () => {
+    if (!can("categories.create")) return showToast("إنشاء قسم جديد يتطلب صلاحية categories.create.", "warning");
     openSubModal({
       title: "إنشاء قسم جديد سريعاً",
       icon: "folder-plus",
@@ -824,6 +837,7 @@ function openBookWizardModal(book, container, ctx) {
   });
 
   document.getElementById("btn-quick-author").onclick = () => {
+    if (!can("authors.create")) return showToast("إنشاء مؤلف جديد يتطلب صلاحية authors.create.", "warning");
     openQuickAuthorSubModal(authorInput.value.trim(), (newAuthor) => {
       state.authors.unshift(newAuthor);
       selectedAuthorId = newAuthor.id;
@@ -884,7 +898,7 @@ function openBookWizardModal(book, container, ctx) {
     }
   });
 
-  // رفع الغلاف الأمامي والخلفي والملف الرقمي
+  // رفع الغلاف الأمامي والخلفي والملف الرقمي: بلا replaceKey حتى لا يُستبدل أصل حي قبل نجاح الحفظ
   document.getElementById("bk-cover-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -893,9 +907,8 @@ function openBookWizardModal(book, container, ctx) {
     const txt = document.getElementById("bk-cover-prog-txt");
     wrap.classList.remove("hidden");
     try {
-      const ext = (file.name.match(/\.[a-z0-9]+$/i) || [".jpg"])[0].toLowerCase();
       const res = await uploadToBridge(file, "public/covers", {
-        replaceKey: book?.id ? `public/covers/${book.id}-front${ext}` : "",
+        oldKey: coverKey && coverKey !== (book?.coverKey || "") ? coverKey : "",
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
       });
       if (coverKey && coverKey !== book?.coverKey && coverKey !== res.key) deleteFromBridge(coverKey).catch(() => {});
@@ -919,9 +932,8 @@ function openBookWizardModal(book, container, ctx) {
     const txt = document.getElementById("bk-back-prog-txt");
     wrap.classList.remove("hidden");
     try {
-      const ext = (file.name.match(/\.[a-z0-9]+$/i) || [".jpg"])[0].toLowerCase();
       const res = await uploadToBridge(file, "public/covers", {
-        replaceKey: book?.id ? `public/covers/${book.id}-back${ext}` : "",
+        oldKey: backCoverKey && backCoverKey !== (book?.backCoverKey || "") ? backCoverKey : "",
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
       });
       if (backCoverKey && backCoverKey !== book?.backCoverKey && backCoverKey !== res.key) deleteFromBridge(backCoverKey).catch(() => {});
@@ -938,6 +950,10 @@ function openBookWizardModal(book, container, ctx) {
   });
 
   document.getElementById("bk-ebook-file").addEventListener("change", async (e) => {
+    if (!can("books.ebook_file")) {
+      e.target.value = "";
+      return showToast("رفع أو استبدال الملف الرقمي يتطلب صلاحية books.ebook_file.", "warning");
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     const wrap = document.getElementById("bk-ebook-prog-wrap");
@@ -945,10 +961,9 @@ function openBookWizardModal(book, container, ctx) {
     const txt = document.getElementById("bk-ebook-prog-txt");
     wrap.classList.remove("hidden");
     try {
-      const ext = (file.name.match(/\.[a-z0-9]+$/i) || [".pdf"])[0].toLowerCase();
       const res = await uploadToBridge(file, "books", {
         bookId: book?.id || `bk_${Date.now()}`,
-        replaceKey: book?.id ? `books/${book.id}${ext}` : "",
+        oldKey: ebookKey && ebookKey !== originalEbookKey ? ebookKey : "",
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `جاري رفع الكتاب... ${p}%`; }
       });
       if (ebookKey && ebookKey !== originalEbookKey && ebookKey !== res.key) deleteFromBridge(ebookKey).catch(() => {});
@@ -963,6 +978,9 @@ function openBookWizardModal(book, container, ctx) {
 
   // الحفظ النهائي
   document.getElementById("btn-bk-save").onclick = async () => {
+    if (isEdit ? !can("books.edit") : !can("books.create")) {
+      return showToast(isEdit ? "لا صلاحية تعديل الكتب." : "لا صلاحية إنشاء الكتب.", "warning");
+    }
     const title = document.getElementById("bk-title").value.trim();
     if (!title) {
       switchStep(1);
@@ -982,11 +1000,17 @@ function openBookWizardModal(book, container, ctx) {
       }
     }
 
-    const published = document.getElementById("bk-published").checked;
+    const published = (isEdit && !can("books.publish"))
+      ? (book.published !== false)
+      : (can("books.publish") ? document.getElementById("bk-published").checked : false);
     const availability = document.getElementById("bk-availability").value;
-    const paperPrice = safeNumber(document.getElementById("bk-price").value, NaN);
+    const paperPrice = (isEdit && !can("books.price"))
+      ? safeNumber(book?.paperPrice, 0)
+      : safeNumber(document.getElementById("bk-price").value, NaN);
     const oldPaperPriceRaw = document.getElementById("bk-old-price").value.trim();
-    const oldPaperPrice = oldPaperPriceRaw === "" ? null : safeNumber(oldPaperPriceRaw, NaN);
+    const oldPaperPrice = (isEdit && !can("books.price"))
+      ? (book?.oldPaperPrice ?? null)
+      : (oldPaperPriceRaw === "" ? null : safeNumber(oldPaperPriceRaw, NaN));
     const paperStock = safeNumber(document.getElementById("bk-stock").value, NaN);
     const previewPercent = safeNumber(document.getElementById("bk-preview-pct").value, NaN);
     const pagesRaw = document.getElementById("bk-pages").value.trim();
@@ -1116,7 +1140,7 @@ function openBookWizardModal(book, container, ctx) {
       } else {
         await logAudit("create_book", "book", savedBookId, `نشر كتاب ${title}`);
       }
-      // كتاب جديد منشور، أو مخفي حُوّل لمنشور بالتعديل: إشعار صاد تلقائياً
+      // كتاب جديد منشور، أو مخفي حُوّل لمنشور بالتعديل: إشعار SAAD تلقائياً
       await autoNotifyNewBook(
         { id: savedBookId, title, authorName: selectedAuthorName, coverUrl: payload.coverUrl, published },
         { isNew: !isEdit, wasPublished }
@@ -1205,6 +1229,7 @@ function openQuickAuthorSubModal(prefillName, onCreated) {
 }
 
 async function handleBulkBooks(publish, container, ctx) {
+  if (!can("books.publish")) return showToast("نشر أو إخفاء الكتب يتطلب صلاحية books.publish.", "warning");
   const books = state.books.filter((b) => state.selectedIds.has(b.id));
   if (!books.length) return;
   const ok = await confirmAction({
@@ -1219,7 +1244,7 @@ async function handleBulkBooks(publish, container, ctx) {
   }));
   const failed = results.filter((r) => r.status === "rejected").length;
   if (publish) {
-    // إشعار صاد لمن كان مخفياً فقط؛ المنشور أصلاً لا يُعاد إشعاره
+    // إشعار SAAD لمن كان مخفياً فقط؛ المنشور أصلاً لا يُعاد إشعاره
     const converted = results
       .filter((r) => r.status === "fulfilled" && r.value.published === false)
       .map((r) => r.value);
@@ -1234,6 +1259,7 @@ async function handleBulkBooks(publish, container, ctx) {
 }
 
 async function handleBulkDeleteBooks(container, ctx) {
+  if (!can("books.delete")) return showToast("حذف الكتب يتطلب صلاحية books.delete.", "warning");
   const books = state.books.filter((b) => state.selectedIds.has(b.id));
   if (!books.length) return;
   const ok = await confirmAction({
@@ -1242,11 +1268,12 @@ async function handleBulkDeleteBooks(container, ctx) {
     danger: true
   });
   if (!ok) return;
+  // لا حذف من R2 قبل نجاح deleteDoc حتى لا تتكسر الكتب الحية عند فشل الحذف
   const results = await Promise.allSettled(books.map(async (book) => {
+    await deleteDoc(doc(db, "books", book.id)); refreshCatalogViaBridge();
+    await deleteBookVaultAndPrivate(book).catch(() => {});
     if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
     if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
-    await deleteBookVaultAndPrivate(book);
-    await deleteDoc(doc(db, "books", book.id)); refreshCatalogViaBridge();
     await logAudit("delete_book", "book", book.id, `حذف جماعي كتاب ${book.title}`);
   }));
   const failed = results.filter((r) => r.status === "rejected").length;
@@ -1257,6 +1284,7 @@ async function handleBulkDeleteBooks(container, ctx) {
 }
 
 async function handleToggleBook(book, container, ctx) {
+  if (!can("books.publish")) return showToast("نشر أو إخفاء الكتاب يتطلب صلاحية books.publish.", "warning");
   const next = book.published === false;
   const ok = await confirmAction({
     title: next ? "إظهار الكتاب" : "إخفاء الكتاب",
@@ -1274,6 +1302,7 @@ async function handleToggleBook(book, container, ctx) {
 }
 
 async function handleDeleteBook(book, container, ctx) {
+  if (!can("books.delete")) return showToast("حذف الكتاب يتطلب صلاحية books.delete.", "warning");
   const ok = await confirmAction({
     title: "حذف الكتاب نهائياً",
     message: `سيتم حذف كتاب «${book.title}» وجميع ملفاته السحابية. هل أنت متأكد؟`,
@@ -1281,14 +1310,18 @@ async function handleDeleteBook(book, container, ctx) {
   });
   if (!ok) return;
   try {
-    if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
-    if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
-    await deleteBookVaultAndPrivate(book);
+    // حذف المستند أولاً ثم ملفات الخزنة وR2 حتى لا يُحذف أصل حي عند فشل الحذف
     await deleteDoc(doc(db, "books", book.id)); refreshCatalogViaBridge();
   } catch (err) {
     showToast(`لم يكتمل حذف الكتاب: ${err.message || err}`, "danger");
     return;
   }
+  await deleteBookVaultAndPrivate(book).catch((err) => {
+    console.warn("Private cleanup skipped:", err?.message);
+    showToast(`حُذف الكتاب، لكن تعذر تنظيف ملفه الخاص: ${err?.message || ""}`, "warning");
+  });
+  if (book.coverKey) await deleteFromBridge(book.coverKey).catch(() => {});
+  if (book.backCoverKey) await deleteFromBridge(book.backCoverKey).catch(() => {});
   await logAudit("delete_book", "book", book.id, `حذف كتاب ${book.title}`);
   state.selectedId = null;
   showToast("تم حذف الكتاب.", "success");
@@ -1315,7 +1348,7 @@ function accessoryBadges(item, currency) {
 }
 
 function renderAccessoriesList(container, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   ctx.setHeadingActions?.(`
     <button type="button" class="btn btn-primary btn-sm" id="btn-add-acc-top">
       <i data-lucide="plus-circle"></i>
@@ -1378,7 +1411,7 @@ function renderAccessoriesList(container, ctx) {
         ${filtered.map((item) => `
           <article class="glass-card slim-card${state.accSelectedIds.has(item.id) ? " is-selected" : ""}" data-open-acc="${escapeHtml(item.id)}">
             <input type="checkbox" data-select-acc="${escapeHtml(item.id)}" ${state.accSelectedIds.has(item.id) ? "checked" : ""} aria-label="تحديد الإكسسوار" class="book-select-box" />
-            ${safeUrl(item.imageUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(item.imageUrl))}" alt="" loading="lazy" />`
+            ${safeUrl(item.imageUrl) ? `<img class="slim-thumb square" src="${escapeHtml(safeUrl(item.imageUrl))}" alt="" width="50" height="50" loading="lazy" decoding="async" />`
               : `<div class="slim-thumb square"><i data-lucide="sparkles"></i></div>`
             }
             <div class="slim-body">
@@ -1472,6 +1505,7 @@ function renderAccessoriesList(container, ctx) {
 }
 
 async function handleToggleAccessory(item, container, ctx) {
+  if (!can("books.publish")) return showToast("إظهار أو إخفاء الإكسسوار يتطلب صلاحية books.publish.", "warning");
   const next = item.active === false;
   if (next && !safeUrl(item.imageUrl)) {
     return showToast("لا يمكن إظهار إكسسوار بلا صورة منتج. عدّله وارفع صورة أولاً.", "warning");
@@ -1493,6 +1527,7 @@ async function handleToggleAccessory(item, container, ctx) {
 }
 
 async function handleDeleteAccessory(item, container, ctx) {
+  if (!can("books.delete")) return showToast("حذف الإكسسوار يتطلب صلاحية books.delete.", "warning");
   const ok = await confirmAction({
     title: "حذف الإكسسوار نهائياً",
     message: `سيتم حذف «${item.title}» وصورته السحابية نهائياً. هل أنت متأكد؟`,
@@ -1500,8 +1535,8 @@ async function handleDeleteAccessory(item, container, ctx) {
   });
   if (!ok) return;
   try {
-    if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
     await deleteDoc(doc(db, "accessories", item.id));
+    if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
     await logAudit("delete_accessory", "accessory", item.id, `حذف إكسسوار ${item.title}`);
     state.selectedId = null;
     state.accSelectedIds.delete(item.id);
@@ -1514,6 +1549,7 @@ async function handleDeleteAccessory(item, container, ctx) {
 }
 
 async function handleBulkAccessories(show, container, ctx) {
+  if (!can("books.publish")) return showToast("تحديث إظهار الإكسسوارات يتطلب صلاحية books.publish.", "warning");
   const items = state.accessories.filter((a) => state.accSelectedIds.has(a.id));
   if (!items.length) return;
   const noImage = show ? items.filter((a) => !safeUrl(a.imageUrl)) : [];
@@ -1539,6 +1575,7 @@ async function handleBulkAccessories(show, container, ctx) {
 }
 
 async function handleBulkDeleteAccessories(container, ctx) {
+  if (!can("books.delete")) return showToast("حذف الإكسسوارات يتطلب صلاحية books.delete.", "warning");
   const items = state.accessories.filter((a) => state.accSelectedIds.has(a.id));
   if (!items.length) return;
   const ok = await confirmAction({
@@ -1548,8 +1585,8 @@ async function handleBulkDeleteAccessories(container, ctx) {
   });
   if (!ok) return;
   const results = await Promise.allSettled(items.map(async (item) => {
-    if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
     await deleteDoc(doc(db, "accessories", item.id));
+    if (item.imageKey) await deleteFromBridge(item.imageKey).catch(() => {});
     await logAudit("delete_accessory", "accessory", item.id, `حذف جماعي إكسسوار ${item.title}`);
   }));
   const failed = results.filter((r) => r.status === "rejected").length;
@@ -1560,7 +1597,7 @@ async function handleBulkDeleteAccessories(container, ctx) {
 }
 
 function renderAccessoryDetailPage(container, item, ctx) {
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const st = accessoryStatus(item);
   const pct = discountPercent(item);
   ctx.setHeadingActions?.("");
@@ -1626,7 +1663,7 @@ function renderAccessoryDetailPage(container, item, ctx) {
 
 function openAccessoryModal(item, container, ctx) {
   const isEdit = Boolean(item);
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const draftKey = isEdit ? `accessory_edit_${item.id}` : "accessory_new";
   let imageUrl = item?.imageUrl || "";
   let imageKey = item?.imageKey || "";
@@ -1765,9 +1802,8 @@ function openAccessoryModal(item, container, ctx) {
     wrap.classList.remove("hidden");
     st.textContent = "جاري رفع الصورة...";
     try {
-      const ext = (file.name.match(/\.[a-z0-9]+$/i) || [".jpg"])[0].toLowerCase();
       const res = await uploadToBridge(file, "public/accessories", {
-        replaceKey: item?.id ? `public/accessories/${item.id}${ext}` : "",
+        oldKey: imageKey && imageKey !== (item?.imageKey || "") ? imageKey : "",
         onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
       });
       if (imageKey && imageKey !== item?.imageKey && imageKey !== res.key) deleteFromBridge(imageKey).catch(() => {});
@@ -1797,6 +1833,9 @@ function openAccessoryModal(item, container, ctx) {
 
   document.getElementById("btn-acc-cancel").onclick = closeModal;
   document.getElementById("btn-acc-save").onclick = async () => {
+    if (isEdit ? !can("books.edit") : !can("books.create")) {
+      return showToast(isEdit ? "لا صلاحية تعديل الإكسسوارات." : "لا صلاحية إضافة الإكسسوارات.", "warning");
+    }
     const checked = sanitizeAccessoryInput(readForm());
     if (!checked.ok) return showToast(checked.error, "warning");
 

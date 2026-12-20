@@ -5,7 +5,7 @@
    - خطوط وأيقونات CDN المثبّتة: cache-first حتى تعمل الواجهة offline كاملة.
    - لا يُخزّن أبداً: غير GET، أو طلبات API/Firebase/Google، أو أي طلب بترويسة Authorization.
    - التحديث لا يفرض نفسه: ينتظر رسالة SKIP_WAITING من زر «تحديث» في الصفحة. */
-const VERSION = "2026-12-17-persona1";
+const VERSION = "2026-12-20-p8";
 const SHELL_CACHE = `safaqat-kontrol-shell-${VERSION}`;
 const RUNTIME_CACHE = `safaqat-kontrol-runtime-${VERSION}`;
 const SHELL_ASSETS = [
@@ -13,10 +13,13 @@ const SHELL_ASSETS = [
   "./index.html",
   "./manifest.json",
   "./assets/icon.svg",
+  "./css/variables.css",
+  "./css/layout.css",
   "./css/components.css",
   "./css/customer-updates.css",
-  "./css/layout.css",
-  "./css/variables.css",
+  "./css/editorial-sanctuary.css",
+  "./css/sfq-tokens.css",
+  "./css/kontrol-redesign.css",
   "./js/app.js",
   "./js/core/search-logic.js",
   "./js/core/accessory-rules.js",
@@ -36,6 +39,7 @@ const SHELL_ASSETS = [
   "./js/core/permissions.js",
   "./js/core/store.js",
   "./js/core/ui.js",
+  "./js/core/zone-search.js",
   "./js/kontrol-ai.js",
   "./js/kontrol-assistant.js",
   "./js/modules/access-manager.js",
@@ -50,7 +54,7 @@ const SHELL_ASSETS = [
   "./js/modules/dashboard-home.js",
   "./js/modules/dev-studio.js",
   "./js/modules/events-distribution.js",
-  "./js/modules/events-socials.js",
+  // ملاحظة: events-socials.js محفوظ على القرص كموروث موثق، لكنه غير مستورد فأُزيل من كاش الهيكل
   "./js/modules/features-manager.js",
   "./js/modules/internal-system.js",
   "./js/modules/orders-invoices.js",
@@ -66,15 +70,17 @@ const CDN_CACHE_HOSTS = new Set(["fonts.googleapis.com", "fonts.gstatic.com", "u
 const OFFLINE_HTML = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>صفقات كنترول — لا اتصال</title><style>
-body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#FAF7F5;color:#3B2323;
-font-family:system-ui,"Segoe UI",Tahoma,sans-serif;padding:20px;box-sizing:border-box}
-.card{background:#fff;border:1px solid rgba(198,40,40,.18);border-radius:28px;padding:32px 26px;
-max-width:420px;text-align:center;box-shadow:0 24px 60px rgba(80,20,20,.14)}
-.mark{width:64px;height:64px;margin:0 auto 14px;border-radius:20px;display:grid;place-items:center;
-background:linear-gradient(135deg,#C62828,#8E1414);color:#fff;font-size:30px;font-weight:800}
-h1{margin:0 0 8px;font-size:1.25rem}p{margin:0 0 20px;line-height:1.8;color:#7A5A5A;font-size:.95rem}
-button{border:0;border-radius:999px;padding:12px 28px;background:#C62828;color:#fff;
-font:inherit;font-weight:800;cursor:pointer}</style></head><body><main class="card">
+:root{--bg:#FBF7F2;--card:#FFFFFF;--ink:#211417;--muted:#5E4A4F;--brand:#C4324B;--brand-dark:#A3243A;--border:rgba(33,20,23,.12)}
+@media (prefers-color-scheme:dark){:root{--bg:#140E10;--card:#1F1619;--ink:#F5ECE6;--muted:#C9B3B8;--brand:#EC6B7E;--brand-dark:#C8374F;--border:rgba(245,236,230,.12)}}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--ink);
+font-family:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;padding:20px;box-sizing:border-box}
+.card{background:var(--card);border:1px solid var(--border);border-radius:26px;padding:28px 24px;
+max-width:420px;text-align:center;box-shadow:0 16px 40px rgba(33,20,23,.14)}
+.mark{width:56px;height:56px;margin:0 auto 14px;border-radius:16px;display:grid;place-items:center;
+background:linear-gradient(135deg,var(--brand),var(--brand-dark));color:#FFF8F4;font-size:26px;font-weight:800}
+h1{margin:0 0 8px;font-size:1.25rem}p{margin:0 0 20px;line-height:1.8;color:var(--muted);font-size:.92rem}
+button{min-height:44px;border:0;border-radius:16px;padding:10px 24px;background:var(--brand);color:#FFF8F4;
+font:inherit;font-weight:700;cursor:pointer}</style></head><body><main class="card">
 <div class="mark">ص</div><h1>لا يوجد اتصال بالإنترنت</h1>
 <p>صفقات كنترول يحتاج اتصالاً لجلب بيانات الدار الحية. تحقق من الشبكة ثم أعد المحاولة؛
 لن يضيع أي عمل محفوظ على جهازك.</p>

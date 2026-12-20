@@ -23,11 +23,11 @@ export function assistantQuotesHtml() {
   <section class="glass-card section-card" id="assistant-quotes-settings">
     <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="sparkles"></i><span>المساعد والعبارات</span></h3>
     <p style="line-height:1.8">المساعد يعمل بمحرك معرفة محلي فوق الكتالوج العام (بلا بيانات حساسة) ويوجّه الزائر إلى المتجر العام فقط، ولا يوجّهه أبداً إلى الكنترول. لترقيته لنموذج حقيقي ضع مفتاح المزود في سرّ الجسر <code>AI_API_KEY</code> — سرّ خادمي قابل للتبديل ومستقل عن أي اشتراك شخصي. Gemini: <code>AI_PROVIDER=gemini</code> ومعه <code>AI_MODEL</code> اختيارياً؛ وOpenAI-compatible: <code>AI_BASE_URL</code> و<code>AI_MODEL</code>. لا يُحفظ المفتاح هنا حفاظاً عليه.</p>
-    <div style="border:2px solid #c8102e;border-radius:16px;padding:14px;margin:14px 0">
+    <div style="border:1.5px solid var(--sfq-brand,#9E1B32);border-radius:10px;padding:14px;margin:14px 0">
       <h4 style="margin:0 0 6px">إيقاف/إخفاء فوري (صيانة)</h4>
       <p style="line-height:1.7;margin:0 0 10px">مفتاحان منفصلان للمطور: الإطفاء يخفي من الموقع والتطبيق مباشرة، وإعادة التشغيل تعيد الظهور فوراً، دون حذف أي إعداد أو مقتطف.</p>
-      <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #eee"><span><strong>المساعدة مي</strong><br><small>إطفاؤها يخفي «مي» من الموقع والتطبيق مباشرة ويوقف /ai/chat</small></span><input type="checkbox" role="switch" id="sq-flag-mai" disabled style="width:26px;height:26px;flex:none;cursor:pointer"></label>
-      <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #eee"><span><strong>الاقتباسات المتداولة</strong><br><small>إطفاؤها يخفي الاقتباسات من الموقع والتطبيق مباشرة</small></span><input type="checkbox" role="switch" id="sq-flag-quotes" disabled style="width:26px;height:26px;flex:none;cursor:pointer"></label>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:10px 0;border-top:1px solid var(--sfq-border,rgba(33,20,23,.12))"><span><strong>المساعدة مي</strong><br><small>إطفاؤها يخفي «مي» من الموقع والتطبيق مباشرة ويوقف /ai/chat</small></span><input type="checkbox" role="switch" id="sq-flag-mai" disabled style="width:26px;height:26px;flex:none;cursor:pointer"></label>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:10px 0;border-top:1px solid var(--sfq-border,rgba(33,20,23,.12))"><span><strong>الاقتباسات المتداولة</strong><br><small>إطفاؤها يخفي الاقتباسات من الموقع والتطبيق مباشرة</small></span><input type="checkbox" role="switch" id="sq-flag-quotes" disabled style="width:26px;height:26px;flex:none;cursor:pointer"></label>
       <p id="sq-flag-msg" style="margin:8px 0 0"></p>
     </div>
     <div class="form-grid">

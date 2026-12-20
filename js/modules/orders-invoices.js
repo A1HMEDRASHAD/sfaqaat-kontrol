@@ -108,7 +108,7 @@ function renderOrdersList(container, ctx) {
     </button>
   `);
 
-  const currency = AppStore.publicSettings.currency || "ر.س";
+  const currency = AppStore.publicSettings.currency || "ج.م";
   const q = state.search.trim().toLowerCase();
 
   const filtered = state.orders.filter((o) => {
@@ -153,7 +153,7 @@ function renderOrdersList(container, ctx) {
           const itemsCount = (o.items || []).reduce((s, i) => s + safeNumber(i.qty, 1), 0);
           return `
             <article class="glass-card slim-card" data-open-order="${escapeHtml(o.id)}">
-              ${safeUrl(firstImg) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(firstImg))}" alt="" />`
+              ${safeUrl(firstImg) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(firstImg))}" alt="" width="48" height="64" loading="lazy" decoding="async" />`
                 : `<div class="slim-thumb square"><i data-lucide="receipt"></i></div>`
               }
               <div class="slim-body">
@@ -286,7 +286,7 @@ function renderOrderDetailPage(container, order, ctx) {
               <i data-lucide="save"></i>
               <span>اعتماد الحالة</span>
             </button>
-            ${isAdminOrDev() ? `
+            ${(isAdminOrDev() && can("orders.cancel")) ? `
               <button type="button" id="btn-del-order" class="btn btn-danger btn-sm">
                 <i data-lucide="trash-2"></i>
                 <span>حذف</span>
@@ -302,7 +302,7 @@ function renderOrderDetailPage(container, order, ctx) {
       <div style="display:flex;flex-direction:column;gap:10px;">
         ${(order.items || []).map((it) => `
           <div class="slim-card glass-card" style="cursor:default;">
-            ${safeUrl(it.image) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(it.image))}" alt="" />` : `<div class="slim-thumb"><i data-lucide="book"></i></div>`}
+            ${safeUrl(it.image) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(it.image))}" alt="" width="48" height="64" loading="lazy" decoding="async" />` : `<div class="slim-thumb"><i data-lucide="book"></i></div>`}
             <div class="slim-body">
               <div class="slim-title">${escapeHtml(it.title)}</div>
               <div class="slim-sub">الكمية: ${safeNumber(it.qty, 1)} × ${formatCurrency(it.unitPrice || 0, currency)}</div>
@@ -315,6 +315,7 @@ function renderOrderDetailPage(container, order, ctx) {
       <div class="switch-row" style="margin-top:14px;">
         <div>
           <span>المجموع الفرعي: <strong>${formatCurrency(order.subtotal || order.total || 0, currency)}</strong></span>
+          ${safeNumber(order.shipping) > 0 ? ` | <span>الشحن: <strong>${formatCurrency(order.shipping, currency)}</strong></span>` : ""}
           ${order.discount > 0 ? ` | <span class="text-success">الخصم (${escapeHtml(order.couponCode || "تلقائي")}): -${formatCurrency(order.discount, currency)}</span>` : ""}
         </div>
         <strong class="text-brand" style="font-size:1.15rem;">الإجمالي: ${formatCurrency(order.total || 0, currency)}</strong>
@@ -353,6 +354,9 @@ function renderOrderDetailPage(container, order, ctx) {
   });
 
   container.querySelector("#btn-del-order")?.addEventListener("click", async () => {
+    if (!(isAdminOrDev() && can("orders.cancel"))) {
+      return showToast("حذف الفاتورة يتطلب صلاحية الإدارة مع orders.cancel.", "warning");
+    }
     const ok = await confirmAction({
       title: "حذف الفاتورة نهائياً",
       message: `هل تريد حذف الفاتورة ${invCode} من السجل؟`,

@@ -12,8 +12,8 @@
     "browser"
   ],
   "orientation": "any",
-  "background_color": "#FAF7F5",
-  "theme_color": "#C62828",
+  "background_color": "#FBF7F2",
+  "theme_color": "#C4324B",
   "dir": "rtl",
   "lang": "ar",
   "categories": [

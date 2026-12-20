@@ -8,6 +8,7 @@ import {
   deleteDoc,
   query,
   where,
+  limit,
   writeBatch,
   serverTimestamp
 } from "../core/firebase-client.js";
@@ -17,7 +18,7 @@ import {
   saveBookPrivateViaBridge,
   fetchBookPrivateViaBridge
 } from "../core/bridge-client.js";
-import { logAudit } from "../core/permissions.js";
+import { can, logAudit } from "../core/permissions.js";
 import { planAuthorLinkFix } from "../core/author-link-fix.js";
 import { inferGenderFromName, authorAvatarSrc, authorBannerSrc } from "../core/author-avatar.js";
 import { AppStore } from "../core/store.js";
@@ -35,10 +36,16 @@ import {
 
 let authorsList = [];
 let booksList = [];
+let bookCountByAuthorId = new Map();
 let selectedAuthorId = null;
 let searchText = "";
 
 export async function render(container, ctx = {}) {
+  if (!can("authors.view") && !can("authors") && !can("books.view")) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض المؤلفين يحتاج صلاحية authors.view.</p></div>`;
+    refreshIcons(container);
+    return;
+  }
   await loadAuthorsData();
   if (ctx.focusId) selectedAuthorId = ctx.focusId;
 
@@ -56,19 +63,28 @@ export async function render(container, ctx = {}) {
 
 async function loadAuthorsData() {
   const [aSnap, bSnap] = await Promise.all([
-    getDocs(collection(db, "authors")),
-    getDocs(collection(db, "books"))
+    getDocs(query(collection(db, "authors"), limit(300))),
+    getDocs(query(collection(db, "books"), limit(500)))
   ]);
   authorsList = aSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
   booksList = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  // حساب عدد الكتب لكل مؤلف بمرور واحد O(M) بدلاً من filter داخل حلقة العرض O(N*M)
+  bookCountByAuthorId = new Map();
+  for (const b of booksList) {
+    if (!b.authorId) continue;
+    bookCountByAuthorId.set(b.authorId, (bookCountByAuthorId.get(b.authorId) || 0) + 1);
+  }
   AppStore.cache.authors = authorsList;
 }
 
 // يربط كل كتاب بمؤلفه المكتوب عليه، ينشئ ملفات المؤلفين الناقصين،
 // ويحذف «غير معروف»/المكرر اليتيم ويخفي أي مؤلف بلا كتب. آمن للتكرار.
 async function applyAuthorLinkFix(container, ctx) {
+  if (!can("authors.edit") || !can("books.edit")) {
+    return showToast("إصلاح ربط المؤلفين يتطلب صلاحيتي authors.edit وbooks.edit.", "warning");
+  }
   await loadAuthorsData();
   const plan = planAuthorLinkFix(authorsList, booksList);
   const total = plan.createNames.length + plan.relink.length + plan.orphans.length;
@@ -122,14 +138,14 @@ async function applyAuthorLinkFix(container, ctx) {
 function renderAuthorsList(container, ctx) {
   ctx.restoreMainDock?.();
   ctx.setHeadingActions?.(`
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-fix-author-links">
+    ${(can("authors.edit") && can("books.edit")) ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-fix-author-links">
       <i data-lucide="link-2"></i>
       <span>إصلاح ربط المؤلفين</span>
-    </button>
-    <button type="button" class="btn btn-primary btn-sm" id="btn-new-author-top">
+    </button>` : ""}
+    ${can("authors.create") ? `<button type="button" class="btn btn-primary btn-sm" id="btn-new-author-top">
       <i data-lucide="user-plus"></i>
       <span>إضافة مؤلف</span>
-    </button>
+    </button>` : ""}
   `);
 
   const q = searchText.trim().toLowerCase();
@@ -156,11 +172,11 @@ function renderAuthorsList(container, ctx) {
     ` : `
       <div class="entity-cards-list">
         ${filtered.map((a) => {
-          const count = booksList.filter((b) => b.authorId === a.id).length;
+          const count = bookCountByAuthorId.get(a.id) || 0;
           const verified = a.isVerified || Boolean(a.linkedEmail);
           return `
             <article class="glass-card slim-card" data-open-author="${escapeHtml(a.id)}">
-              <img class="slim-thumb circle" src="${escapeHtml(authorAvatarSrc(a))}" alt="" />
+              <img class="slim-thumb circle" src="${escapeHtml(authorAvatarSrc(a))}" alt="" width="50" height="50" loading="lazy" decoding="async" />
               <div class="slim-body">
                 <div class="slim-title" style="display:flex;align-items:center;gap:6px;">
                   <span>${escapeHtml(a.name)}</span>
@@ -209,39 +225,45 @@ function renderAuthorsList(container, ctx) {
 
 async function renderAuthorDetailPage(container, au, ctx) {
   ctx.setHeadingActions?.("");
-  ctx.setContextualDock?.([
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { selectedAuthorId = null; renderAuthorsList(container, ctx); } },
-    { id: "edit", label: "تعديل وربط", icon: "pencil", variant: "primary", onClick: () => openAuthorModal(au, container, ctx) },
-    {
+  const authorDock = [
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { selectedAuthorId = null; renderAuthorsList(container, ctx); } }
+  ];
+  if (can("authors.edit")) {
+    authorDock.push({ id: "edit", label: "تعديل وربط", icon: "pencil", variant: "primary", onClick: () => openAuthorModal(au, container, ctx) });
+  }
+  if (can("authors.delete")) {
+    authorDock.push({
       id: "del",
       label: "حذف",
       icon: "trash-2",
       variant: "danger",
       onClick: async () => {
+        if (!can("authors.delete")) return showToast("لا صلاحية حذف المؤلفين.", "warning");
         const ok = await confirmAction({
           title: "حذف ملف المؤلف",
           message: `هل تريد حذف المؤلف «${au.name}» نهائياً؟`,
           danger: true
         });
         if (!ok) return;
+        await deleteDoc(doc(db, "authors", au.id));
         if (au.avatarKey) await deleteFromBridge(au.avatarKey).catch(() => {});
         if (au.bannerKey) await deleteFromBridge(au.bannerKey).catch(() => {});
-        await deleteDoc(doc(db, "authors", au.id));
         await logAudit("delete_author", "author", au.id, `حذف المؤلف ${au.name}`);
         selectedAuthorId = null;
         showToast("تم حذف المؤلف.", "success");
         await loadAuthorsData();
         renderAuthorsList(container, ctx);
       }
-    }
-  ]);
+    });
+  }
+  ctx.setContextualDock?.(authorDock);
 
   const myBooks = booksList.filter((b) => b.authorId === au.id);
   const totalReads = myBooks.reduce((s, b) => s + safeNumber(b.readsCount), 0);
   const verified = au.isVerified || Boolean(au.linkedEmail);
 
-  // جلب مقتطفات الكاتب لإدارتها (إخفاء/إظهار/حذف)
-  const snipSnap = await getDocs(query(collection(db, "author_snippets"), where("authorId", "==", au.id))).catch(() => ({ docs: [] }));
+  // جلب مقتطفات الكاتب لإدارتها (إخفاء/إظهار/حذف) بسقف آمن
+  const snipSnap = await getDocs(query(collection(db, "author_snippets"), where("authorId", "==", au.id), limit(100))).catch(() => ({ docs: [] }));
   const snippets = snipSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
@@ -250,9 +272,9 @@ async function renderAuthorDetailPage(container, au, ctx) {
     <section class="glass-card" style="overflow:hidden;">
       <img src="${escapeHtml(authorBannerSrc(au))}" style="width:100%;height:128px;object-fit:cover;display:block;" alt="" />
       <div style="padding:0 20px 20px;margin-top:-36px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;">
-        <img src="${escapeHtml(authorAvatarSrc(au))}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#fff;" alt="" />
-        <div style="flex:1;min-width:210px;padding-top:38px;">
-          <h3 style="font-size:1.35rem;display:flex;align-items:center;gap:7px;">
+        <img src="${escapeHtml(authorAvatarSrc(au))}" style="width:82px;height:82px;border-radius:50%;object-fit:cover;border:4px solid var(--card-solid);background:var(--card-solid);" alt="" />
+        <div style="flex:1;min-width:180px;padding-top:38px;">
+          <h3 style="font-size:1.35rem;display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
             <span>${escapeHtml(au.name)}</span>
             ${verified ? `<span class="badge badge-brand"><i data-lucide="badge-check" style="width:14px;height:14px;"></i> موثّق قرمزي</span>` : ""}
           </h3>
@@ -344,7 +366,7 @@ function openAuthorModal(author, container, ctx) {
         </div>
         <div class="form-group full-span">
           <label class="form-label">البريد المرتبط بحساب المؤلف (يفتح كتبه مجاناً ويفعّل الشارة القرمزية)</label>
-          <input type="email" id="au-email" class="form-control ltr-text" value="${escapeHtml(author?.linkedEmail || "")}" placeholder="author@gmail.com" />
+          <input type="email" id="au-email" class="form-control ltr-text" value="${escapeHtml(author?.linkedEmail || "")}" placeholder="author@gmail.com" ${can("authors.link_account") ? "" : "readonly"} />
         </div>
         <div class="form-group full-span">
           <label class="check-pill">
@@ -415,8 +437,14 @@ function openAuthorModal(author, container, ctx) {
 
   document.getElementById("btn-au-cancel").onclick = closeModal;
   document.getElementById("btn-au-save").onclick = async () => {
+    if (isEdit ? !can("authors.edit") : !can("authors.create")) {
+      return showToast(isEdit ? "لا صلاحية تعديل المؤلفين." : "لا صلاحية إضافة المؤلفين.", "warning");
+    }
     const name = document.getElementById("au-name").value.trim();
-    const linkedEmail = document.getElementById("au-email").value.trim().toLowerCase();
+    const prevLinkedEmail = (author?.linkedEmail || "").toLowerCase().trim();
+    const linkedEmail = can("authors.link_account")
+      ? document.getElementById("au-email").value.trim().toLowerCase()
+      : prevLinkedEmail;
     if (!name) return showToast("أدخل اسم المؤلف.", "warning");
 
     const payload = {
@@ -444,32 +472,40 @@ function openAuthorModal(author, container, ctx) {
       await updateDoc(doc(db, "authors", author.id), payload);
       if (author.avatarKey && author.avatarKey !== avatarKey) await deleteFromBridge(author.avatarKey).catch(() => {});
       if (author.bannerKey && author.bannerKey !== bannerKey) await deleteFromBridge(author.bannerKey).catch(() => {});
-      const snap = await getDocs(query(collection(db, "books"), where("authorId", "==", author.id)));
-      if (!snap.empty) {
-        // وثائق books العامة: authorName فقط، لا authorEmail إطلاقاً
-        const batch = writeBatch(db);
-        snap.docs.forEach((bDoc) => batch.update(bDoc.ref, { authorName: name }));
-        await batch.commit();
-        // البريد الجديد إلى خاص كل كتاب عند الجسر، مع الحفاظ على ebookKey
-        // الحالي بجلب الخاص أولاً (رجوع لقيمة الكتاب القديمة قبل الترحيل).
-        // فشل الجلب لغير 404 يعني تخطي الكتاب لا مسح مفتاحه بفراغ.
-        privateSyncTotal = snap.docs.length;
-        for (let i = 0; i < snap.docs.length; i += 5) {
-          const results = await Promise.allSettled(snap.docs.slice(i, i + 5).map(async (bDoc) => {
-            let currentKey = bDoc.data()?.ebookKey || "";
-            try {
-              const priv = await fetchBookPrivateViaBridge(bDoc.id);
-              if (priv?.ebookKey) currentKey = priv.ebookKey;
-            } catch (err) {
-              if (err?.status !== 404) throw err;
+      const nameChanged = (author.name || "") !== name;
+      const emailChanged = prevLinkedEmail !== linkedEmail;
+      // تجنّب N+1 تماماً إن لم يتغير الاسم أو البريد المرتبط
+      if (nameChanged || emailChanged) {
+        const authorBooks = booksList.filter((b) => b.authorId === author.id)
+          .map((b) => ({ id: b.id, ref: doc(db, "books", b.id), ebookKey: b.ebookKey || "" }));
+        if (authorBooks.length > 0) {
+          if (nameChanged) {
+            // وثائق books العامة: authorName فقط، لا authorEmail إطلاقاً
+            const batch = writeBatch(db);
+            authorBooks.forEach((bDoc) => batch.update(bDoc.ref, { authorName: name }));
+            await batch.commit();
+          }
+          // البريد الجديد إلى خاص كل كتاب عند الجسر فقط عند تغيّر البريد فعلاً، مع حفظ ebookKey
+          if (emailChanged) {
+            privateSyncTotal = authorBooks.length;
+            for (let i = 0; i < authorBooks.length; i += 5) {
+              const results = await Promise.allSettled(authorBooks.slice(i, i + 5).map(async (bDoc) => {
+                let currentKey = bDoc?.ebookKey || "";
+                try {
+                  const priv = await fetchBookPrivateViaBridge(bDoc.id);
+                  if (priv?.ebookKey) currentKey = priv.ebookKey;
+                } catch (err) {
+                  if (err?.status !== 404) throw err;
+                }
+                await saveBookPrivateViaBridge({
+                  bookId: bDoc.id,
+                  ebookKey: currentKey,
+                  authorEmail: linkedEmail
+                });
+              }));
+              privateSyncFailed += results.filter((r) => r.status === "rejected").length;
             }
-            await saveBookPrivateViaBridge({
-              bookId: bDoc.id,
-              ebookKey: currentKey,
-              authorEmail: linkedEmail
-            });
-          }));
-          privateSyncFailed += results.filter((r) => r.status === "rejected").length;
+          }
         }
       }
       await logAudit("update_author", "author", author.id, `تحديث المؤلف ${name}`);

@@ -136,7 +136,7 @@ test("صلاحيات جديدة قابلة للمنح ولا تدخل افترا
 test("توصيل الواجهة: حتمية وذرية وصلاحية صارمة وإصلاح سحب الإدارة", () => {
   assert.match(internal, /attendanceDocId\(data\.employeeId, data\.date\)/);
   assert.match(internal, /salaryDocId\(emp\.id, period\)/);
-  assert.match(internal, /const batch = writeBatch\(db\);\s*\n\s*batch\.set\(doc\(db, "salary_payments", payId\)/);
+  assert.match(internal, /runTransaction\(db, async \(tx\) => \{[\s\S]*?tx\.set\(payRef,/);
   assert.match(internal, /isNew \? can\("employees\.create"\) : can\("employees\.edit"\)/);
   assert.match(internal, /summarizeEntriesByCurrency\(entries\)/);
   assert.match(internal, /reportSummary\(\{/);

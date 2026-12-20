@@ -34,6 +34,9 @@ export const FEATURE_CATALOG = [
   { key: "kontrol.customer_updates", scope: "kontrol", critical: false, defaultOn: true,
     label: "مركز تحديثات العملاء",
     desc: "إرسال تحديثات الطلب والفاتورة والاشتراك للعميل بريداً وواتساب معاً افتراضياً من الكنترول، بقوالب مؤسسية وسجل تدقيق. أمر أحمد 2026-12-16؛ إطفاؤها يخفي المركز عن غير المطور دون حذف السجل." },
+  { key: "kontrol.app_notifications", scope: "kontrol", critical: false, defaultOn: true,
+    label: "إشعارات تطبيق SAAD",
+    desc: "إرسال إشعارات FCM العامة وإشعارات الكتب الجديدة لتطبيق SAAD. محمية بصلاحية app.notify الصريحة." },
   { key: "notifications.auto", scope: "kontrol", critical: false, defaultOn: true,
     label: "تحديثات تلقائية عند تغير الحالة",
     desc: "إرسال تلقائي عند تغير حالة الطلب/الدفع/الاشتراك بحسب مصفوفة الأحداث والقنوات في المركز. بلا مزود بريد/واتساب تُحفظ الرسائل في طابور واضح ولا تُدّعى مرسلة." },
@@ -70,8 +73,8 @@ export const FEATURE_CATALOG = [
     label: "شريط أحدث التعاقدات بالرئيسية",
     desc: "أحدث 3 تعاقدات منشورة في صفحة المتجر الرئيسية." },
   { key: "app.landing", scope: "public", critical: false, defaultOn: true,
-    label: "صفحة تطبيق صاد التعريفية (app.)",
-    desc: "صفحة التحميل التعريفية على app.safaqatkitabiya.com وروابط «اقرأ في صاد» إليها؛ حية في الإنتاج." },
+    label: "صفحة تطبيق SAAD التعريفية (app.)",
+    desc: "صفحة التحميل التعريفية على app.safaqatkitabiya.com وروابط «اقرأ في SAAD» إليها؛ حية في الإنتاج." },
   { key: "store.checkout", scope: "public", critical: true, defaultOn: true,
     label: "شراء الكتب بحساب موثّق",
     desc: "قائم في الإنتاج؛ إطفاؤه يرفض إنشاء طلبات الكتب خادمياً في الجسر فوراً." },
@@ -80,7 +83,7 @@ export const FEATURE_CATALOG = [
     desc: "sitemap.xml من الجسر؛ إطفاؤها يوقف خدمتها (يضر الفهرسة، للصيانة فقط)." },
   { key: "store.subscriptions", scope: "public", critical: true, defaultOn: true,
     label: "بيع الاشتراكات في المتجر",
-    desc: "قائم في الإنتاج؛ إطفاؤه يوقف بيع اشتراكات صاد من المتجر فوراً." },
+    desc: "قائم في الإنتاج؛ إطفاؤه يوقف بيع اشتراكات SAAD من المتجر فوراً." },
   { key: "store.guest_checkout", scope: "public", critical: true, defaultOn: false,
     label: "الشراء كضيف",
     desc: "ملغي بقرار الإدارة (2026-12-16): الشراء والاشتراك بحساب وبريد موثّق فقط. يبقى مطفأً ولا يُفعَّل إلا بقرار جديد من أحمد." },
@@ -202,10 +205,6 @@ export const PERMISSION_CATALOG = [
     A("view", "عرض"), A("approve", "اعتماد"), A("reject", "رفض"),
     A("edit_packages", "تعديل الباقات ووسائل الدفع"), A("view_receipts", "رؤية الإيصالات")
   ]},
-  { module: "shipping", label: "مناطق وأسعار الشحن", actions: [
-    A("view", "عرض المناطق"), A("edit", "إضافة/تعديل/تفعيل/منع وتحرير جماعي"),
-    A("delete", "حذف منطقة"), A("test", "اختبار عنوان ومعاينة السعر")
-  ]},
   { module: "coupons", label: "الكوبونات والعروض", actions: [
     A("view", "عرض"), A("create", "إنشاء"), A("edit", "تعديل"), A("deactivate", "إيقاف")
   ]},
@@ -225,11 +224,13 @@ export const PERMISSION_CATALOG = [
   { module: "accounting", label: "المحاسبة", actions: [
     A("view", "عرض القيود"), A("create_entry", "إنشاء قيد"),
     A("edit_entry", "تعديل/حذف قيد"), A("view_reports", "التقارير ومستحقات المؤلفين"),
-    A("close_period", "إقفال فترة"), A("export", "تصدير")
+    A("close_period", "إقفال فترة"), A("manage_accounts", "إدارة الحسابات المالية"),
+    A("export", "تصدير")
   ]},
   { module: "employees", label: "الموظفون", actions: [
     A("view", "عرض"), A("create", "إنشاء"), A("edit", "تعديل"),
-    A("deactivate", "إنهاء/تعطيل"), A("pay_salary", "صرف راتب")
+    A("deactivate", "إنهاء/تعطيل"), A("pay_salary", "صرف راتب"),
+    A("export", "تصدير")
   ]},
   { module: "attendance", label: "الحضور والإجازات", actions: [
     A("view", "عرض"), A("record", "تسجيل حضور/غياب"), A("request_leave", "طلب إجازة"),
@@ -252,6 +253,8 @@ export const PERMISSION_CATALOG = [
   ]},
   { module: "settings", label: "إعدادات التشغيل", actions: [
     A("view", "عرض"), A("edit", "تعديل الواتساب والأقسام والصفحات"),
+    A("shipping_view", "عرض مناطق وأسعار الشحن"),
+    A("shipping", "إدارة مناطق وأسعار الشحن والاختبار والحذف"),
     A("currency", "إدارة عملة المتجر وأسعار التحويل"),
     A("currency_apply", "تطبيق تحويل العملة جماعياً والتراجع")
   ]},
@@ -260,6 +263,9 @@ export const PERMISSION_CATALOG = [
   ]},
   { module: "audit", label: "سجل الرقابة", actions: [
     A("view", "عرض نشاط غير المطور")
+  ]},
+  { module: "app", label: "تطبيق SAAD", actions: [
+    A("notify", "إرسال إشعارات تطبيق SAAD (FCM)")
   ]},
   // للمطور وحده: لا تُمنح لبريد مهما حدث
   { module: "access", label: "منح الصلاحيات (مطور فقط)", actions: [
@@ -303,7 +309,7 @@ export function sanitizePermissions(perms) {
 export function adminDefaultPermissions() {
   const out = {};
   for (const key of GRANTABLE_PERMISSION_KEYS) {
-    if (key.startsWith("accounting.")) continue;
+    if (key.startsWith("accounting.") || key === "app.notify") continue;
     out[key] = true;
   }
   return out;
@@ -323,14 +329,14 @@ export const PERMISSION_TEMPLATES = [
     "orders.view", "orders.edit_status", "orders.view_receipts",
     "subscriptions.view", "inventory.view", "books.view",
     "notifications.view", "notifications.send_email", "notifications.send_whatsapp", "notifications.log",
-    "notifications.alerts_view", "shipping.view", "shipping.edit", "shipping.test"
+    "notifications.alerts_view", "settings.shipping_view", "settings.shipping"
   ]},
   { id: "accountant", label: "محاسب", permissions: [
     "accounting.view", "accounting.create_entry", "accounting.view_reports",
     "accounting.export", "orders.view", "orders.export", "inventory.view", "inventory.export"
   ]},
   { id: "operations_manager", label: "مدير تشغيل", permissions: [
-    ...GRANTABLE_PERMISSION_KEYS.filter((k) => !k.startsWith("accounting."))
+    ...GRANTABLE_PERMISSION_KEYS.filter((k) => !k.startsWith("accounting.") && k !== "app.notify")
   ]}
 ];
 
@@ -350,7 +356,7 @@ export const LEGACY_PERMISSION_MAP = {
     "books.ebook_file", "categories.view", "categories.create", "categories.edit",
     "files.upload_public"],
   authors: ["authors.view", "authors.create", "authors.edit", "authors.link_account"],
-  orders: ["orders.view", "orders.edit_status", "orders.view_receipts", "notifications.view", "shipping.view"],
+  orders: ["orders.view", "orders.edit_status", "orders.view_receipts", "notifications.view", "settings.shipping_view"],
   subscriptions: ["subscriptions.view", "subscriptions.approve", "subscriptions.reject",
     "subscriptions.view_receipts", "notifications.view"],
   coupons: ["coupons.view", "coupons.create", "coupons.edit", "coupons.deactivate"],
@@ -364,6 +370,12 @@ export function expandLegacyPermissions(oldPerms) {
   if (!oldPerms || typeof oldPerms !== "object") return out;
   for (const [legacy, granular] of Object.entries(LEGACY_PERMISSION_MAP)) {
     if (oldPerms[legacy] === true) for (const k of granular) out[k] = true;
+  }
+  // توافق خلفي مع مفاتيح shipping.* القديمة بعد التوحيد مع الجسر والقواعد (settings.shipping*)
+  if (oldPerms["shipping.view"] === true) out["settings.shipping_view"] = true;
+  if (oldPerms["shipping.edit"] === true || oldPerms["shipping.delete"] === true || oldPerms["shipping.test"] === true) {
+    out["settings.shipping_view"] = true;
+    out["settings.shipping"] = true;
   }
   // ما هو دقيق أصلاً يبقى كما هو
   return { ...out, ...sanitizePermissions(oldPerms) };
@@ -457,7 +469,7 @@ export const DEFAULT_ACCOUNTING_ACCOUNTS = [
   { code: "cash", name: "نقدية", type: "asset" },
   { code: "bank", name: "بنك / محفظة", type: "asset" },
   { code: "sales_paper", name: "مبيعات كتب ورقية", type: "income" },
-  { code: "sales_subscriptions", name: "مبيعات اشتراكات صاد", type: "income" },
+  { code: "sales_subscriptions", name: "مبيعات اشتراكات SAAD", type: "income" },
   { code: "sales_accessories", name: "مبيعات إكسسوارات", type: "income" },
   { code: "shipping_collected", name: "شحن محصّل من العملاء", type: "income" },
   { code: "discounts", name: "خصومات وكوبونات", type: "expense" },

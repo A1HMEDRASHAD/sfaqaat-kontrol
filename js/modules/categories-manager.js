@@ -16,7 +16,7 @@ import {
   NOISE_TAG_RE,
   classifyBookByContent
 } from "../core/book-classification.js";
-import { logAudit } from "../core/permissions.js";
+import { can, logAudit } from "../core/permissions.js";
 import { AppStore, loadCategoriesAndTags } from "../core/store.js";
 import {
   refreshIcons,
@@ -34,6 +34,11 @@ let selectedCatId = null;
 let searchText = "";
 
 export async function render(container, ctx) {
+  if (!can("categories.view") && !can("books.view") && !can("categories")) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض الأقسام والفروع يحتاج صلاحية categories.view.</p></div>`;
+    refreshIcons(container);
+    return;
+  }
   await loadCategoriesAndTags();
   if (ctx.focusId) selectedCatId = ctx.focusId;
 
@@ -52,14 +57,14 @@ export async function render(container, ctx) {
 function renderCategoriesList(container, ctx) {
   ctx.restoreMainDock?.();
   ctx.setHeadingActions?.(`
-    <button type="button" class="btn btn-ghost btn-sm" id="btn-auto-classify">
+    ${(can("categories.edit") && can("books.edit")) ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-auto-classify">
       <i data-lucide="wand-sparkles"></i>
       <span>تصنيف كل الكتب</span>
-    </button>
-    <button type="button" class="btn btn-primary btn-sm" id="btn-create-cat-top">
+    </button>` : ""}
+    ${can("categories.create") ? `<button type="button" class="btn btn-primary btn-sm" id="btn-create-cat-top">
       <i data-lucide="folder-plus"></i>
       <span>قسم جديد</span>
-    </button>
+    </button>` : ""}
   `);
 
   const q = searchText.trim().toLowerCase();
@@ -315,6 +320,9 @@ function openCategoryModal(cat, container, ctx) {
   bindFormDraft(draftKey, document.getElementById("cat-form-root"));
   document.getElementById("btn-cat-cancel").onclick = closeModal;
   document.getElementById("btn-cat-save").onclick = async () => {
+    if (isEdit ? !can("categories.edit") : !can("categories.create")) {
+      return showToast(isEdit ? "لا صلاحية تعديل الأقسام." : "لا صلاحية إنشاء الأقسام.", "warning");
+    }
     const name = document.getElementById("cat-name").value.trim();
     if (!name) return showToast("يرجى إدخال اسم القسم.", "warning");
     const order = safeNumber(document.getElementById("cat-order").value, NaN);
@@ -375,6 +383,9 @@ function openBranchModal(cat, branch, container, ctx) {
 
   document.getElementById("btn-br-cancel").onclick = closeModal;
   document.getElementById("btn-br-save").onclick = async () => {
+    if (!can("categories.edit") && !can("categories.create")) {
+      return showToast("لا صلاحية إدارة الفروع.", "warning");
+    }
     const name = document.getElementById("br-name").value.trim();
     if (!name) return showToast("يرجى إدخال اسم الفرع.", "warning");
     const visible = document.getElementById("br-visible").checked;
@@ -398,6 +409,7 @@ function openBranchModal(cat, branch, container, ctx) {
 }
 
 async function handleDeleteCategory(cat, container, ctx) {
+  if (!can("categories.delete")) return showToast("لا صلاحية حذف الأقسام.", "warning");
   const ok = await confirmAction({
     title: "حذف القسم نهائياً",
     message: `سيتم حذف القسم «${cat.name}» وجميع فروعه. هل أنت متأكد؟`,
@@ -416,6 +428,9 @@ async function handleDeleteCategory(cat, container, ctx) {
 /* إنشاء الفئات والفروع الحقيقية وتصنيف كل كتاب بفئته وفرعه.
  * آمن للتكرار: يعيد التسمية مع الحفاظ على المعرّفات، ويحدّث الكتب فقط. */
 async function applyBookClassification(container, ctx) {
+  if (!can("categories.edit") || !can("books.edit")) {
+    return showToast("التصنيف الجماعي يتطلب صلاحيتي categories.edit وbooks.edit.", "warning");
+  }
   const total = Object.keys(BOOK_CLASSIFICATION).length;
   const ok = await confirmAction({
     title: "تصنيف كل الكتب",

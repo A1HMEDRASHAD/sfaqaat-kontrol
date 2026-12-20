@@ -12,7 +12,7 @@ import {
   getFreshIdToken
 } from "../core/firebase-client.js";
 import { BRIDGE_BASE_URL } from "../core/bridge-client.js";
-import { can, isDeveloper, isAdminOrDev, getAccessState, logAudit } from "../core/permissions.js";
+import { can, isDeveloper, getAccessState, logAudit } from "../core/permissions.js";
 import { flag, hiddenFeatureBanner } from "../core/features.js";
 import { AppStore } from "../core/store.js";
 import {
@@ -661,7 +661,7 @@ async function copyText(text, successMsg) {
 
 export async function render(container, ctx = {}) {
   ctx.restoreMainDock?.();
-  if (!can("notifications.view") && !isAdminOrDev()) {
+  if (!can("notifications.view")) {
     container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>مركز تحديثات العملاء يحتاج صلاحية «عرض المركز والعملاء».</p></div>`;
     refreshIcons(container);
     return;
@@ -702,7 +702,7 @@ export async function render(container, ctx = {}) {
 
 function visibleTabs() {
   const tabs = [{ key: "send", label: "الإرسال", icon: "send" }];
-  if (can("notifications.alerts_view") || isAdminOrDev()) {
+  if (can("notifications.alerts_view")) {
     const unresolved = Number(state.status?.internalAlerts?.unresolved || 0);
     tabs.push({ key: "alerts", label: unresolved ? `التنبيهات الداخلية (${unresolved})` : "التنبيهات الداخلية", icon: "bell-ring" });
   }
@@ -1636,7 +1636,16 @@ async function loadInternalAlerts() {
 }
 
 function iaCan(perm) {
-  return Boolean(state.internalAlerts?.permissions?.[perm]) || isAdminOrDev();
+  const permKey = perm === "edit"
+    ? "notifications.alerts_edit"
+    : perm === "test"
+      ? "notifications.alerts_test"
+      : "notifications.alerts_view";
+  if (!can(permKey)) return false;
+  if (state.internalAlerts?.permissions && typeof state.internalAlerts.permissions[perm] === "boolean") {
+    return state.internalAlerts.permissions[perm];
+  }
+  return true;
 }
 
 function renderInternalAlertsTab(body, container, ctx) {
