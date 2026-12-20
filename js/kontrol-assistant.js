@@ -113,6 +113,7 @@ async function askAi(question, access) {
       body: JSON.stringify({ message: question, mode: "kontrol", persona, context: aiContext(access, can, persona) })
     });
     const d = await r.json().catch(() => null);
+    if (!r.ok && d?.code === "AI_QUOTA") { const resetMs = d.resetAt ? Date.parse(d.resetAt) : 0; const mins = resetMs > Date.now() ? Math.max(1, Math.ceil((resetMs - Date.now()) / 60000)) : 0; return "المساعد تحت الصيانة مؤقتاً الآن ولا يستطيع المساعدة في هذه اللحظة." + (mins ? ` العودة المتوقعة بعد نحو ${mins} دقيقة، وسيعمل تلقائياً عندها.` : " لا نعرف موعد العودة بدقة بعد؛ سيعمل تلقائياً متى عادت الخدمة."); }
     return r.ok ? (d?.reply || d?.text || "") : "";
   } catch (_) { return ""; }
 }
