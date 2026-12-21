@@ -30,6 +30,7 @@ export async function render(container, ctx = {}) {
         </div>
       </section>
 
+      <section class="glass-card section-card" id="kontrol-security-settings"><h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="shield-check"></i><span>الإعدادات والأمان</span></h3><p style="line-height:1.8">تطبيق المصادقة ومفتاح المرور والبريد وكلمة المرور وأكواد الاستعادة لحسابك.</p><button type="button" class="btn btn-primary" data-open-security style="margin-top:12px"><i data-lucide="key-round"></i><span>فتح الإعدادات والأمان</span></button></section>
       <section class="glass-card section-card" id="kontrol-assistant-persona-settings">
         <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="bot"></i><span>مساعد الكنترول: مي أم راوي؟</span></h3>
         <p style="line-height:1.8">اختيارك محفوظ لحسابك أنت فقط، ويبقى كما اخترته في كل دخول. معرفة المساعد مدمجة بين الكنترول والمتجر العام ومفلترة بصلاحياتك، ولا يوجّه الزائر العام أبداً إلى الكنترول.</p>
