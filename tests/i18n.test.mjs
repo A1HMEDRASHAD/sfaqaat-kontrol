@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert";
 import fs from "node:fs";
-import { ENTRIES, DICT, translateString, normalizeLang, formatNumber, formatDate, formatCurrency } from "../js/i18n.js";
+import { ENTRIES, DICT, translateString, normalizeLang, getLang, setLang, formatNumber, formatDate, formatCurrency } from "../js/i18n.js";
 import { parseQuotesImport } from "../js/core/quotes-import.js";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
@@ -38,12 +38,19 @@ test("Intl helpers follow the UI language", () => {
 test("wiring: index loads i18n first, sw caches it, assistant sends language", () => {
   const index = read("../index.html"), sw = read("../sw.js"), assistant = read("../js/kontrol-assistant.js");
   assert.ok(index.indexOf("./js/i18n.js") < index.indexOf("./js/app.js"));
-  assert.ok(index.includes('localStorage.getItem("safaqat-lang")'));
+  assert.ok(index.includes('localStorage.setItem("safaqat-lang","ar")'));
+  assert.ok(index.includes('document.documentElement.dir="rtl"'));
   assert.ok(sw.includes('"./js/i18n.js"') && sw.includes('"./js/core/quotes-import.js"'));
   assert.ok(assistant.includes("language: getLang()"));
   const i18n = read("../js/i18n.js");
-  for (const needle of ["placeholder", "title", "aria-label", "kontrol-lang-header", "kontrol-lang-login", "data-no-i18n", "documentElement.dir"])
+  for (const needle of ["placeholder", "title", "aria-label", "لا منتقي لغة في الكنترول", "data-no-i18n", "documentElement.dir"])
     assert.ok(i18n.includes(needle), needle);
+});
+
+test("kontrol is Arabic only", () => {
+  assert.equal(getLang(), "ar");
+  assert.equal(setLang("en"), "ar");
+  assert.equal(setLang("tr"), "ar");
 });
 
 test("quotes CRUD fields saved to author_quotes, existing docs preserved on edit", () => {

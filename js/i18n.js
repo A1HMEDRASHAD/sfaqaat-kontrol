@@ -975,8 +975,7 @@ export function normalizeLang(value) {
   return LANGS.includes(v) ? v : "ar";
 }
 export function getLang() {
-  try { return normalizeLang(globalThis.localStorage?.getItem(LANG_KEY)); }
-  catch (_) { return "ar"; }
+  return "ar"; /* الكنترول عربي فقط (قرار أحمد 2026-12-21) */
 }
 export function localeFor(lang = getLang()) { return LOCALES[normalizeLang(lang)]; }
 
@@ -1096,8 +1095,8 @@ function paintSwitchers() {
   });
 }
 export function applyLang(lang = getLang()) {
-  if (typeof document === "undefined") return normalizeLang(lang);
-  currentLang = normalizeLang(lang);
+  if (typeof document === "undefined") return "ar";
+  currentLang = "ar"; /* عربي فقط */
   document.documentElement.lang = currentLang;
   document.documentElement.dir = currentLang === "ar" ? "rtl" : "ltr";
   if (originalTitle === null) originalTitle = document.title;
@@ -1111,7 +1110,7 @@ export function applyLang(lang = getLang()) {
   return currentLang;
 }
 export function setLang(lang) {
-  const next = normalizeLang(lang);
+  const next = "ar"; /* عربي فقط */
   try { globalThis.localStorage?.setItem(LANG_KEY, next); } catch (_) {}
   applyLang(next);
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("kontrol-language", { detail: { language: next } }));
@@ -1140,16 +1139,8 @@ function makeSwitcher(id) {
   return wrap;
 }
 function injectSwitchers() {
-  const actions = document.querySelector(".app-banner .banner-actions");
-  if (actions && !document.getElementById("kontrol-lang-header")) {
-    actions.prepend(makeSwitcher("kontrol-lang-header"));
-  }
-  const auth = document.getElementById("auth-screen");
-  if (auth && !document.getElementById("kontrol-lang-login")) {
-    const sw = makeSwitcher("kontrol-lang-login");
-    sw.style.cssText += ";position:fixed;top:calc(16px + env(safe-area-inset-top,0px));inset-inline-start:16px;z-index:20";
-    auth.prepend(sw);
-  }
+  /* لا منتقي لغة في الكنترول (عربي فقط): نزيل أي بقايا من نسخة سابقة. */
+  document.querySelectorAll(".kontrol-lang-switch").forEach((el) => el.remove());
 }
 
 if (typeof document !== "undefined") {
