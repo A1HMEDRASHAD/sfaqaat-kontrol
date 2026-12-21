@@ -61,9 +61,9 @@ function subscriberDeviceLimit(sub) {
 }
 function subscriberLimitSource(sub) {
   if (validDeviceLimit(sub?.maxDevicesOverride)) return "تجاوز خاص بهذا المشترك";
-  if (validDeviceLimit(sub?.maxDevices)) return "حد خاص بالاشتراك";
   const pkg = state.packages.find((p) => p.id === sub?.packageId);
   if (validDeviceLimit(pkg?.maxDevices)) return `من باقة «${pkg.name}»`;
+  if (validDeviceLimit(sub?.maxDevices)) return "لقطة اشتراك قديمة";
   return "الحد العام";
 }
 
@@ -860,6 +860,9 @@ function renderPackageDetail(container, pkg, ctx) {
         <div class="info-tile"><small>السعر قبل الخصم</small><strong>${pkg.oldPrice ? formatCurrency(pkg.oldPrice, currency) : "—"}</strong></div>
         <div class="info-tile"><small>المدة</small><strong>${safeNumber(pkg.durationDays)} يوم</strong></div>
         <div class="info-tile"><small>حد الأجهزة</small><strong>${packageDeviceLimit(pkg)} أجهزة</strong></div>
+        <div class="info-tile"><small>الملفات العائلية</small><strong>${safeNumber(pkg.maxProfiles, 5)} ملفات</strong></div>
+        <div class="info-tile"><small>التجربة / السماح</small><strong>${safeNumber(pkg.trialDays, 0)} / ${safeNumber(pkg.graceDays, 0)} يوم</strong></div>
+        <div class="info-tile"><small>حد التنزيل</small><strong>${safeNumber(pkg.maxDownloads, 0) > 0 ? safeNumber(pkg.maxDownloads) + " كتاباً" : "بلا حد"}</strong></div>
       </div>
       ${(pkg.features || []).length > 0 ? `
         <div style="margin-top:14px;">
@@ -900,9 +903,14 @@ function openPackageModal(pkg, container, ctx) {
           <input type="number" step="0.01" min="0" id="pk-old-price" class="form-control" value="${pkg?.oldPrice == null ? "" : safeNumber(pkg?.oldPrice)}" />
         </div>
         <div class="form-group">
-          <label class="form-label">حد الأجهزة</label>
+          <label class="form-label">حد الأجهزة (1 أو 3 أو 5...)</label>
           <input type="number" min="1" max="20" id="pk-dev" class="form-control" value="${packageDeviceLimit(pkg)}" />
         </div>
+        <div class="form-group"><label class="form-label">حد الملفات العائلية</label>
+          <input type="number" min="1" max="10" id="pk-profiles" class="form-control" value="${safeNumber(pkg?.maxProfiles, 5)}" /></div>
+        <div class="form-group full-span"><label class="form-label">وصف الباقة</label>
+          <textarea id="pk-desc" class="form-control" placeholder="وصف يظهر في المتجر والتطبيق">${escapeHtml(pkg?.description || "")}</textarea></div>
+        <div class="form-group full-span"><div id="pk-preview" class="glass-card" style="padding:14px"></div></div>
         <div class="form-group"><label class="form-label">أيام التجربة المجانية (0 = بلا)</label>
           <input type="number" min="0" max="90" id="pk-trial" class="form-control" value="${safeNumber(pkg?.trialDays, 0)}" /></div>
         <div class="form-group"><label class="form-label">حد التنزيل دون اتصال (0 = بلا حد)</label>
@@ -939,6 +947,15 @@ function openPackageModal(pkg, container, ctx) {
   });
 
   bindFormDraft(draftKey, document.getElementById("pkg-form-root"));
+  const renderPkgPreview = () => {
+    const el = document.getElementById("pk-preview"); if (!el) return;
+    const v = (id) => document.getElementById(id)?.value || "";
+    el.innerHTML = `<strong>${escapeHtml(v("pk-name") || "باقة جديدة")}</strong>
+      <div>${escapeHtml(v("pk-desc"))}</div>
+      <div>${escapeHtml(v("pk-price"))} / ${escapeHtml(v("pk-days"))} يوماً • ${escapeHtml(v("pk-dev"))} أجهزة • ${escapeHtml(v("pk-profiles"))} ملفات • تجربة ${escapeHtml(v("pk-trial"))} يوماً</div>`;
+  };
+  document.getElementById("pkg-form-root")?.addEventListener("input", renderPkgPreview);
+  renderPkgPreview();
   document.getElementById("btn-pk-cancel").onclick = closeModal;
   document.getElementById("btn-pk-save").onclick = async () => {
     if (!can("subscriptions.edit_packages")) return showToast("تعديل الباقات يتطلب صلاحية subscriptions.edit_packages.", "warning");
@@ -955,6 +972,14 @@ function openPackageModal(pkg, container, ctx) {
       return showToast("السعر قبل الخصم يجب أن يكون أكبر من سعر الباقة، أو اتركه فارغاً.", "warning");
     }
     if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 20) return showToast("حد الأجهزة عدد صحيح بين 1 و20.", "warning");
+    const maxProfiles = safeNumber(document.getElementById("pk-profiles").value, NaN);
+    if (!Number.isInteger(maxProfiles) || maxProfiles < 1 || maxProfiles > 10) return showToast("حد الملفات عدد صحيح بين 1 و10.", "warning");
+    const trialDays = safeNumber(document.getElementById("pk-trial").value, NaN);
+    const maxDownloads = safeNumber(document.getElementById("pk-downloads").value, NaN);
+    const graceDays = safeNumber(document.getElementById("pk-grace").value, NaN);
+    if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 90) return showToast("أيام التجربة بين 0 و90.", "warning");
+    if (!Number.isInteger(maxDownloads) || maxDownloads < 0 || maxDownloads > 10000) return showToast("حد التنزيل بين 0 و10000.", "warning");
+    if (!Number.isInteger(graceDays) || graceDays < 0 || graceDays > 30) return showToast("فترة السماح بين 0 و30 يوماً.", "warning");
 
     const features = document.getElementById("pk-features").value.split("\n").map((x) => x.trim()).filter(Boolean);
     const payload = {
@@ -963,11 +988,13 @@ function openPackageModal(pkg, container, ctx) {
       price,
       oldPrice,
       maxDevices,
+      maxProfiles,
+      description: document.getElementById("pk-desc").value.trim().slice(0, 600),
       promoTagline: document.getElementById("pk-badge").value.trim(),
       features,
-      trialDays: safeNumber(document.getElementById("pk-trial").value, 0),
-      maxDownloads: safeNumber(document.getElementById("pk-downloads").value, 0),
-      graceDays: safeNumber(document.getElementById("pk-grace").value, 0),
+      trialDays,
+      maxDownloads,
+      graceDays,
       sortOrder: safeNumber(document.getElementById("pk-sort").value, 0),
       tier: document.getElementById("pk-tier").value,
       autoRenew: document.getElementById("pk-autorenew").checked,

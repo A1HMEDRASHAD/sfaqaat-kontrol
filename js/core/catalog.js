@@ -716,8 +716,8 @@ export function validDeviceLimit(v) {
 }
 export function resolveDeviceLimit(sub, pkg, runtime) {
   return validDeviceLimit(sub?.maxDevicesOverride)
-    ?? validDeviceLimit(sub?.maxDevices)
     ?? validDeviceLimit(pkg?.maxDevices)
+    ?? validDeviceLimit(sub?.maxDevices)
     ?? validDeviceLimit(runtime?.defaultMaxDevices)
     ?? 5;
 }
