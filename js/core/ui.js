@@ -35,6 +35,7 @@ export function refreshIcons(root = document) {
 export function safeUrl(value, fallback = "") {
   const raw = String(value ?? "").trim();
   if (!raw) return fallback;
+  if (raw === "./assets/author-default-avatar.svg" || raw === "./assets/author-default-banner.svg") return raw;
   try {
     const url = new URL(raw);
     if (url.protocol === "https:") return url.href;

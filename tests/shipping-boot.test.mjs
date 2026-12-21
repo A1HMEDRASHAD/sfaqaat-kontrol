@@ -73,8 +73,8 @@ test("boot fallback, dev visibility, sales tabs and safe test wired", () => {
 
 test("author default avatar/banner in kontrol cards and search", async () => {
   const { authorAvatarSrc, authorBannerSrc } = await import("../js/core/author-avatar.js");
-  assert.ok(authorAvatarSrc({ name: "محمد" }).startsWith("data:image/svg+xml"));
-  assert.ok(authorBannerSrc({ name: "محمد" }).startsWith("data:image/svg+xml"));
+  assert.equal(authorAvatarSrc({ name: "محمد" }), "./assets/author-default-avatar.svg");
+  assert.equal(authorBannerSrc({ name: "محمد" }), "./assets/author-default-banner.svg");
   for (const f of ["../js/modules/authors-manager.js", "../js/modules/books-manager.js",
                    "../js/modules/contracts-manager.js", "../js/app.js"]) {
     assert.ok(read(f).includes("authorAvatarSrc"), f);
