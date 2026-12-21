@@ -345,3 +345,14 @@ export async function saveAuthorPrivateViaBridge({ authorId, linkedEmail = "", i
       ...(typeof isVerified === "boolean" ? { isVerified } : {}) })
   });
 }
+
+/** حسابات وهمية/غير موثقة مُعلَّمة من إشارات التسجيل (للمطور/الإدارة). */
+export async function fetchFakeUsers() {
+  return await authorizedFetch("/admin/fake-users", { method: "GET" });
+}
+export async function cleanupFakeUsers(uids) {
+  return await authorizedFetch("/admin/fake-users/cleanup", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uids })
+  });
+}

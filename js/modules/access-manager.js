@@ -9,6 +9,7 @@ import {
 import {
   refreshIcons, escapeHtml, showToast, confirmAction, openModal, closeModal
 } from "../core/ui.js";
+import { fetchFakeUsers, cleanupFakeUsers } from "../core/bridge-client.js";
 
 /**
  * شاشة «الصلاحيات» — للمطور وحده.
@@ -66,8 +67,14 @@ function renderMain(container, ctx) {
               <i data-lucide="chevron-left" class="slim-chevron"></i>
             </article>`).join("")}
         </div>`}
+    <section class="glass-card" style="margin-top:16px;padding:16px;">
+      <h3 style="margin:0 0 6px;">الحسابات الوهمية وغير الموثّقة</h3>
+      <p style="margin:0 0 10px;">غير الموثّق يتصفح فقط؛ الشراء والاشتراك والتعليق لبريد حقيقي موثّق. التنظيف يحذف فقط غير موثّق منذ 7 أيام ومُعلَّماً أو مؤقت النطاق، بعد تأكيدك.</p>
+      <div id="fake-users-box">جارٍ التحميل…</div>
+    </section>
   `;
 
+  loadFakeUsers(container);
   document.getElementById("btn-grant-top")?.addEventListener("click", () => openGrantModal(null, container, ctx));
   container.querySelectorAll("[data-open-access]").forEach((card) => {
     card.addEventListener("click", () => {
@@ -261,4 +268,37 @@ function openGrantModal(account, container, ctx) {
       showToast(err?.message || "تعذر السحب.", "danger");
     }
   });
+}
+
+
+async function loadFakeUsers(container) {
+  const box = container.querySelector("#fake-users-box");
+  if (!box) return;
+  try {
+    const data = await fetchFakeUsers();
+    const users = data.users || [];
+    if (!users.length) { box.innerHTML = `<p>لا حسابات مُعلَّمة أو غير موثّقة مسجلة بعد.</p>`; return; }
+    box.innerHTML = users.map((u) => `
+      <label style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border,#ddd);">
+        <input type="checkbox" data-fake-uid="${escapeHtml(u.uid)}" ${u.cleanupEligible ? "" : "disabled"} />
+        <span style="flex:1;min-width:0;"><b class="ltr-text">${escapeHtml(u.email || "")}</b><br>
+        <small>${u.verified ? "موثّق" : "غير موثّق"}${u.disposable ? " • نطاق مؤقت" : ""} • ${(u.reasons || []).map(escapeHtml).join("، ") || "بلا إشارات"} • أول ظهور ${escapeHtml(String(u.firstSeen || "").slice(0, 10))}</small></span>
+        <span class="badge ${u.cleanupEligible ? "badge-danger" : "badge-neutral"}">${u.cleanupEligible ? "مؤهل للتنظيف" : "مراقبة"}</span>
+      </label>`).join("") +
+      `<button type="button" class="btn btn-danger btn-sm" id="btn-cleanup-fake" style="margin-top:10px;">حذف المحدد المؤهل</button>`;
+    box.querySelector("#btn-cleanup-fake")?.addEventListener("click", async () => {
+      const uids = [...box.querySelectorAll("[data-fake-uid]:checked")].map((i) => i.getAttribute("data-fake-uid"));
+      if (!uids.length) { showToast("اختر حساباً مؤهلاً أولاً.", "warning"); return; }
+      const ok = await confirmAction({ title: "تنظيف حسابات وهمية", message: `حذف ${uids.length} حساباً غير موثّق نهائياً؟`, confirmText: "حذف نهائي", danger: true }).catch(() => false);
+      if (!ok) return;
+      try {
+        const r = await cleanupFakeUsers(uids);
+        showToast(`حُذف ${r.deleted} حساباً.`, "success");
+        loadFakeUsers(container);
+      } catch (e) { showToast(e.message || "تعذر التنظيف.", "error"); }
+    });
+  } catch (e) {
+    box.innerHTML = `<p>${escapeHtml(e.message || "تعذر تحميل الحسابات المُعلَّمة.")}</p>`;
+  }
+  refreshIcons(container);
 }
