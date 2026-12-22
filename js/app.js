@@ -679,8 +679,16 @@ function syncKontrolSearchControlsUI(counts = null) {
       : `<span>${escapeHtml(label)}</span>`;
   });
 
-  const sortEl = document.getElementById("kontrol-search-sort");
-  if (sortEl) sortEl.value = searchState.sort;
+  const sortLabels = { relevance: "الأكثر صلة", title: "أبجدياً (أ-ي)", "title-desc": "أبجدياً (ي-أ)" };
+  const sortLabel = document.getElementById("kontrol-search-sort-label");
+  if (sortLabel) sortLabel.textContent = sortLabels[searchState.sort] || sortLabels.relevance;
+  document.querySelectorAll("[data-kontrol-search-sort]").forEach((opt) => {
+    const active = opt.getAttribute("data-kontrol-search-sort") === searchState.sort;
+    opt.classList.toggle("is-active", active);
+    opt.setAttribute("aria-selected", String(active));
+  });
+  document.getElementById("btn-kontrol-search-filters-toggle")?.classList.toggle(
+    "has-active-filters", searchState.filter !== "all" || searchState.sort !== "relevance");
 
   const isModified = searchState.filter !== "all" || searchState.sort !== "relevance";
   document.getElementById("btn-kontrol-search-reset")?.classList.toggle("hidden", !isModified);
@@ -820,6 +828,7 @@ async function renderSearchPage(ctx = {}) {
 function renderSmartSearchResults() {
   const rawQ = els.searchInput.value.trim();
   const q = normalizeSearchText(rawQ);
+  els.searchPage?.classList.toggle("is-typing", rawQ.length >= 2);
   document.getElementById("btn-clear-global-search")?.classList.toggle("hidden", !els.searchInput.value);
   const countEl = document.getElementById("kontrol-search-result-count");
   const loadMoreWrap = document.getElementById("kontrol-search-load-more-wrap");
@@ -1229,12 +1238,65 @@ document.querySelectorAll("[data-search-filter]").forEach((btn) => btn.addEventL
   syncKontrolSearchUrl();
   renderSmartSearchResults();
 }));
-document.getElementById("kontrol-search-sort")?.addEventListener("change", (e) => {
-  searchState.sort = e.target.value || "relevance";
+const kontrolSortSheet = document.getElementById("kontrol-search-sort-sheet");
+const kontrolSortBtn = document.getElementById("btn-kontrol-search-sort");
+kontrolSortBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const open = kontrolSortSheet?.classList.toggle("hidden") === false;
+  kontrolSortBtn.setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", (e) => {
+  if (kontrolSortSheet && !kontrolSortSheet.classList.contains("hidden")
+      && !kontrolSortSheet.contains(e.target) && e.target !== kontrolSortBtn) {
+    kontrolSortSheet.classList.add("hidden");
+    kontrolSortBtn?.setAttribute("aria-expanded", "false");
+  }
+});
+document.querySelectorAll("[data-kontrol-search-sort]").forEach((opt) => opt.addEventListener("click", () => {
+  searchState.sort = opt.getAttribute("data-kontrol-search-sort") || "relevance";
   searchState.limit = KONTROL_SEARCH_STEP;
+  kontrolSortSheet?.classList.add("hidden");
+  kontrolSortBtn?.setAttribute("aria-expanded", "false");
   syncKontrolSearchUrl();
   renderSmartSearchResults();
+}));
+document.getElementById("btn-kontrol-search-filters-toggle")?.addEventListener("click", (e) => {
+  const open = els.searchPage?.classList.toggle("tools-open") === true;
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+  e.currentTarget.setAttribute("aria-label", open ? "إخفاء الفلاتر" : "إظهار الفلاتر");
 });
+/* ميكروفون SAAD نفسه: دائرة بيضاء وميكروفون أحمر وذبذبات حية، يظهر فقط حيث يدعمه المتصفح */
+(() => {
+  const voiceBtn = document.getElementById("btn-kontrol-search-voice");
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!voiceBtn || !Recognition) return;
+  voiceBtn.classList.remove("hidden");
+  let recognition = null;
+  voiceBtn.addEventListener("click", () => {
+    if (recognition) { recognition.stop(); return; }
+    recognition = new Recognition();
+    recognition.lang = "ar-SA";
+    recognition.interimResults = true;
+    recognition.onresult = (event) => {
+      const text = [...event.results].map((r) => r[0]?.transcript || "").join("").trim();
+      if (!text) return;
+      els.searchInput.value = text;
+      searchState.limit = KONTROL_SEARCH_STEP;
+      syncKontrolSearchUrl();
+      renderSmartSearchResults();
+    };
+    const done = () => {
+      recognition = null;
+      voiceBtn.classList.remove("is-listening");
+      voiceBtn.setAttribute("aria-pressed", "false");
+    };
+    recognition.onend = done;
+    recognition.onerror = done;
+    voiceBtn.classList.add("is-listening");
+    voiceBtn.setAttribute("aria-pressed", "true");
+    try { recognition.start(); } catch (_) { done(); }
+  });
+})();
 document.getElementById("btn-kontrol-search-load-more")?.addEventListener("click", () => {
   searchState.limit += KONTROL_SEARCH_STEP;
   renderSmartSearchResults();

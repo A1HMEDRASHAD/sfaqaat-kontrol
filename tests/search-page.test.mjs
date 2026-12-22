@@ -18,7 +18,10 @@ for (const id of [
   "global-quick-search",
   "btn-clear-global-search",
   "btn-back-from-search",
-  "kontrol-search-sort",
+  "btn-kontrol-search-sort",
+  "kontrol-search-sort-sheet",
+  "btn-kontrol-search-filters-toggle",
+  "btn-kontrol-search-voice",
   "kontrol-search-result-count",
   "btn-kontrol-search-load-more"
 ]) {
@@ -40,7 +43,14 @@ assert.ok(js.includes("allowedByType"), "permission-aware filter chips");
 assert.match(css, /body\.is-search-page\s+\.app-banner[\s\S]*?display:\s*none\s*!important/);
 assert.match(css, /\.search-page\s*\{[^}]*min-height:\s*100dvh/s);
 assert.match(css, /\.search-page-card\s*\{[^}]*backdrop-filter:\s*none\s*!important[^}]*border-radius:\s*0\s*!important[^}]*border:\s*none\s*!important[^}]*box-shadow:\s*none\s*!important/s);
-assert.match(css, /\.search-page\s+\.search-page-bar\s*\{[^}]*top:\s*0;/s);
+assert.ok(!html.includes('search-page-bar'), "old top search bar replaced by SAAD topbar + floating bottom bar");
+assert.ok(html.includes('class="search-topbar"') && html.includes('search-topbar-title'), "SAAD search topbar cloned");
+assert.ok(html.includes('search-bar-row search-bottom-bar'), "SAAD floating bottom search bar cloned");
+assert.ok(html.includes('search-filter-card') && html.includes('search-chip-wrap'), "SAAD filter card with wrapped capsules cloned");
+assert.ok(!html.includes('<select id="kontrol-search-sort"'), "native sort select replaced by SAAD glass sort sheet");
+assert.ok(js.includes('data-kontrol-search-sort') && js.includes('is-typing'), "custom sort + typing behaviour wired");
+assert.match(css, /\.search-bottom-bar \.search-field-shell\{[^}]*backdrop-filter:blur\(28px\)/s);
+assert.match(css, /body\.is-search-page \.search-page \.search-bar-row\.search-bottom-bar\{position:fixed!important/);
 assert.match(css, /\.search-filter-chip\.is-active[\s\S]*?#C4324B/);
 assert.match(css, /:root\[data-sfq-theme="dark"\]\s+\.search-filter-chip\.is-active[\s\S]*?#C8374F/);
 assert.match(css, /button\[aria-busy="true"\]/);

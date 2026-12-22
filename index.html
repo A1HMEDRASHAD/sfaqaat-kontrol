@@ -47,14 +47,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/variables.css?v=20261222p04" />
-  <link rel="stylesheet" href="./css/layout.css?v=20261222p04" />
-  <link rel="stylesheet" href="./css/components.css?v=20261222p04" />
-  <link rel="stylesheet" href="./css/customer-updates.css?v=20261222p04" />
-  <link rel="stylesheet" href="./css/editorial-sanctuary.css?v=20261222p04" />
-  <link rel="stylesheet" href="./css/sfq-tokens.css?v=20261222p04" />
-  <link rel="stylesheet" href="./css/kontrol-redesign.css?v=20261222p04" />
-  <link rel="stylesheet" href="./css/smart-banner.css?v=20261222p04" />
+  <link rel="stylesheet" href="./css/variables.css?v=20261222p05" />
+  <link rel="stylesheet" href="./css/layout.css?v=20261222p05" />
+  <link rel="stylesheet" href="./css/components.css?v=20261222p05" />
+  <link rel="stylesheet" href="./css/customer-updates.css?v=20261222p05" />
+  <link rel="stylesheet" href="./css/editorial-sanctuary.css?v=20261222p05" />
+  <link rel="stylesheet" href="./css/sfq-tokens.css?v=20261222p05" />
+  <link rel="stylesheet" href="./css/kontrol-redesign.css?v=20261222p05" />
+  <link rel="stylesheet" href="./css/smart-banner.css?v=20261222p05" />
   <!-- Lucide مثبّت الإصدار: لا @latest حتى لا تنكسر أسماء الأيقونات صامتاً -->
   <script defer src="https://unpkg.com/lucide@0.544.0/dist/umd/lucide.min.js"></script>
 </head>
@@ -216,71 +216,88 @@
     </nav>
   </div>
 
-  <!-- صفحة البحث الكاملة ملء الشاشة دون إطار بطاقة (تُركَّب عند التنقل إلى search) -->
+  <!-- صفحة البحث الكاملة: تصميم بحث SAAD الموحد مستنسخًا كما هو (شريط علوي + فلاتر في بطاقة + شريط سفلي عائم) بمنطق الكنترول وصلاحياته -->
   <section id="search-page" class="search-page hidden" aria-label="صفحة البحث الذكي">
-    <div class="glass-card search-page-card">
-      <div class="search-overlay-bar search-page-bar">
-        <button id="btn-back-from-search" class="icon-only-btn search-back-btn" type="button" aria-label="رجوع" title="رجوع">
+    <div class="search-panel glass-surface search-page-card">
+      <div class="search-topbar">
+        <button id="btn-back-from-search" class="search-icon-btn search-back-btn" type="button" aria-label="رجوع" title="رجوع">
           <svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </button>
-        <div class="search-field-shell">
-          <span class="search-overlay-field-icon search-field-icon" aria-hidden="true"><svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
-          <input
-            type="search"
-            id="global-quick-search"
-            class="search-overlay-input"
-            placeholder="ابحث… أو الصق رسالة العميل / رقم فاتورة / رابطًا هنا"
-            aria-label="بحث عميق في الكنترول ضمن صلاحيتك"
-            autocomplete="off"
-            enterkeyhint="search"
-          />
-          <button id="btn-clear-global-search" class="icon-only-btn search-clear-btn hidden" type="button" aria-label="مسح نص البحث" title="مسح النص">
-            <svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-          </button>
-        </div>
+        <h1 class="search-topbar-title">البحث</h1>
+        <button type="button" id="btn-kontrol-search-filters-toggle" class="search-settings-btn search-filters-toggle" aria-expanded="false" aria-label="إظهار الفلاتر">
+          <span>فلاتر</span>
+        </button>
       </div>
-
       <p class="search-paste-hint search-paste-hint-bar"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M16 4h2a2 2 0 0 1 2 2v4"/><path d="M21 14H11"/><path d="m15 10-4 4 4 4"/></svg><span>انسخ رسالة العميل والصقها هنا مباشرة — النسخ واللصق أسرع من المشاركة، وسيتعرف النظام عليها ويفتح بيانات الطلب فورًا.</span></p>
+      <div id="global-search-results" class="search-results search-overlay-results search-page-results" aria-live="polite"></div>
+      <div id="kontrol-search-load-more-wrap" class="search-load-more-wrap hidden">
+        <button type="button" id="btn-kontrol-search-load-more" class="filter-chip"><span>عرض المزيد</span></button>
+      </div>
       <div class="search-tools" aria-label="أدوات البحث">
-        <div class="search-filter-row" role="group" aria-label="تصفية النتائج حسب النوع">
-          <button type="button" class="subtab-pill search-filter-chip is-active" data-search-filter="all" aria-pressed="true"><span>الكل</span></button>
-          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="book" aria-pressed="false"><span>الكتب</span></button>
-          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="author" aria-pressed="false"><span>المؤلفون</span></button>
-          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="order" aria-pressed="false"><span>طلبات المتجر</span></button>
-          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="suborder" aria-pressed="false"><span>الاشتراكات</span></button>
-          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="customer" aria-pressed="false"><span>العملاء</span></button>
-          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="distribution" aria-pressed="false"><span>نقاط التوزيع</span></button>
-          <button type="button" class="subtab-pill search-filter-chip" data-search-filter="section" aria-pressed="false"><span>أقسام الكنترول</span></button>
+        <div class="search-filter-card">
+          <div class="search-filter-group">
+            <span class="search-filter-label" id="kontrol-search-type-label">نوع المحتوى</span>
+            <div class="search-filter-row search-chip-wrap" role="group" aria-labelledby="kontrol-search-type-label">
+              <button type="button" class="filter-chip search-filter-chip is-active" data-search-filter="all" aria-pressed="true"><span>الكل</span></button>
+              <button type="button" class="filter-chip search-filter-chip" data-search-filter="book" aria-pressed="false"><span>الكتب</span></button>
+              <button type="button" class="filter-chip search-filter-chip" data-search-filter="author" aria-pressed="false"><span>المؤلفون</span></button>
+              <button type="button" class="filter-chip search-filter-chip" data-search-filter="order" aria-pressed="false"><span>طلبات المتجر</span></button>
+              <button type="button" class="filter-chip search-filter-chip" data-search-filter="suborder" aria-pressed="false"><span>الاشتراكات</span></button>
+              <button type="button" class="filter-chip search-filter-chip" data-search-filter="customer" aria-pressed="false"><span>العملاء</span></button>
+              <button type="button" class="filter-chip search-filter-chip" data-search-filter="distribution" aria-pressed="false"><span>نقاط التوزيع</span></button>
+              <button type="button" class="filter-chip search-filter-chip" data-search-filter="section" aria-pressed="false"><span>أقسام الكنترول</span></button>
+            </div>
+          </div>
         </div>
         <div class="search-meta-row">
           <div class="search-meta-primary">
-            <label class="search-sort" for="kontrol-search-sort">
+            <div class="search-sort">
               <span>الترتيب</span>
-              <select id="kontrol-search-sort" aria-label="ترتيب النتائج">
-                <option value="relevance">الأكثر صلة</option>
-                <option value="title">أبجدياً (أ-ي)</option>
-                <option value="title-desc">أبجدياً (ي-أ)</option>
-              </select>
-            </label>
+              <button type="button" id="btn-kontrol-search-sort" class="search-sort-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="ترتيب النتائج">
+                <span id="kontrol-search-sort-label">الأكثر صلة</span>
+                <svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div id="kontrol-search-sort-sheet" class="search-sort-sheet hidden" role="listbox" aria-label="ترتيب النتائج">
+                <button type="button" role="option" data-kontrol-search-sort="relevance" aria-selected="true">الأكثر صلة</button>
+                <button type="button" role="option" data-kontrol-search-sort="title" aria-selected="false">أبجدياً (أ-ي)</button>
+                <button type="button" role="option" data-kontrol-search-sort="title-desc" aria-selected="false">أبجدياً (ي-أ)</button>
+              </div>
+            </div>
             <span id="kontrol-search-result-count" class="search-result-count tabular-nums" role="status" aria-live="polite"></span>
           </div>
           <div class="search-meta-actions">
-            <button id="btn-kontrol-search-reset" class="btn btn-ghost btn-sm search-mini-btn hidden" type="button">
+            <button id="btn-kontrol-search-reset" class="filter-chip search-mini-btn hidden" type="button">
               <svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>إعادة ضبط</span>
             </button>
-            <button id="btn-refresh-search-index" class="btn btn-ghost btn-sm search-mini-btn" type="button" title="تحديث بيانات الفهرس">
+            <button id="btn-refresh-search-index" class="filter-chip search-mini-btn" type="button" title="تحديث بيانات الفهرس">
               <svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span>تحديث الفهرس</span>
             </button>
-            <button id="btn-kontrol-search-share" class="btn btn-ghost btn-sm search-mini-btn" type="button">
+            <button id="btn-kontrol-search-share" class="filter-chip search-mini-btn" type="button">
               <svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg><span>نسخ رابط البحث</span>
             </button>
           </div>
         </div>
       </div>
-
-      <div id="global-search-results" class="search-overlay-results search-page-results" aria-live="polite"></div>
-      <div id="kontrol-search-load-more-wrap" class="search-load-more-wrap hidden">
-        <button type="button" id="btn-kontrol-search-load-more" class="btn btn-ghost btn-sm"><span>عرض المزيد</span></button>
+      <div class="search-bar-row search-bottom-bar">
+        <div class="search-field-shell">
+          <span class="search-field-icon" aria-hidden="true"><svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+          <input
+            type="search"
+            id="global-quick-search"
+            class="search-input search-overlay-input"
+            placeholder="ابحث… أو الصق رسالة العميل / رقم فاتورة / رابطًا هنا"
+            aria-label="بحث عميق في الكنترول ضمن صلاحيتك"
+            autocomplete="off"
+            enterkeyhint="search"
+            dir="auto"
+          />
+          <button id="btn-clear-global-search" class="search-icon-btn search-clear-btn hidden" type="button" aria-label="مسح نص البحث" title="مسح النص">
+            <svg class="search-chrome-icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+          <button type="button" id="btn-kontrol-search-voice" class="search-icon-btn search-voice-btn hidden" aria-label="الكتابة بالصوت" title="الكتابة بالصوت" aria-pressed="false">
+            <svg class="search-chrome-icon search-mic-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg><span class="search-voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </button>
+        </div>
       </div>
     </div>
   </section>
@@ -485,9 +502,9 @@
       });
     })();
   </script>
-  <script type="module" src="./js/i18n.js?v=20261222p04"></script>
+  <script type="module" src="./js/i18n.js?v=20261222p05"></script>
   <script type="module" src="./js/app.js"></script>
-  <script defer src="./js/smart-banner.js?v=20261222p04"></script>
-<script type="module" src="./js/totp-ui.js?v=20261222p04"></script>
+  <script defer src="./js/smart-banner.js?v=20261222p05"></script>
+<script type="module" src="./js/totp-ui.js?v=20261222p05"></script>
 </body>
 </html>
