@@ -83,6 +83,12 @@ export async function loginWithGoogle() {
 }
 
 export async function logoutUser() {
+  // إلغاء تسجيل جهاز الإشعارات أولاً والجلسة ما تزال صالحة،
+  // فلا يصل تنبيه لهذا الجهاز بعد الخروج أبداً
+  try {
+    const { unregisterKontrolDevice } = await import("../kontrol-alerts.js");
+    await unregisterKontrolDevice();
+  } catch {}
   try { await window.Capacitor?.Plugins?.FirebaseAuthentication?.signOut?.(); } catch {}
   await signOut(auth);
   // الخروج ينهي البصمة وكل البيانات المحلية — حساب جديد يبدأ نظيفًا

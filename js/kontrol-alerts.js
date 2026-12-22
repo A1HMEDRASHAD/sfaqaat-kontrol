@@ -1,0 +1,191 @@
+/* إشعارات موظفي الكنترول — فورية وواضحة حسب صلاحية كل موظف.
+   تطبيق Android: PushNotifications (FCM) وتسجيل الجهاز في الجسر.
+   الويب: مركز تنبيهات بعدّاد + إشعار متصفح أثناء الفتح (بلا VAPID:
+   إشعار الويب لا يصل والمتصفح مغلق، والتطبيق هو الطريق الكامل).
+   الخروج يلغي تسجيل الجهاز قبل مسح البيانات المحلية. */
+import { auth, onAuthStateChanged, getFreshIdToken } from "./core/firebase-client.js";
+
+const API = "https://api.safaqatkitabiya.com";
+const cap = () => window.Capacitor || null;
+const isNative = () => Boolean(cap()?.isNativePlatform?.());
+const plugin = (n) => cap()?.Plugins?.[n] || null;
+const SEEN_KEY = "kontrol_alerts_seen_v1";
+let pushToken = "";
+let pollTimer = null;
+let knownIds = null;
+
+async function bridge(path, method = "GET", body = null) {
+  const token = await getFreshIdToken();
+  if (!token) throw new Error("no-session");
+  const r = await fetch(`${API}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store"
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.message || `bridge-${r.status}`);
+  return d;
+}
+
+export async function unregisterKontrolDevice() {
+  try { await bridge("/kontrol/devices", "DELETE", pushToken ? { token: pushToken } : {}); } catch {}
+  pushToken = "";
+  try { await plugin("PushNotifications")?.unregister?.(); } catch {}
+}
+
+function openAlertUrl(url) {
+  try {
+    const u = new URL(url, location.origin);
+    if (u.origin === location.origin) { location.href = u.pathname + u.search; return; }
+  } catch {}
+  if (url) location.href = url;
+}
+
+async function registerNativePush() {
+  const push = plugin("PushNotifications");
+  if (!push) return;
+  try {
+    await push.createChannel?.({
+      id: "kontrol_alerts", name: "تنبيهات الكنترول",
+      description: "طلب جديد واشتراك ودفع ودعم — حسب صلاحيتك",
+      importance: 5, visibility: 1, vibration: true
+    });
+  } catch {}
+  try {
+    const perm = await push.requestPermissions();
+    if (perm.receive !== "granted") return;
+    await push.removeAllListeners?.();
+    await push.addListener("registration", async ({ value }) => {
+      pushToken = value || "";
+      if (!pushToken) return;
+      try { await bridge("/kontrol/devices", "POST", { token: pushToken, platform: "android" }); } catch {}
+    });
+    await push.addListener("pushNotificationActionPerformed", (action) => {
+      const url = action?.notification?.data?.url;
+      if (url) openAlertUrl(url);
+    });
+    await push.addListener("pushNotificationReceived", (n) => {
+      showAlertNotice(n.title || "تنبيه كنترول", n.body || "", n.data?.url || "");
+      refreshAlerts();
+    });
+    await push.register();
+  } catch {}
+}
+
+function seenIds() {
+  try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || "[]")); } catch { return new Set(); }
+}
+function markSeen(ids) {
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...ids].slice(-200))); } catch {}
+}
+
+function showAlertNotice(title, body, url) {
+  document.getElementById("kontrol-alert-notice")?.remove();
+  const el = document.createElement("div");
+  el.id = "kontrol-alert-notice";
+  el.className = "kontrol-update-notice show";
+  el.setAttribute("role", "alert");
+  el.innerHTML = `<div class="kun-icon" aria-hidden="true">!</div>
+    <div class="kun-text"><strong></strong><span></span></div>
+    <button type="button" class="kun-action">فتح</button>
+    <button type="button" class="kun-close" aria-label="إغلاق">×</button>`;
+  el.querySelector("strong").textContent = title;
+  el.querySelector("span").textContent = body;
+  el.querySelector(".kun-action").onclick = () => { el.remove(); if (url) openAlertUrl(url); };
+  el.querySelector(".kun-close").onclick = () => el.remove();
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 30000);
+}
+
+function bellButton() {
+  let btn = document.getElementById("btn-kontrol-alerts");
+  if (btn) return btn;
+  const anchor = document.getElementById("btn-go-store-site");
+  if (!anchor) return null;
+  btn = document.createElement("button");
+  btn.id = "btn-kontrol-alerts";
+  btn.type = "button";
+  btn.className = "btn-kontrol-alerts";
+  btn.setAttribute("aria-label", "تنبيهات الكنترول");
+  btn.title = "تنبيهات الكنترول";
+  btn.innerHTML = `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="kba-count hidden"></span>`;
+  btn.onclick = () => toggleAlertsPanel();
+  anchor.parentElement?.insertBefore(btn, anchor);
+  return btn;
+}
+
+let lastAlerts = [];
+function toggleAlertsPanel() {
+  document.getElementById("kontrol-alerts-panel")?.remove();
+  const panel = document.createElement("div");
+  panel.id = "kontrol-alerts-panel";
+  panel.className = "kontrol-alerts-panel";
+  const enableWeb = !isNative() && "Notification" in window && Notification.permission === "default"
+    ? `<button type="button" class="kap-enable">فعّل إشعارات المتصفح أثناء فتح الكنترول</button>` : "";
+  panel.innerHTML = `<div class="kap-head"><strong>تنبيهاتك</strong>
+      <button type="button" class="kun-close" aria-label="إغلاق">×</button></div>
+    ${enableWeb}
+    ${lastAlerts.length ? lastAlerts.map((a) => `
+      <button type="button" class="kap-item" data-url="">
+        <strong></strong><small></small>
+      </button>`).join("") : `<p class="kap-empty">لا تنبيهات جديدة — كل شيء تمام.</p>`}`;
+  panel.querySelector(".kun-close").onclick = () => panel.remove();
+  panel.querySelector(".kap-enable")?.addEventListener("click", async () => {
+    try { await Notification.requestPermission(); } catch {}
+    panel.remove();
+  });
+  panel.querySelectorAll(".kap-item").forEach((item, i) => {
+    const a = lastAlerts[i];
+    item.querySelector("strong").textContent = a.title || "تنبيه";
+    item.querySelector("small").textContent = a.createdAt
+      ? new Date(a.createdAt).toLocaleString("ar-EG") : "";
+    item.onclick = () => { panel.remove(); openAlertUrl(a.kontrolUrl); };
+  });
+  document.body.appendChild(panel);
+  const seen = seenIds();
+  lastAlerts.forEach((a) => seen.add(a.id));
+  markSeen(seen);
+  updateBadge(0);
+}
+
+function updateBadge(unread) {
+  const btn = bellButton();
+  const badge = btn?.querySelector(".kba-count");
+  if (!badge) return;
+  badge.textContent = unread > 99 ? "99+" : String(unread);
+  badge.classList.toggle("hidden", unread <= 0);
+}
+
+async function refreshAlerts() {
+  if (!auth.currentUser) return;
+  try {
+    const d = await bridge("/kontrol/alerts");
+    lastAlerts = Array.isArray(d.alerts) ? d.alerts : [];
+    const seen = seenIds();
+    const fresh = lastAlerts.filter((a) => !seen.has(a.id));
+    updateBadge(fresh.length);
+    if (knownIds !== null) {
+      for (const a of fresh.filter((x) => !knownIds.has(x.id)).slice(0, 3)) {
+        showAlertNotice(a.title || "تنبيه كنترول", "اضغط فتح للوصول إليه مباشرة.", a.kontrolUrl);
+        if (!isNative() && "Notification" in window && Notification.permission === "granted") {
+          try {
+            const n = new Notification(a.title || "تنبيه كنترول", { body: "تنبيه جديد في صفقات كنترول", tag: a.id });
+            n.onclick = () => { window.focus(); openAlertUrl(a.kontrolUrl); };
+          } catch {}
+        }
+      }
+    }
+    knownIds = new Set(lastAlerts.map((a) => a.id));
+  } catch {}
+}
+
+onAuthStateChanged(auth, (user) => {
+  clearInterval(pollTimer); pollTimer = null;
+  knownIds = null;
+  if (!user) { updateBadge(0); return; }
+  bellButton();
+  if (isNative()) registerNativePush();
+  refreshAlerts();
+  pollTimer = setInterval(() => { if (!document.hidden) refreshAlerts(); }, 60000);
+});
