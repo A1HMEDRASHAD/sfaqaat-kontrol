@@ -2490,3 +2490,23 @@ button.is-loading {
 .kontrol-book-price{font-weight:800;color:var(--brand-600,#A3243A);white-space:nowrap}
 .kontrol-book-footer .copy-chip{min-width:0}
 @media (max-width:720px){.kontrol-books-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:22px;padding:14px 10px 20px}}
+
+/* دخول بملء الصفحة + رفوف كتب محسّنة — أمر أحمد 2026-12-23 */
+.auth-screen{padding:0;min-height:100dvh;align-items:stretch}
+.auth-card{width:100%;max-width:none;min-height:100dvh;border-radius:0;border:0;box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(28px + env(safe-area-inset-top,0px)) 24px calc(28px + env(safe-area-inset-bottom,0px))}
+.auth-card>*{width:min(440px,100%)}
+.auth-card .auth-badge{width:auto}
+.auth-card .auth-logo-img,.auth-card .auth-logo-mark{width:auto}
+.kontrol-books-grid{background:none;border:0;padding:10px 4px 8px;row-gap:34px}
+:root[data-sfq-theme="dark"] .kontrol-books-grid{background:none;border:0}
+.kontrol-book-card{padding:0 6px 20px;gap:0}
+.kontrol-book-card::after{left:-4px;right:-4px;height:14px;border-radius:3px 3px 7px 7px;background:repeating-linear-gradient(90deg,rgba(90,55,30,.10) 0 2px,transparent 2px 46px),linear-gradient(180deg,#C99B72 0,#A97A52 38%,#8A5F3D 78%,#6F4A2E 100%);box-shadow:0 14px 22px rgba(60,35,15,.28),inset 0 2px 0 rgba(255,240,220,.55),inset 0 -3px 5px rgba(40,20,5,.35)}
+.kontrol-book-cover{border-radius:12px 12px 4px 4px;box-shadow:0 12px 24px rgba(34,14,14,.28)}
+.kontrol-book-body{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:0;padding:12px 2px 0}
+:root[data-sfq-theme="dark"] .kontrol-book-body{background:none}
+@media (max-width:720px){.kontrol-books-grid{padding:8px 2px 6px;row-gap:30px;column-gap:16px}}
+.kontrol-book-card::after{display:none}
+.kontrol-book-cover{overflow:visible;margin-bottom:16px}
+.kontrol-book-cover img,.kontrol-book-cover-empty{border-radius:12px 12px 4px 4px}
+.kontrol-book-cover::before{content:"";position:absolute;left:-10px;right:-10px;bottom:-15px;height:14px;border-radius:3px 3px 7px 7px;background:repeating-linear-gradient(90deg,rgba(90,55,30,.10) 0 2px,transparent 2px 46px),linear-gradient(180deg,#C99B72 0,#A97A52 38%,#8A5F3D 78%,#6F4A2E 100%);box-shadow:0 14px 22px rgba(60,35,15,.28),inset 0 2px 0 rgba(255,240,220,.55),inset 0 -3px 5px rgba(40,20,5,.35);z-index:-1}
+.kontrol-book-cover::after{border-radius:12px 12px 4px 4px}
