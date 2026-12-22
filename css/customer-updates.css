@@ -46,7 +46,7 @@
 }
 
 .cu-cards {
-  max-height: calc(100vh - 340px);
+  max-height: max(240px, calc(100dvh - 340px));
   overflow-y: auto;
   padding: 2px;
   scrollbar-width: thin;

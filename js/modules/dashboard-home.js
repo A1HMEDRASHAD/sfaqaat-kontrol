@@ -181,7 +181,7 @@ export async function render(container, ctx) {
       .filter-pills-row{flex-wrap:wrap}
       .filter-pills-row .btn{max-width:100%;min-width:0;overflow:hidden}
       .filter-pills-row .btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .quick-rail{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;padding:6px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+      .quick-rail{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;padding:6px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
       .quick-rail::-webkit-scrollbar{display:none}
       .quick-tile{position:relative;flex:0 0 92px;width:92px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px 12px;border-radius:22px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer;min-width:0;overflow:hidden}
       .quick-tile .quick-icon{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
