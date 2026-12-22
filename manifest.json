@@ -105,20 +105,6 @@
           "purpose": "any"
         }
       ]
-    },
-    {
-      "name": "مساعد الكنترول مي / راوي",
-      "short_name": "المساعد",
-      "description": "اسأل مساعد الكنترول عن أي إعداد أو مكان في اللوحة",
-      "url": "./index.html?assistant=1&source=pwa-shortcut",
-      "icons": [
-        {
-          "src": "./assets/icon-192.png",
-          "sizes": "192x192",
-          "type": "image/svg+xml",
-          "purpose": "any"
-        }
-      ]
     }
   ]
 }

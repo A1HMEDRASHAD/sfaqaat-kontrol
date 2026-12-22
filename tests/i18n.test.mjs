@@ -35,13 +35,12 @@ test("Intl helpers follow the UI language", () => {
   assert.ok(formatCurrency(10, "EGP", "en").includes("10"));
 });
 
-test("wiring: index loads i18n first, sw caches it, assistant sends language", () => {
-  const index = read("../index.html"), sw = read("../sw.js"), assistant = read("../js/kontrol-assistant.js");
+test("wiring: index loads i18n first, sw caches it", () => {
+  const index = read("../index.html"), sw = read("../sw.js");
   assert.ok(index.indexOf("./js/i18n.js") < index.indexOf("./js/app.js"));
   assert.ok(index.includes('localStorage.setItem("safaqat-lang","ar")'));
   assert.ok(index.includes('document.documentElement.dir="rtl"'));
   assert.ok(sw.includes('"./js/i18n.js"') && sw.includes('"./js/core/quotes-import.js"'));
-  assert.ok(assistant.includes("language: getLang()"));
   const i18n = read("../js/i18n.js");
   for (const needle of ["placeholder", "title", "aria-label", "لا منتقي لغة في الكنترول", "data-no-i18n", "documentElement.dir"])
     assert.ok(i18n.includes(needle), needle);
@@ -54,7 +53,7 @@ test("kontrol is Arabic only", () => {
 });
 
 test("quotes CRUD fields saved to author_quotes, existing docs preserved on edit", () => {
-  const ai = read("../js/kontrol-ai.js");
+  const ai = read("../js/quotes-settings.js");
   for (const id of ["sq-text-en", "sq-text-tr", "sq-author-en", "sq-author-tr", "sq-source", "sq-source-en", "sq-source-tr", "sq-tags", "sq-categories", "sq-taste"])
     assert.ok(ai.includes(`id="${id}"`), id);
   for (const field of ["textEn", "textTr", "authorEn", "authorTr", "sourceEn", "sourceTr"])

@@ -9,13 +9,11 @@ const appNotifJs = fs.readFileSync("js/modules/app-notifications.js", "utf8");
 const currencyJs = fs.readFileSync("js/modules/currency-manager.js", "utf8");
 const shippingJs = fs.readFileSync("js/modules/shipping-manager.js", "utf8");
 const cuJs = fs.readFileSync("js/modules/customer-updates.js", "utf8");
-const assistantJs = fs.readFileSync("js/kontrol-assistant.js", "utf8");
 
 test("Kontrol fair-space input-action CSS covers .input-with-action, .input-action-row, and .toolbar-filter-row", () => {
   assert.match(css, /\.input-with-action,\s*\.input-action-row\s*\{[^}]*display:\s*flex;/s);
   assert.match(css, /\.input-with-action\s*>\s*\.btn[^{]*\{[^}]*flex:\s*0 0 auto;[^}]*white-space:\s*nowrap;/s);
   assert.match(css, /\.toolbar-filter-row\s*>\s*\.btn[^{]*\{[^}]*flex:\s*0 0 auto;[^}]*white-space:\s*nowrap;/s);
-  assert.match(assistantJs, /\.ka-form button\{[^}]*flex-shrink:0;white-space:nowrap/);
   assert.match(booksJs, /position:relative;flex:1 1 0%;min-width:0;/);
   assert.match(booksJs, /class="input-action-row is-wrap"/);
 });

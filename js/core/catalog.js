@@ -61,9 +61,6 @@ export const FEATURE_CATALOG = [
   { key: "kontrol.reports", scope: "kontrol", critical: false, defaultOn: true,
     label: "تقارير المؤسسة",
     desc: "تقارير مبيعات وطلبات واشتراكات ومخزون ومالية مجمعة مع تصدير CSV، كل قسم بصلاحيته." },
-  { key: "kontrol.assistant", scope: "kontrol", critical: false, defaultOn: true,
-    label: "مساعد الكنترول الذكي",
-    desc: "يدل الموظفين والإدارة على أي إعداد بأي صيغة وينفذ ضمن صلاحية كل مستخدم فقط." },
 
   // --- الواجهات العامة: الجديد مطفأ، والقائم مفعّل ---
   { key: "contracts.tab", scope: "public", critical: false, defaultOn: true,
@@ -97,30 +94,10 @@ export const FEATURE_CATALOG = [
     label: "الدفع الإلكتروني (PayPal)",
     desc: "دفع إلكتروني عالمي للاشتراكات والكتب الورقية بجانب الدفع عند الاستلام، والمقترح الأساسي PayPal. مطفأ افتراضياً؛ إطفاؤه يوقفه فوراً بضغطة زر، ولا يظهر للعميل إلا إن اكتملت تهيئته في إعدادات المطور والجسر." },
 
-  // حيان أصلاً في الموقع والتطبيق: مفتاحا إيقاف صيانة فوري، مفعّلان افتراضياً
-  { key: "assistant.mai", scope: "public", critical: false, defaultOn: true,
-    label: "المساعدة مي (إيقاف صيانة فوري)",
-    desc: "المساعدة الذكية «مي» الحية أصلاً في الموقع والتطبيق. إطفاؤها يخفيها من الموقع والتطبيق مباشرة ويوقف نقطة /ai/chat في الجسر، دون حذف أي إعداد؛ وإعادة تشغيلها تعيدها فوراً." },
+  // الاقتباسات حية أصلاً في الموقع والتطبيق: مفتاح إيقاف صيانة فوري، مفعّل افتراضياً
   { key: "assistant.quotes", scope: "public", critical: false, defaultOn: true,
     label: "الاقتباسات المتداولة (إيقاف صيانة فوري)",
     desc: "شريط الاقتباسات/مقتطفات الكتّاب الموثقين الحي أصلاً في الموقع والتطبيق. إطفاؤها يخفيها من الموقع والتطبيق مباشرة ويفرّغ /catalog/quotes.json في الجسر، دون حذف أي مقتطف؛ وإعادة تشغيلها تعيدها فوراً." },
-  // جمهور المساعد وسطحه: إطفاء فئة يخفيه عنها كلياً (شريط/إعدادات/محادثة/API)
-  { key: "assistant.audience.public", scope: "public", critical: false, defaultOn: true,
-    label: "المساعد للعامة (بلا حساب)", desc: "إطفاؤه يخفي مي/راوي تماماً عمّن لا حساب له." },
-  { key: "assistant.audience.accounts", scope: "public", critical: false, defaultOn: true,
-    label: "المساعد لأصحاب الحسابات", desc: "إطفاؤه يخفيه عن الحسابات العادية؛ المؤلف/الموظف يبقى بمفتاح فئته." },
-  { key: "assistant.audience.authors", scope: "public", critical: false, defaultOn: true,
-    label: "المساعد للمؤلفين فقط/أيضاً", desc: "المؤلف المرتبط بريده بحسابه. للمؤلفين وحدهم: أطفئ العامة والحسابات والموظفين." },
-  { key: "assistant.audience.employees", scope: "public", critical: false, defaultOn: true,
-    label: "المساعد للموظفين والإدارة", desc: "فريق الدار في المتجر والتطبيق والكنترول." },
-  { key: "assistant.surface.store", scope: "public", critical: false, defaultOn: true,
-    label: "المساعد في المتجر/الموقع", desc: "إطفاؤه يخفيه من الموقع وحده." },
-  { key: "assistant.surface.app", scope: "public", critical: false, defaultOn: true,
-    label: "المساعد في تطبيق SAAD", desc: "إطفاؤه يخفيه من التطبيق وحده (يصل مع النسخة القادمة)." },
-  { key: "assistant.surface.landing", scope: "public", critical: false, defaultOn: true,
-    label: "المساعد في صفحة الهبوط", desc: "إطفاؤه يخفيه من صفحة التطبيق التعريفية وحدها." },
-  { key: "assistant.surface.kontrol", scope: "kontrol", critical: false, defaultOn: true,
-    label: "المساعد في الكنترول وحده", desc: "مع مفتاح مساعد الكنترول؛ إطفاء أيهما يخفيه عن الفريق." },
 
   // أقسام المتجر القائمة (تهاجر من settings/public.visibility تدريجياً)
   { key: "store.section.paperBooks", scope: "public", critical: false, defaultOn: true, label: "قسم الكتب الورقية", desc: "قائم في الإنتاج." },

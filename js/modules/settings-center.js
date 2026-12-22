@@ -1,18 +1,16 @@
-/* تبويبة الإعدادات المخصصة: المساعد والعبارات + اختيار مي/راوي لكل موظف
-   + صورة معاينة الرابط للمطور وحده. لا زر عائم لهذه الإعدادات. */
+/* تبويبة الإعدادات والعبارات: المظهر والأمان والعبارات والاقتباسات
+   + صورة معاينة الرابط للمطور وحده. */
 import { db, auth, doc, setDoc, serverTimestamp } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge, saveLinkPreviewViaBridge } from "../core/bridge-client.js";
 import { isDeveloper, logAudit } from "../core/permissions.js";
 import { currencyManagerHtml, bindCurrencyManager } from "./currency-manager.js";
 import { AppStore, applyDynamicThemeAndChrome } from "../core/store.js";
 import { escapeHtml, safeUrl, refreshIcons, showToast } from "../core/ui.js";
-import { assistantQuotesHtml, bindAssistantQuotesSettings } from "../kontrol-ai.js";
-import { PERSONAS, getAssistantPersona, loadAssistantPersona, setAssistantPersona } from "../core/assistant-persona.js";
+import { quotesSettingsHtml, bindQuotesSettings } from "../quotes-settings.js";
 
 export async function render(container, ctx = {}) {
   ctx.restoreMainDock?.();
   ctx.setHeadingActions?.("");
-  const persona = await loadAssistantPersona().catch(() => getAssistantPersona());
   const og = safeUrl(AppStore.branding?.ogImageUrl || "");
   const curTheme = document.documentElement.getAttribute("data-sfq-theme") === "dark" ? "dark" : "light";
   container.innerHTML = `
@@ -31,17 +29,6 @@ export async function render(container, ctx = {}) {
       </section>
 
       <section class="glass-card section-card" id="kontrol-security-settings"><h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="shield-check"></i><span>الإعدادات والأمان</span></h3><p style="line-height:1.8">تطبيق المصادقة ومفتاح المرور والبريد وكلمة المرور وأكواد الاستعادة لحسابك.</p><button type="button" class="btn btn-primary" data-open-security style="margin-top:12px"><i data-lucide="key-round"></i><span>فتح الإعدادات والأمان</span></button></section>
-      <section class="glass-card section-card" id="kontrol-assistant-persona-settings">
-        <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="bot"></i><span>مساعد الكنترول: مي أم راوي؟</span></h3>
-        <p style="line-height:1.8">اختيارك محفوظ لحسابك أنت فقط، ويبقى كما اخترته في كل دخول. معرفة المساعد مدمجة بين الكنترول والمتجر العام ومفلترة بصلاحياتك، ولا يوجّه الزائر العام أبداً إلى الكنترول.</p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px" role="radiogroup" aria-label="اختيار مساعد الكنترول">
-          ${Object.values(PERSONAS).map((p) => `
-            <button type="button" class="btn ${persona === p.id ? "btn-primary" : "btn-ghost"}" data-persona="${p.id}" role="radio" aria-checked="${persona === p.id}">
-              <img src="${p.avatar}" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover;object-position:top;vertical-align:middle;margin-inline-end:8px">${escapeHtml(p.label)}
-            </button>`).join("")}
-        </div>
-        <p id="persona-msg" style="margin-top:10px">مساعدك الحالي: <strong>${escapeHtml(PERSONAS[persona].name)}</strong></p>
-      </section>
 
       ${isDeveloper() ? `
       <section class="glass-card section-card" id="link-preview-settings">
@@ -55,7 +42,7 @@ export async function render(container, ctx = {}) {
       </section>` : ""}
     </div>
     ${currencyManagerHtml()}
-    ${isDeveloper() ? assistantQuotesHtml() : ""}
+    ${isDeveloper() ? quotesSettingsHtml() : ""}
   `;
   refreshIcons(container);
 
@@ -76,23 +63,9 @@ export async function render(container, ctx = {}) {
     });
   });
 
-  container.querySelectorAll("[data-persona]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const v = await setAssistantPersona(btn.getAttribute("data-persona"));
-      container.querySelectorAll("[data-persona]").forEach((b) => {
-        const on = b.getAttribute("data-persona") === v;
-        b.classList.toggle("btn-primary", on);
-        b.classList.toggle("btn-ghost", !on);
-        b.setAttribute("aria-checked", String(on));
-      });
-      container.querySelector("#persona-msg").innerHTML =
-        `مساعدك الحالي: <strong>${escapeHtml(PERSONAS[v].name)}</strong> — حُفظ لحسابك.`;
-      showToast(`أصبح مساعدك ${PERSONAS[v].name}.`, "success");
-    });
-  });
 
   bindCurrencyManager(container, () => render(container, ctx));
-  if (isDeveloper()) bindAssistantQuotesSettings(container);
+  if (isDeveloper()) bindQuotesSettings(container);
 
   if (isDeveloper()) {
     let pendingOgKey = "";

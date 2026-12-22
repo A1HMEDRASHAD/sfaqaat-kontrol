@@ -135,7 +135,7 @@ function openGrantModal(account, container, ctx) {
           <input type="text" id="acc-job" class="form-control" value="${escapeHtml(account?.jobTitle || "")}" />
         </div>
         <div class="form-group">
-          <label class="form-label">الجنس (لخطاب مساعد الكنترول)</label>
+          <label class="form-label">الجنس</label>
           <select id="acc-gender" class="form-control">
             <option value="" ${!account?.gender ? "selected" : ""}>— اختر —</option>
             <option value="male" ${account?.gender === "male" ? "selected" : ""}>ذكر</option>

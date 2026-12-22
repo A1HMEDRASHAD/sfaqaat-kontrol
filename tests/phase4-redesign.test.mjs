@@ -39,8 +39,6 @@ test("4A: حماية مسح الشحن عند فشل التحميل وإصلاح
   assert.ok(!sw.includes('"./js/modules/events-socials.js"'), "events-socials.js أُزيل من كاش الهيكل");
   assert.ok(existsSync(new URL("../js/modules/events-socials.js", import.meta.url)), "events-socials.js باقٍ على القرص دون حذف");
 
-  const assistant = read("../js/kontrol-assistant.js");
-  assert.ok(assistant.includes('shipping: "sales"'), "مسار الشحن مسجل في المساعد");
 });
 
 test("4B: صلاحيات الشحن الموحدة مع الجسر، منع المديرة من حذف staff_accounts، وإزالة تجاوزات isAdminOrDev", () => {

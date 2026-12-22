@@ -291,8 +291,8 @@ const DOCK_GROUPS = [
       },
       {
         id: "settings-center",
-        label: "الإعدادات والمساعد",
-        subtitle: "المساعد والعبارات، اختيار مي أو راوي، وصورة معاينة الرابط",
+        label: "الإعدادات والعبارات",
+        subtitle: "المظهر والأمان والعبارات والاقتباسات، وصورة معاينة الرابط",
         icon: "sparkles",
         allowed: () => true,
         module: SettingsCenter

@@ -907,7 +907,7 @@ function openEmployeeModal(emp, container, ctx) {
           <input type="text" id="emp-job" class="form-control" value="${escapeHtml(emp?.jobTitle || "")}" />
         </div>
         <div class="form-group">
-          <label class="form-label">الجنس (لخطاب مساعد الكنترول)</label>
+          <label class="form-label">الجنس</label>
           <select id="emp-gender" class="form-control">
             <option value="" ${!emp?.gender ? "selected" : ""}>— اختر —</option>
             <option value="male" ${emp?.gender === "male" ? "selected" : ""}>ذكر</option>

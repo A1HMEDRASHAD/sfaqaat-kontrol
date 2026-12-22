@@ -81,7 +81,7 @@ const ROLE_LABELS = {
   guest: "زائر"
 };
 
-/** جنس الموظف من بيانات التوظيف (حقل ذكر/أنثى) لخطاب المساعد؛ غيابه = "". */
+/** جنس الموظف من بيانات التوظيف (حقل ذكر/أنثى)؛ غيابه = "". */
 async function employeeGender(email) {
   try {
     for (const field of ["accessEmail", "email"]) {
