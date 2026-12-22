@@ -1039,7 +1039,7 @@ function renderDetail(detailEl, body, container, ctx) {
           <input type="checkbox" id="cu-attach" ${state.composer.attachInvoice ? "checked" : ""} ${entry.kind === "customer" ? "disabled" : ""} />
           <span class="cu-channel-main">
             <strong><i data-lucide="paperclip"></i> إرفاق فاتورة PDF</strong>
-            <small>يُرفق بالبريد متى توفرت الفاتورة في الجسر.</small>
+            <small>يُولّدها الجسر فورًا وتُرفق بالبريد، مع رابط الطلب داخل موقعنا.</small>
           </span>
         </label>
       </div>
