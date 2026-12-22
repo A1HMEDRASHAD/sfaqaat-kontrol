@@ -1,0 +1,120 @@
+name: Build Kontrol APK + AAB
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "رقم الإصدار الظاهر (مثال: 1.0.0)"
+        required: true
+        default: "1.0.0"
+      version_code:
+        description: "الرقم التسلسلي للبناء"
+        required: true
+        default: "1"
+      publish_release:
+        description: "نشر APK وAAB في GitHub Releases (منه يسمح Control Web بالتحميل)"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KONTROL_VERSION_NAME: ${{ inputs.version_name }}
+      KONTROL_VERSION_CODE: ${{ inputs.version_code }}
+      GRADLE_OPTS: "-Xmx3072m -Dorg.gradle.daemon=false -Dfile.encoding=UTF-8"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+      - name: Ensure Android SDK 36
+        shell: bash
+        run: |
+          set -e
+          SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build native web bundle
+        run: npm run build:native-web
+      - name: Capacitor android
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+      - name: Icons and splash
+        shell: bash
+        run: |
+          set -e
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update -y && sudo apt-get install -y imagemagick librsvg2-bin
+          fi
+          mkdir -p assets
+          rsvg-convert -w 1024 -h 1024 assets/icon.svg -o assets/icon-only.png || convert -background none -resize 1024x1024 assets/icon.svg assets/icon-only.png
+          convert -size 2732x2732 xc:"#C4324B" \( assets/icon-only.png -resize 760x760 \) -gravity center -composite assets/splash.png
+          cp assets/splash.png assets/splash-dark.png
+          npx capacitor-assets generate --android --iconBackgroundColor '#C4324B' --iconBackgroundColorDark '#C4324B' --splashBackgroundColor '#C4324B' --splashBackgroundColorDark '#C4324B' || true
+      - name: google-services.json (اختياري — دخول Google الأصلي)
+        shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            node -e "JSON.parse(require('fs').readFileSync('android/app/google-services.json','utf8'))"
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON غير موجود؛ دخول Google الأصلي لن يعمل حتى يُضاف"
+          fi
+      - name: Configure native Android
+        run: npm run android:configure
+      - name: Build signed APK + AAB
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KONTROL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KONTROL_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KONTROL_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KONTROL_KEYSTORE_PASSWORD" ] || [ -z "$KONTROL_KEY_ALIAS" ] || [ -z "$KONTROL_KEY_PASSWORD" ]; then
+            echo "::error::مفاتيح التوقيع ANDROID_KEYSTORE_* ناقصة في Secrets هذا المستودع — انسخها من مستودع SAAD أو أنشئ مفتاح كنترول خاصًا واحفظه، لأن التحديث الداخلي يحتاج توقيعًا ثابتًا."
+            exit 1
+          fi
+          KS_FILE="$RUNNER_TEMP/kontrol-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KS_FILE"
+          export KONTROL_KEYSTORE_PATH="$KS_FILE"
+          cd android && chmod +x gradlew && ./gradlew assembleRelease bundleRelease --no-daemon
+          rm -f "$KS_FILE"
+      - name: Package
+        id: pkg
+        shell: bash
+        run: |
+          set -e
+          mkdir -p release-output
+          cp android/app/build/outputs/apk/release/app-release.apk "release-output/KONTROL-v${KONTROL_VERSION_NAME}.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "release-output/KONTROL-v${KONTROL_VERSION_NAME}.aab"
+          ls -lh release-output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KONTROL-Android-v${{ inputs.version_name }}
+          path: release-output/
+          retention-days: 30
+      - name: Publish release (Control Web download source)
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="kontrol-v${KONTROL_VERSION_NAME}-b${KONTROL_VERSION_CODE}"
+          gh release create "$TAG" release-output/* \
+            --title "صفقات كنترول v${KONTROL_VERSION_NAME}" \
+            --notes "تطبيق الكنترول للموظفين — يُحمَّل من Control Web نفسه." \
+            || gh release upload "$TAG" release-output/* --clobber
