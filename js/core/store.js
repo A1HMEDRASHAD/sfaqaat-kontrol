@@ -87,6 +87,9 @@ export const DEFAULT_PUBLIC_SETTINGS = {
   salesWhatsapp: "",
   supportWhatsapp: "",
   siteSubscriptionSalesEnabled: true,
+  // بند «خدمة توقيع الدار» في فواتير الطلبات الورقية: مطفأ افتراضياً،
+  // يُفعَّل ويُسمّى ويُسعَّر من الإعدادات والعبارات، ويُحفظ لقطةً في الطلب.
+  invoiceSignatureService: { enabled: false, name: "خدمة توقيع الدار", amount: 0 },
   announcementBar: {
     enabled: false,
     text: "",

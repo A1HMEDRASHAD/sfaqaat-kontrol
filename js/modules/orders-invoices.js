@@ -582,6 +582,7 @@ export function buildInstitutionalInvoicePdf(order) {
             <div style="display:flex;justify-content:space-between;"><span style="color:#4B5563;">المجموع الفرعي:</span><strong>${formatCurrency(order.subtotal || order.total || 0, currency)}</strong></div>
             <div style="display:flex;justify-content:space-between;"><span style="color:#4B5563;">${INV_ICONS.truck} الشحن:</span><strong>${escapeHtml(shippingText)}</strong></div>
             ${order.discount > 0 ? `<div style="display:flex;justify-content:space-between;color:#15803D;"><span>الخصم (${escapeHtml(order.couponCode || "تلقائي")}):</span><strong>-${formatCurrency(order.discount, currency)}</strong></div>` : ""}
+            ${Number(order.signatureService?.amount) > 0 ? `<div style="display:flex;justify-content:space-between;"><span style="color:#4B5563;">${escapeHtml(order.signatureService.name || "خدمة توقيع الدار")}:</span><strong>${formatCurrency(order.signatureService.amount, currency)}</strong></div>` : ""}
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding:10px 12px;background:#FEF2F4;border:1.5px solid rgba(200,16,46,0.85);border-radius:10px;font-size:19px;color:#C8102E;">
               <strong>الإجمالي النهائي:</strong><strong>${formatCurrency(order.total || 0, currency)}</strong>
             </div>

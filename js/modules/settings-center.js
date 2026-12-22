@@ -2,9 +2,9 @@
    + صورة معاينة الرابط للمطور وحده. */
 import { db, auth, doc, setDoc, serverTimestamp } from "../core/firebase-client.js";
 import { uploadToBridge, deleteFromBridge, saveLinkPreviewViaBridge } from "../core/bridge-client.js";
-import { isDeveloper, logAudit } from "../core/permissions.js";
+import { isDeveloper, isAdminOrDev, logAudit } from "../core/permissions.js";
 import { currencyManagerHtml, bindCurrencyManager } from "./currency-manager.js";
-import { AppStore, applyDynamicThemeAndChrome } from "../core/store.js";
+import { AppStore, applyDynamicThemeAndChrome, savePublicSettings } from "../core/store.js";
 import { escapeHtml, safeUrl, refreshIcons, showToast } from "../core/ui.js";
 import { quotesSettingsHtml, bindQuotesSettings } from "../quotes-settings.js";
 
@@ -41,6 +41,7 @@ export async function render(container, ctx = {}) {
         <small id="link-preview-status" class="form-hint">${og ? "الصورة الحالية معروضة أعلاه." : "لا صورة معاينة محفوظة بعد."}</small>
       </section>` : ""}
     </div>
+    ${isAdminOrDev() ? signatureServiceHtml() : ""}
     ${currencyManagerHtml()}
     ${isDeveloper() ? quotesSettingsHtml() : ""}
   `;
@@ -64,6 +65,7 @@ export async function render(container, ctx = {}) {
   });
 
 
+  if (isAdminOrDev()) bindSignatureService(container);
   bindCurrencyManager(container, () => render(container, ctx));
   if (isDeveloper()) bindQuotesSettings(container);
 
@@ -114,4 +116,54 @@ export async function render(container, ctx = {}) {
       }
     });
   }
+}
+
+
+/* بند «خدمة توقيع الدار» في الفاتورة: تفعيل/إيقاف والاسم والقيمة.
+   يُحفظ في settings/public ويقرأه الجسر عند إنشاء طلب ورقي جديد فيحفظه
+   لقطةً داخل الطلب ويضيف قيمته للإجمالي؛ الطلبات القديمة لا تتغير. */
+function signatureServiceHtml() {
+  const svc = AppStore.publicSettings.invoiceSignatureService || {};
+  const cur = AppStore.publicSettings.currency || "ج.م";
+  return `
+    <section class="glass-card section-card" id="invoice-signature-service" style="margin-bottom:14px;">
+      <h3 class="section-title" style="margin-bottom:12px;"><i data-lucide="stamp"></i><span>خدمة توقيع الدار في الفاتورة</span></h3>
+      <p style="line-height:1.8">بند يظهر في ملخص فاتورة الطلبات الورقية الجديدة وتُضاف قيمته إلى الإجمالي. غيّر اسمه أو قيمته متى شئت، أو أوقفه فيختفي من الفواتير الجديدة. الفواتير والطلبات القديمة تبقى كما صدرت.</p>
+      <div class="form-grid" style="margin-top:12px">
+        <div class="form-group">
+          <label class="form-label" for="sig-svc-enabled">الحالة</label>
+          <select id="sig-svc-enabled" class="form-control">
+            <option value="off" ${svc.enabled ? "" : "selected"}>موقوف — لا يظهر في الفاتورة</option>
+            <option value="on" ${svc.enabled ? "selected" : ""}>مفعّل — يظهر في الفاتورة</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="sig-svc-name">اسم البند في الفاتورة</label>
+          <input type="text" id="sig-svc-name" class="form-control" maxlength="60" value="${escapeHtml(svc.name || "خدمة توقيع الدار")}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="sig-svc-amount">القيمة (${escapeHtml(cur)})</label>
+          <input type="number" id="sig-svc-amount" class="form-control" min="0" step="0.01" value="${Number(svc.amount) || 0}" />
+        </div>
+      </div>
+      <button type="button" class="btn btn-primary" id="sig-svc-save" style="margin-top:12px"><i data-lucide="save"></i><span>حفظ بند التوقيع</span></button>
+    </section>`;
+}
+
+function bindSignatureService(container) {
+  container.querySelector("#sig-svc-save")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const enabled = container.querySelector("#sig-svc-enabled")?.value === "on";
+    const name = String(container.querySelector("#sig-svc-name")?.value || "").trim().slice(0, 60) || "خدمة توقيع الدار";
+    const amount = Math.max(0, Math.round((Number(container.querySelector("#sig-svc-amount")?.value) || 0) * 100) / 100);
+    if (enabled && !(amount > 0)) { showToast("فعّلت البند بلا قيمة: أدخل قيمة أكبر من صفر أو أوقفه.", "warning"); return; }
+    btn.disabled = true;
+    try {
+      await savePublicSettings({ invoiceSignatureService: { enabled, name, amount } });
+      await logAudit("update_invoice_signature_service", "settings", "public", `${name}: ${enabled ? amount : "موقوف"}`).catch(() => {});
+      showToast(enabled ? `تم: «${name}» بقيمة ${amount} في فواتير الطلبات الجديدة.` : "تم إيقاف بند التوقيع من الفواتير الجديدة.", "success");
+    } catch (err) {
+      showToast(err.message || "تعذر حفظ بند التوقيع.", "danger");
+    } finally { btn.disabled = false; }
+  });
 }
