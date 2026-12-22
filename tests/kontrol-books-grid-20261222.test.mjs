@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const js = readFileSync(new URL("../js/modules/books-manager.js", import.meta.url), "utf8");
+const css = readFileSync(new URL("../css/kontrol-redesign.css", import.meta.url), "utf8");
+assert.ok(js.includes("kontrol-books-grid") && js.includes("kontrol-book-cover"));
+assert.ok(js.includes("verified-crimson") && js.includes("kontrol-book-category"));
+assert.ok(js.includes("data-select-book") && js.includes("data-copy-value") && js.includes("kontrol-book-badges"));
+assert.ok(css.includes("grid-template-columns:repeat(2,minmax(0,1fr))"));
+assert.ok(css.includes("aspect-ratio:2/3"));
+console.log("kontrol-books-grid ok");

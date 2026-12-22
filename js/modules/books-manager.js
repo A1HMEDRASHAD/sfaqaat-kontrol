@@ -269,28 +269,38 @@ function renderBooksList(container, ctx) {
         <p>لا توجد كتب مطابقة للبحث. اضغط «إضافة كتاب» لإضافة أول إصدار.</p>
       </div>
     ` : `
-      <div class="entity-cards-list">
+      <div class="kontrol-books-grid">
         ${filtered.map((b) => {
           const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
+          const author = state.authors.find((a) => a.id === b.authorId || a.name === b.authorName);
+          const verified = author?.isVerified === true &&
+            (String(author.linkedEmail || "").trim() !== "" || author.hasLinkedEmail === true);
           return `
-            <article class="glass-card slim-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}">
-              <input type="checkbox" data-select-book="${escapeHtml(b.id)}" ${state.selectedIds.has(b.id) ? "checked" : ""} aria-label="تحديد الكتاب" class="book-select-box" />
-              ${safeUrl(b.coverUrl) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" width="96" height="144" loading="lazy" decoding="async" />`
-                : `<div class="slim-thumb"><i data-lucide="book"></i></div>`
-              }
-              <div class="slim-body">
-                <div class="slim-title">${escapeHtml(b.title)}</div>
-                <div class="slim-sub">${escapeHtml(b.authorName || "بدون مؤلف")} • ${escapeHtml(b.category || "غير مصنف")}</div>
-                <div class="slim-meta">
-                  <span class="badge ${b.published !== false ? "badge-success" : "badge-danger"}">
-                    ${b.published !== false ? "منشور" : "مخفي"}
-                  </span>
+            <article class="kontrol-book-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}">
+              <div class="kontrol-book-cover">
+                ${safeUrl(b.coverUrl) ? `<img src="${escapeHtml(safeUrl(b.coverUrl))}" alt="${escapeHtml(b.title)}" loading="lazy" decoding="async" />`
+                  : `<div class="kontrol-book-cover-empty"><i data-lucide="book-open"></i></div>`
+                }
+                <div class="kontrol-book-badges">
+                  <span class="badge ${b.published !== false ? "badge-success" : "badge-danger"}">${b.published !== false ? "منشور" : "مخفي"}</span>
                   <span class="badge ${av.cls}">${av.label}</span>
-                  <span class="badge badge-neutral">${formatCurrency(b.paperPrice || 0, currency)}</span>
+                </div>
+                <label class="kontrol-book-select" title="تحديد الكتاب">
+                  <input type="checkbox" data-select-book="${escapeHtml(b.id)}" ${state.selectedIds.has(b.id) ? "checked" : ""} aria-label="تحديد الكتاب" />
+                </label>
+              </div>
+              <div class="kontrol-book-body">
+                <div class="kontrol-book-title">${escapeHtml(b.title)}</div>
+                <div class="kontrol-book-author">
+                  <span>${escapeHtml(b.authorName || "بدون مؤلف")}</span>
+                  ${verified ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
+                </div>
+                <div class="kontrol-book-category">${escapeHtml(b.category || "غير مصنف")}</div>
+                <div class="kontrol-book-footer">
+                  <span class="kontrol-book-price">${formatCurrency(b.paperPrice || 0, currency)}</span>
                   <button type="button" class="copy-chip" data-copy-value="${escapeHtml(b.isbn || b.id)}" title="نسخ معرف الكتاب"><i data-lucide="copy"></i><span dir="ltr">${escapeHtml(b.isbn || b.id)}</span></button>
                 </div>
               </div>
-              <i data-lucide="chevron-left" class="slim-chevron"></i>
             </article>
           `;
         }).join("")}
@@ -334,6 +344,9 @@ function renderBooksList(container, ctx) {
     });
   });
 
+  container.querySelectorAll(".kontrol-book-select").forEach((el) => {
+    el.addEventListener("click", (e) => e.stopPropagation());
+  });
   container.querySelectorAll("[data-select-book]").forEach((box) => {
     box.addEventListener("click", (e) => e.stopPropagation());
     box.addEventListener("change", () => {

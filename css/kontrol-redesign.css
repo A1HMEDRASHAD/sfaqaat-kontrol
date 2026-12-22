@@ -2548,3 +2548,31 @@ body.is-search-page .search-page .search-bar-row.search-bottom-bar::before,body.
 .kontrol-help-link{align-self:flex-start;padding:2px 0;border:0;background:none;color:var(--brand-600,#A3243A);font:inherit;font-weight:800;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .kontrol-help-name{font-weight:800}
 .kontrol-help-list span{color:inherit;opacity:.85;font-size:.92rem}
+
+/* كتب الكنترول شبكيًا كالموقع والتطبيق — أمر أحمد 2026-12-22 */
+.kontrol-books-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));column-gap:18px;row-gap:26px;padding:18px 16px 24px;border-radius:24px;background:rgba(255,255,255,.48);border:1px solid rgba(196,50,75,.14)}
+:root[data-sfq-theme="dark"] .kontrol-books-grid{background:rgba(43,30,35,.5);border-color:rgba(236,107,126,.18)}
+.kontrol-book-card{position:relative;display:flex;flex-direction:column;gap:10px;padding:10px 10px 16px;border-radius:22px;cursor:pointer;min-width:0;transition:transform .25s ease}
+.kontrol-book-card::after{content:"";position:absolute;left:-6px;right:-6px;bottom:0;height:12px;border-radius:6px;background:linear-gradient(180deg,#E8DCD6,#D4C1B8 55%,#BFA79B);box-shadow:0 8px 16px rgba(45,20,20,.16),inset 0 1px 0 rgba(255,255,255,.75)}
+.kontrol-book-card:hover{transform:translateY(-5px)}
+.kontrol-book-card.is-selected{box-shadow:0 0 0 2px var(--brand-500,#C4324B)}
+.kontrol-book-cover{position:relative;width:100%;aspect-ratio:2/3;border-radius:16px;overflow:hidden;background:var(--bg-paper-alt,#F3ECE4);box-shadow:-6px 10px 22px rgba(34,14,14,.22);border-right:4px solid rgba(255,255,255,.65);z-index:1}
+.kontrol-book-cover img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .42s ease}
+.kontrol-book-card:hover .kontrol-book-cover img{transform:scale(1.05)}
+.kontrol-book-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(125deg,transparent 28%,rgba(255,255,255,.26) 50%,transparent 72%);transform:translateX(130%);transition:transform .72s ease;pointer-events:none}
+.kontrol-book-card:hover .kontrol-book-cover::after{transform:translateX(-130%)}
+.kontrol-book-cover-empty{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--brand-500,#C4324B);background:linear-gradient(145deg,#F8EFEF,#EFE3E3)}
+.kontrol-book-badges{position:absolute;top:8px;right:8px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:calc(100% - 56px)}
+.kontrol-book-badges .badge{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 9px;border-radius:999px;font-size:.68rem;line-height:1.5;background:linear-gradient(135deg,rgba(255,255,255,.85),rgba(255,255,255,.5));-webkit-backdrop-filter:blur(8px) saturate(1.4);backdrop-filter:blur(8px) saturate(1.4);border:1px solid rgba(255,255,255,.65);box-shadow:0 4px 12px rgba(60,20,20,.18)}
+.kontrol-book-select{position:absolute;top:8px;left:8px;z-index:2;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 4px 12px rgba(60,20,20,.2);cursor:pointer}
+.kontrol-book-select input{width:20px;height:20px;accent-color:var(--brand-500,#C4324B);cursor:pointer}
+.kontrol-book-body{z-index:1;display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);padding:10px 12px;border-radius:14px;border:1px solid rgba(196,50,75,.12)}
+:root[data-sfq-theme="dark"] .kontrol-book-body{background:rgba(43,30,35,.88)}
+.kontrol-book-title{font-size:1rem;font-weight:800;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.kontrol-book-author{display:flex;align-items:center;gap:5px;font-size:.88rem;color:var(--text-secondary,#5A454B);min-width:0}
+.kontrol-book-author span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kontrol-book-category{font-size:.82rem;color:var(--text-muted,#7A6268)}
+.kontrol-book-footer{margin-top:auto;padding-top:7px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.kontrol-book-price{font-weight:800;color:var(--brand-600,#A3243A);white-space:nowrap}
+.kontrol-book-footer .copy-chip{min-width:0}
+@media (max-width:720px){.kontrol-books-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:22px;padding:14px 10px 20px}}
