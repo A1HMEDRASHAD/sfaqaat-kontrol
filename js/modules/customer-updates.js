@@ -11,7 +11,7 @@ import {
   serverTimestamp,
   getFreshIdToken
 } from "../core/firebase-client.js";
-import { BRIDGE_BASE_URL } from "../core/bridge-client.js";
+import { BRIDGE_BASE_URL, bridgeNetworkError } from "../core/bridge-client.js";
 import { can, isDeveloper, getAccessState, logAudit } from "../core/permissions.js";
 import { flag, hiddenFeatureBanner } from "../core/features.js";
 import { AppStore } from "../core/store.js";
@@ -235,7 +235,7 @@ async function bridgeFetch(path, { method = "GET", body = null } = {}) {
       ...(body ? { "Content-Type": "application/json" } : {})
     },
     ...(body ? { body: JSON.stringify(body) } : {})
-  });
+  }).catch((e) => { throw bridgeNetworkError(e); });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.ok === false) {
     throw new Error(data.message || data.error || `فشل الاتصال بالجسر (${response.status}).`);
@@ -1188,7 +1188,7 @@ function bindDetailActions(detailEl, body, container, ctx, entry) {
       if (!token) throw new Error("انتهت جلسة الدخول، يرجى إعادة تسجيل الدخول.");
       const response = await fetch(`${BRIDGE_BASE_URL}/invoices/${encodeURIComponent(entry.id)}.pdf?kind=${encodeURIComponent(entry.kind)}`, {
         headers: { Authorization: `Bearer ${token}` }
-      });
+      }).catch((e) => { throw bridgeNetworkError(e); });
       const type = response.headers.get("content-type") || "";
       if (response.ok && type.includes("application/pdf")) {
         const blob = await response.blob();

@@ -1,10 +1,11 @@
 import { auth } from "./core/firebase-client.js";
 
 import { qrSvg } from "./qr-local.js";
+import { bridgeNetworkError } from "./core/bridge-client.js";
 const API="https://api.safaqatkitabiya.com";
 const sess=()=>localStorage.getItem("sfq_totp_session")||sessionStorage.getItem("sfq_totp_session")||"";
 async function token(){try{return auth.currentUser?await auth.currentUser.getIdToken():null}catch{return null}}
-async function call(path,body){const t=await token();if(!t)throw new Error("سجل الدخول أولاً");const r=await fetch(API+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+t,"Content-Type":"application/json","X-Totp-Session":sess()},body:body?JSON.stringify(body):undefined});const d=await r.json().catch(()=>({}));if(!r.ok||d.ok===false)throw new Error(d.message||"تعذر الاتصال");return d}
+async function call(path,body){const t=await token();if(!t)throw new Error("سجل الدخول أولاً");const r=await fetch(API+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+t,"Content-Type":"application/json","X-Totp-Session":sess()},body:body?JSON.stringify(body):undefined}).catch(e=>{throw bridgeNetworkError(e)});const d=await r.json().catch(()=>({}));if(!r.ok||d.ok===false)throw new Error(d.message||"تعذر الاتصال");return d}
 function el(html){const d=document.createElement("div");d.innerHTML=html;return d.firstElementChild}
 const css=`position:fixed;inset:0;z-index:99999;background:rgba(20,10,12,.72);display:flex;align-items:center;justify-content:center;padding:16px`;
 const card=`background:var(--surface,#fff);color:var(--text,#211417);border-radius:22px;padding:24px;max-width:460px;width:100%;max-height:92dvh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.35);font-family:inherit`;

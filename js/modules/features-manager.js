@@ -3,6 +3,7 @@ import { flag, setFeatureFlag } from "../core/features.js";
 import { isDeveloper } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
 import { refreshIcons, escapeHtml, showToast, confirmAction, formatDateArabic } from "../core/ui.js";
+import { isBridgeAllowedOrigin } from "../core/bridge-client.js";
 
 /**
  * شاشة «الميزات» — للمطور وحده.
@@ -35,6 +36,10 @@ function renderMain(container, ctx) {
       ${meta.updatedBy ? `<br><small>آخر تبديل: ${escapeHtml(meta.updatedBy)} • ${formatDateArabic(meta.updatedAt)}</small>` : ""}
       <br><small>الحفظ عبر الجسر بعد التحقق من حساب المطور؛ لا يحتاج سر حساب خدمة ولا تعديل قواعد Firestore.</small>
     </div>
+    ${isBridgeAllowedOrigin() ? "" : `<div class="alert-box alert-warning" style="margin-bottom:14px;">
+      أنت على رابط معاينة: المفاتيح تُعرض هنا لكن الحفظ لا يعمل من المعاينة.
+      <a href="https://kontrol.safaqatkitabiya.com" target="_blank" rel="noopener"><strong>افتح الكنترول الحي وبدّل من هناك</strong></a>
+    </div>`}
     <div class="alert-box alert-danger" data-features-error style="display:none;margin-bottom:14px;"></div>
     ${SCOPE_GROUPS.map((g) => `
       <section class="glass-card section-card" style="margin-bottom:14px;">

@@ -14,6 +14,24 @@ export function invalidateBridgeReadCaches() {
   currencyCache = { at: 0, value: null };
 }
 
+// أصول يسمح لها الجسر بقراءة ردوده (CORS). روابط المعاينة (raw.githack)
+// ليست منها عمدًا: أصلها مشترك مع أي موقع، فلا تُفتح لها مسارات الإدارة.
+// من المعاينة يفشل أي طلب جسر بـ"Failed to fetch" الخام؛ نحوّله لرسالة
+// عربية صادقة تشرح السبب وتدل على الكنترول الحي.
+const BRIDGE_ALLOWED_ORIGINS = new Set([
+  "https://safaqatkitabiya.com", "https://www.safaqatkitabiya.com",
+  "https://kontrol.safaqatkitabiya.com", "https://app.safaqatkitabiya.com",
+  "https://a1hmedrashad.github.io", "https://localhost", "http://localhost"
+]);
+export function isBridgeAllowedOrigin() {
+  try { return BRIDGE_ALLOWED_ORIGINS.has(location.origin); } catch { return true; }
+}
+export function bridgeNetworkError(e) {
+  if (!isBridgeAllowedOrigin())
+    return new Error("أنت على رابط معاينة، والحفظ عبر الجسر لا يعمل منه. افتح الكنترول الحي kontrol.safaqatkitabiya.com وبدّل من هناك.");
+  return new Error("تعذر الاتصال بالجسر السحابي؛ تحقق من الإنترنت ثم أعد المحاولة.");
+}
+
 async function authorizedFetch(path, options = {}) {
   const token = await getFreshIdToken();
   if (!token) {
@@ -23,17 +41,30 @@ async function authorizedFetch(path, options = {}) {
   const headers = new Headers(options.headers || {});
   headers.set("Authorization", `Bearer ${token}`);
 
-  const response = await fetch(`${BRIDGE_BASE_URL}${path}`, {
+  const attempt = () => fetch(`${BRIDGE_BASE_URL}${path}`, {
     ...options,
     headers,
-    // مهلة صريحة: طلب جسر معلّق لا يعلّق الواجهة إلى الأبد
     signal: options.signal || (typeof AbortSignal !== "undefined" && AbortSignal.timeout
       ? AbortSignal.timeout(20000) : undefined)
-  }).catch((e) => {
+  });
+  let response;
+  try {
+    response = await attempt();
+  } catch (e) {
     if (e?.name === "TimeoutError" || e?.name === "AbortError")
       throw new Error("تأخر رد الجسر السحابي؛ تحقق من الاتصال ثم أعد المحاولة.");
-    throw e;
-  });
+    // إعادة محاولة واحدة للطلبات الآمنة (قراءة أو تبديل قيمة ثابتة):
+    // انقطاع لحظي في إنترنت ضعيف لا يجب أن يُفشل التبديل.
+    const safe = options.retrySafe === true || !options.method || options.method === "GET";
+    if (!safe || !isBridgeAllowedOrigin()) throw bridgeNetworkError(e);
+    await new Promise((r) => setTimeout(r, 900));
+    try { response = await attempt(); }
+    catch (e2) {
+      if (e2?.name === "TimeoutError" || e2?.name === "AbortError")
+        throw new Error("تأخر رد الجسر السحابي؛ تحقق من الاتصال ثم أعد المحاولة.");
+      throw bridgeNetworkError(e2);
+    }
+  }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.ok === false) {
@@ -106,7 +137,8 @@ export async function toggleFeatureViaBridge(key, on) {
   const saved = await authorizedFetch("/admin/features", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key, on: on === true })
+    body: JSON.stringify({ key, on: on === true }),
+    retrySafe: true
   });
   featuresCache = { at: Date.now(), value: saved };
   return saved;
@@ -133,7 +165,7 @@ export async function fetchPublicCurrency({ force = false } = {}) {
   }
   if (!force && currencyInFlight) return currencyInFlight;
   currencyInFlight = (async () => {
-    const res = await fetch(`${BRIDGE_BASE_URL}/currency`);
+    const res = await fetch(`${BRIDGE_BASE_URL}/currency`).catch((e) => { throw bridgeNetworkError(e); });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.ok === false) throw new Error(data.message || "تعذرت قراءة عملة المتجر.");
     currencyCache = { at: Date.now(), value: data.currency };
@@ -238,7 +270,7 @@ export async function deleteFromBridge(key) {
 }
 
 export async function getBridgeHealth() {
-  const res = await fetch(`${BRIDGE_BASE_URL}/health`);
+  const res = await fetch(`${BRIDGE_BASE_URL}/health`).catch((e) => { throw bridgeNetworkError(e); });
   return await res.json();
 }
 
