@@ -9,7 +9,7 @@ import { confirmAction, showToast, runButtonAction, escapeHtml } from "./core/ui
 import { parseQuotesImport, quoteKey, toQuoteList } from "./core/quotes-import.js";
 
 const FEATURE_SWITCHES = [
-  { key: "assistant.quotes", input: "#sq-flag-quotes", label: "الاقتباسات المتداولة" }
+  { key: "store.quotes", input: "#sq-flag-quotes", label: "الاقتباسات المتداولة" }
 ];
 function flagOnValue(flags, key) {
   const saved = flags && typeof flags === "object" ? flags[key] : undefined;
