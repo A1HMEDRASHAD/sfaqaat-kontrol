@@ -42,4 +42,4 @@ assert.ok(index.includes("انسخ رسالة العميل والصقها هنا
 const css = readFileSync(new URL("../css/kontrol-redesign.css", import.meta.url), "utf8");
 assert.ok(css.includes("width:88px!important;height:126px!important"));
 assert.ok(css.includes("backdrop-filter:blur(14px)"));
-console.log("kontrol-cards-paste ok");
+assert.ok(css.includes(".account-popover{width:min(290px")); assert.ok(css.includes("line-height:1.6")); console.log("kontrol-cards-paste ok");

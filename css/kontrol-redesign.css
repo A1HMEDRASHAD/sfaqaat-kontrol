@@ -2452,3 +2452,16 @@ button.is-loading {
 .search-paste-hint svg,.search-paste-hint i{flex:0 0 18px;width:18px;height:18px}
 .search-paste-hint-bar{margin:8px 12px 0}
 @media (max-width:480px){.slim-thumb{width:76px!important;height:110px!important;flex-basis:76px}.slim-thumb.square{width:88px!important;height:88px!important;flex-basis:88px}.slim-card{gap:12px!important;padding:12px!important;min-height:132px}}
+
+/* نافذة الحساب وكل النوافذ المشابهة: لا تداخل نصوص — أمر أحمد 2026-12-22
+   السبب: line-height:0 موروث من غلاف زر الحساب فتراكب الاسم والدور. */
+.account-popover,.popover,.dropdown,.smart-dropdown,.zone-search-list,.modal-dialog,.confirm-dialog,.toast-item,.search-overlay-card{line-height:1.6}
+.account-popover{width:min(290px,calc(100vw - 24px));padding:16px;gap:12px}
+.account-popover-head{gap:8px;min-width:0}
+.account-popover-avatar-row{align-items:center;gap:12px;margin:0;min-width:0}
+.account-popover-meta{gap:6px;flex:1;min-width:0}
+.account-popover-meta strong{display:block;font-size:1.05rem;line-height:1.5;overflow-wrap:break-word}
+.account-popover-meta .role-pill{display:inline-flex;align-items:center;width:fit-content;max-width:100%;padding:3px 12px;font-size:.78rem;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.account-popover-head small{display:block;line-height:1.6;overflow-wrap:anywhere;color:var(--text-muted)}
+.account-popover .btn{min-height:44px;line-height:1.5}
+.popover :where(strong,span,small,p),.dropdown :where(strong,span,small,p),.smart-dropdown :where(strong,span,small,p),.zone-search-list :where(strong,span,small,p){line-height:1.6;overflow-wrap:break-word}
