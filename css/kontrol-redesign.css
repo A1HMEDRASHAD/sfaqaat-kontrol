@@ -2510,3 +2510,9 @@ button.is-loading {
 .kontrol-book-cover img,.kontrol-book-cover-empty{border-radius:12px 12px 4px 4px}
 .kontrol-book-cover::before{content:"";position:absolute;left:-10px;right:-10px;bottom:-15px;height:14px;border-radius:3px 3px 7px 7px;background:repeating-linear-gradient(90deg,rgba(90,55,30,.10) 0 2px,transparent 2px 46px),linear-gradient(180deg,#C99B72 0,#A97A52 38%,#8A5F3D 78%,#6F4A2E 100%);box-shadow:0 14px 22px rgba(60,35,15,.28),inset 0 2px 0 rgba(255,240,220,.55),inset 0 -3px 5px rgba(40,20,5,.35);z-index:-1}
 .kontrol-book-cover::after{border-radius:12px 12px 4px 4px}
+
+/* بطاقة الكتاب: كبسولة سعر أفقية فوق، وكبسولة نسخ المعرف تحتها — أمر أحمد 2026-12-23 */
+.kontrol-book-footer{flex-direction:column;align-items:stretch;gap:7px}
+.kontrol-book-price{display:flex;align-items:center;justify-content:center;min-height:38px;padding:6px 14px;border-radius:999px;background:rgba(196,50,75,.08);border:1px solid rgba(196,50,75,.22);font-size:.95rem;text-align:center}
+:root[data-sfq-theme="dark"] .kontrol-book-price{background:rgba(236,107,126,.12);border-color:rgba(236,107,126,.3)}
+.kontrol-book-footer .kontrol-book-copy-id{width:100%;justify-content:center;min-height:38px;padding:6px 14px;font-size:.82rem}

@@ -292,7 +292,7 @@ function renderBooksList(container, ctx) {
                 <div class="kontrol-book-category">${escapeHtml(b.category || "غير مصنف")}</div>
                 <div class="kontrol-book-footer">
                   <span class="kontrol-book-price">${formatCurrency(b.paperPrice || 0, currency)}</span>
-                  <button type="button" class="copy-chip" data-copy-value="${escapeHtml(b.isbn || b.id)}" title="نسخ معرف الكتاب"><i data-lucide="copy"></i><span dir="ltr">${escapeHtml(b.isbn || b.id)}</span></button>
+                  <button type="button" class="copy-chip kontrol-book-copy-id" data-copy-value="${escapeHtml(b.isbn || b.id)}" title="نسخ معرف الكتاب" aria-label="نسخ معرف الكتاب"><i data-lucide="copy"></i><span>نسخ معرف الكتاب</span></button>
                 </div>
               </div>
             </article>
