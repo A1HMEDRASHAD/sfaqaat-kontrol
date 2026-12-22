@@ -229,7 +229,6 @@ function renderSubOrdersList() {
 
   return `
     <div class="glass-card section-card" style="padding:12px 14px;">
-      <input type="search" id="sub-smart-search" class="form-control" placeholder="بحث برقم التذكرة SFQ-SUB، البريد المستفيد، أو اسم العميل..." value="${escapeHtml(state.search)}" />
     </div>
 
     ${list.length === 0 ? `
@@ -471,7 +470,6 @@ function renderActiveSubsList() {
 
   return `
     <div class="glass-card section-card" style="padding:12px 14px;">
-      <input type="search" id="sub-smart-search" class="form-control" placeholder="بحث ذكي ببريد المشترك أو اسم الباقة..." value="${escapeHtml(state.search)}" />
     </div>
 
     ${list.length === 0 ? `

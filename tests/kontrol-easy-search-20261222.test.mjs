@@ -46,3 +46,15 @@ test("الوضع السهل: أدوات مسموحة فقط، وتنبيه أس�
   assert.match(dash, /غيّر أدواتي/);
   assert.match(sw, /easy-mode\.js/);
 });
+
+test("بحث واحد فقط: لا خانات بحث داخل الأقسام", () => {
+  const files = ["app-notifications","authors-manager","books-manager","categories-manager","contracts-manager","customer-updates","internal-system","orders-invoices","subscriptions-packages"];
+  for (const f of files) {
+    const src = readFileSync(new URL(`../js/modules/${f}.js`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /type="search"/, f);
+  }
+  const quotes = readFileSync(new URL("../js/quotes-settings.js", import.meta.url), "utf8");
+  assert.doesNotMatch(quotes, /type="search"/);
+  // خانة البحث الموحد الوحيدة في index، والمنتقيات داخل النماذج فقط
+  assert.equal((index.match(/type="search"/g) || []).length, 1);
+});

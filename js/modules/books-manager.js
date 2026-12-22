@@ -236,13 +236,6 @@ function renderBooksList(container, ctx) {
 
   container.innerHTML = `
     <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
-      <input
-        type="search"
-        id="books-smart-filter"
-        class="form-control"
-        placeholder="بحث ذكي بعنوان الكتاب، المؤلف، أو الهاشتاج..."
-        value="${escapeHtml(state.searchQuery)}"
-      />
       <div class="filter-pills-row">
         <button type="button" class="filter-pill ${state.categoryFilter === "all" ? "active" : ""}" data-cat-pill="all">
           الكل (${state.books.length})
@@ -1387,13 +1380,6 @@ function renderAccessoriesList(container, ctx) {
   container.innerHTML = `
     <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
       <div class="input-action-row is-wrap">
-        <input
-          type="search"
-          id="acc-smart-filter"
-          class="form-control"
-          placeholder="بحث بالاسم، الوصف، التصنيف، أو الهاشتاج..."
-          value="${escapeHtml(state.accSearchQuery)}"
-        />
         <select id="acc-sort" class="form-control" style="flex:0 0 auto;width:auto;max-width:100%;" aria-label="فرز الإكسسوارات">
           ${ACCESSORY_SORTS.map((s) => `<option value="${s.key}" ${state.accSort === s.key ? "selected" : ""}>${s.label}</option>`).join("")}
         </select>

@@ -216,8 +216,6 @@ function renderInventory() {
         .map(([id, label]) => `<button type="button" class="filter-pill ${state.invFilter === id ? "active" : ""}" data-inv-filter="${id}">${label}</button>`).join("")}
     </div>
     <div class="form-group" style="margin-bottom:12px;">
-      <input type="search" id="inv-search" class="form-control" placeholder="ابحث بعنوان الكتاب أو المؤلف..."
-        value="${escapeHtml(state.invSearch)}" />
     </div>
     <section class="glass-card section-card">
       <div class="data-table-wrap"><table class="data-table data-table-responsive inv-table">
@@ -835,8 +833,6 @@ function renderEmployees() {
         .map(([id, label]) => `<button type="button" class="filter-pill ${state.empFilter === id ? "active" : ""}" data-emp-filter="${id}">${label}</button>`).join("")}
     </div>
     <div class="form-group" style="margin-bottom:12px;">
-      <input type="search" id="emp-search" class="form-control" placeholder="ابحث بالاسم أو المسمى أو البريد..."
-        value="${escapeHtml(state.empSearch)}" />
     </div>
     <div class="alert-box alert-info" style="margin-bottom:12px;">
       بيانات الموظف هنا لا تمنح أي دخول للكنترول؛ الدخول يُمنح بالبريد من شاشة «الصلاحيات» وحدها.

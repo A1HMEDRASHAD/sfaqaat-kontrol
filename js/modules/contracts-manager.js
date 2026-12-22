@@ -72,8 +72,6 @@ function renderMain(container, ctx) {
         .map(([id, label]) => `<button type="button" class="filter-pill ${state.filter === id ? "active" : ""}" data-contract-filter="${id}">${label}</button>`).join("")}
     </div>
     <div class="form-group" style="margin-bottom:12px;">
-      <input type="search" id="contract-search" class="form-control" placeholder="ابحث بعنوان التعاقد أو المؤلف أو الكتاب..."
-        value="${escapeHtml(state.search)}" />
     </div>
     ${list.length === 0
       ? `<div class="glass-card empty-state"><i data-lucide="file-signature"></i><p>لا تعاقدات بعد. أنشئ أول تعاقد واربطه بكتابه وكاتبه.</p></div>`

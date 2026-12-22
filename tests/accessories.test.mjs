@@ -93,7 +93,7 @@ test("فرز وفلترة على عناصر متعددة دون تعديل ال�
 test("واجهة القسم موصولة بالأدوات ولا مخزون افتراضي 20", () => {
   const src = readFileSync(new URL("../js/modules/books-manager.js", import.meta.url), "utf8");
   for (const needle of [
-    "acc-smart-filter", "data-acc-pill", "acc-sort",
+    "data-acc-pill", "acc-sort",
     "btn-bulk-show-acc", "btn-bulk-hide-acc", "btn-bulk-delete-acc",
     "data-toggle-acc", "data-edit-acc", "acc-preview-badges",
     "acc-old-price", "acc-category", "acc-tags", "acc-featured",

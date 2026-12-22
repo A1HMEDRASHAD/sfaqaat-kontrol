@@ -75,20 +75,10 @@ function renderCategoriesList(container, ctx) {
   });
 
   container.innerHTML = `
-    <div class="glass-card section-card" style="padding:12px 14px;">
-      <input
-        type="search"
-        id="cat-search-input"
-        class="form-control"
-        placeholder="بحث ذكي في الأقسام والفروع..."
-        value="${escapeHtml(searchText)}"
-      />
-    </div>
-
     ${list.length === 0 ? `
       <div class="glass-card empty-state">
         <i data-lucide="folder-tree"></i>
-        <p>${AppStore.categories.length === 0 ? "لم تقم بإنشاء أي أقسام بعد — اضغط «قسم جديد» لبناء تصنيفاتك وفروعك بحرية." : "لا توجد أقسام مطابقة للبحث."}</p>
+        <p>${AppStore.categories.length === 0 ? "لم تقم بإنشاء أي أقسام بعد — اضغط «قسم جديد» لبناء تصنيفاتك وفروعك بحرية." : "لا توجد أقسام بعد."}</p>
       </div>
     ` : `
       <div class="entity-cards-list">

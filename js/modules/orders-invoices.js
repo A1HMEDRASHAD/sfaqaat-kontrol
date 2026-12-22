@@ -132,13 +132,7 @@ function renderOrdersList(container, ctx) {
 
   container.innerHTML = `
     <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
-      <input
-        type="search"
-        id="orders-smart-search"
-        class="form-control"
-        placeholder="بحث ذكي برقم الفاتورة SFQ، اسم العميل، أو الجوال..."
-        value="${escapeHtml(state.search)}"
-      />
+      ${state.search ? `<div class="filter-pills-row"><button type="button" class="filter-pill active" id="btn-clear-unified-filter" title="مسح التصفية"><span>من البحث الموحد: ${escapeHtml(state.search)}</span><i data-lucide="x"></i></button></div>` : ""}
       <div class="filter-pills-row">
         <button type="button" class="filter-pill ${state.statusFilter === "all" ? "active" : ""}" data-st-pill="all">
           الكل (${state.orders.length})
@@ -196,6 +190,10 @@ function renderOrdersList(container, ctx) {
     showToast("تم تحديث قائمة الطلبات.", "info");
   });
 
+  container.querySelector("#btn-clear-unified-filter")?.addEventListener("click", () => {
+    state.search = "";
+    renderOrdersList(container, ctx);
+  });
   const searchEl = container.querySelector("#orders-smart-search");
   searchEl?.addEventListener("input", (e) => {
     state.search = e.target.value;

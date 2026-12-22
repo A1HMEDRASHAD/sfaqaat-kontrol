@@ -172,20 +172,10 @@ function renderAuthorsList(container, ctx) {
   );
 
   container.innerHTML = `
-    <div class="glass-card section-card" style="padding:12px 14px;">
-      <input
-        type="search"
-        id="authors-smart-filter"
-        class="form-control"
-        placeholder="بحث ذكي باسم المؤلف أو بريده المرتبط..."
-        value="${escapeHtml(searchText)}"
-      />
-    </div>
-
     ${filtered.length === 0 ? `
       <div class="glass-card empty-state">
         <i data-lucide="feather"></i>
-        <p>لا يوجد مؤلفون مطابقون للبحث.</p>
+        <p>لا يوجد مؤلفون بعد.</p>
       </div>
     ` : `
       <div class="entity-cards-list">

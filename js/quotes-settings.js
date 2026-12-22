@@ -70,7 +70,6 @@ export function quotesSettingsHtml() {
     <hr>
     <h4>إدارة الاقتباسات</h4>
     <p style="line-height:1.8">كل الاقتباسات المنشورة والمحفوظة في الدار؛ التعديل لا يحذف أي حقل قائم.</p>
-    <div class="form-group full-span"><input id="sq-list-search" type="search" class="form-control" placeholder="ابحث في الاقتباسات أو الكاتب أو المصدر..."></div>
     <p id="sq-list-msg">جارٍ تحميل الاقتباسات...</p>
     <div id="sq-list" style="display:flex;flex-direction:column;gap:10px"></div>
   </section>`;
@@ -163,7 +162,7 @@ export function bindQuotesSettings(root) {
   $("#sq-cancel-edit").onclick = () => { setEditing(null); fillQuoteForm(null); $("#sq-msg").textContent = ""; };
 
   function renderQuotesList() {
-    const needle = $("#sq-list-search").value.trim().toLowerCase();
+    const needle = ""; // البحث واحد موحد في الكنترول، لا خانة هنا
     const rows = quotesCache.filter((q) => !needle ||
       [q.text, q.author, q.source, q.textEn, q.authorEn, q.textTr, q.authorTr, q.taste,
        ...toQuoteList(q.tags), ...toQuoteList(q.categories)]
@@ -221,7 +220,6 @@ export function bindQuotesSettings(root) {
       $("#sq-list-msg").textContent = "تعذر تحميل الاقتباسات: " + (err.code || err.message);
     }
   }
-  $("#sq-list-search").addEventListener("input", renderQuotesList);
   loadQuotesList();
 
   /* مدة التدوير: settings/quotes.rotationSeconds (الافتراضي 120 كالمتجر حالياً) */

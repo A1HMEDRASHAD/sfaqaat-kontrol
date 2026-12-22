@@ -186,8 +186,6 @@ function renderMain(container, ctx) {
     <section class="glass-card section-card">
       <h3 class="section-title" style="margin-bottom:10px;"><i data-lucide="history"></i><span>سجل الإرسال (${state.log.length})</span></h3>
       <div class="form-group" style="margin-bottom:12px;">
-        <input type="search" id="appn-log-search" class="form-control"
-          placeholder="ابحث في السجل بالعنوان أو الحالة أو المرسل..." value="${escapeHtml(state.logSearch)}" />
       </div>
       <div id="appn-log">${logHtml()}</div>
     </section>

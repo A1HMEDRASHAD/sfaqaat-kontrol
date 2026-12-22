@@ -794,9 +794,6 @@ function renderSendTab(body, container, ctx) {
     <div class="cu-layout">
       <section class="cu-list-col">
         <div class="glass-card section-card cu-filters">
-          <input type="search" id="cu-search" class="form-control"
-            placeholder="بحث بالاسم أو البريد أو الجوال أو رقم الطلب/الفاتورة..."
-            value="${escapeHtml(state.search)}" />
           <div class="filter-pills-row">
             ${[["all", `الكل (${counts.all})`], ["order", `طلبات (${counts.order})`], ["subscription", `اشتراكات (${counts.subscription})`], ["customer", `عملاء (${counts.customer})`]]
               .map(([k, label]) => `<button type="button" class="filter-pill ${state.kindFilter === k ? "active" : ""}" data-cu-kind="${k}">${label}</button>`).join("")}
@@ -2199,9 +2196,6 @@ function renderLogTab(body, container, ctx) {
           <button type="button" class="btn btn-ghost btn-sm" id="cu-log-csv"><i data-lucide="file-spreadsheet"></i><span>تصدير CSV</span></button>
         </div>
       </div>
-      <input type="search" id="cu-log-search" class="form-control" style="margin-bottom:12px;"
-        placeholder="بحث برقم الفاتورة أو القالب أو القناة أو الحالة أو المرسل..."
-        value="${escapeHtml(state.logSearch)}" />
       ${entries.length === 0 ? `
         <div class="empty-state"><i data-lucide="inbox"></i><p>لا إدخالات مطابقة في السجل.</p></div>
       ` : `
