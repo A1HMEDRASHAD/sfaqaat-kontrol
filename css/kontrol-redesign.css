@@ -2576,3 +2576,20 @@ body.is-search-page .search-page .search-bar-row.search-bottom-bar::before,body.
 .kontrol-book-price{font-weight:800;color:var(--brand-600,#A3243A);white-space:nowrap}
 .kontrol-book-footer .copy-chip{min-width:0}
 @media (max-width:720px){.kontrol-books-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:22px;padding:14px 10px 20px}}
+
+/* مواصفة Gemini Neon «مرتفع» لبحث الكنترول 2026-12-22: شريط فوق لوحة المفاتيح */
+:root{--vvh:100dvh;--vvt:0px;--kb-inset:0px}
+body.is-search-page{overflow:hidden;overscroll-behavior:none}
+body.is-search-page .search-page{height:var(--vvh);max-height:var(--vvh);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(92px + var(--safe-bottom,0px))}
+body.is-search-page .search-page .search-bar-row.search-bottom-bar{bottom:calc(var(--kb-inset) + 12px + var(--safe-bottom,0px))!important;transition:bottom 180ms cubic-bezier(.2,0,0,1)}
+.search-bottom-bar .search-input{font-size:16px!important}
+.search-filters-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding-inline:5px;border-radius:999px;background:#C4324B;color:#FFF8F4;font-size:.72rem;font-weight:800}
+.search-filters-count.hidden{display:none!important}
+.ks-highlight{background:rgba(196,50,75,.16);color:#A3243A;border-radius:4px;padding-inline:2px}
+:root[data-sfq-theme="dark"] .ks-highlight{background:rgba(200,90,110,.28);color:#F599A7}
+.ks-result-path{color:#8A6E75}
+.ks-paste-card{margin:12px 16px;padding:16px;border-radius:26px;background:rgba(255,255,255,.72);backdrop-filter:blur(24px) saturate(180%);border:1px solid rgba(255,255,255,.72);box-shadow:0 14px 38px rgba(33,20,23,.14);display:flex;flex-direction:column;gap:8px}
+:root[data-sfq-theme="dark"] .ks-paste-card{background:rgba(36,26,30,.72);border-color:rgba(245,236,230,.16)}
+.ks-paste-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.ks-paste-choice{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding-inline:16px;border-radius:16px;border:1px solid rgba(33,20,23,.10);background:rgba(255,255,255,.55);font:inherit;font-weight:700;color:inherit;cursor:pointer;text-align:start}
+:root[data-sfq-theme="dark"] .ks-paste-choice{background:rgba(255,255,255,.07);border-color:rgba(245,236,230,.14)}

@@ -688,8 +688,13 @@ function syncKontrolSearchControlsUI(counts = null) {
     opt.classList.toggle("is-active", active);
     opt.setAttribute("aria-selected", String(active));
   });
-  document.getElementById("btn-kontrol-search-filters-toggle")?.classList.toggle(
-    "has-active-filters", searchState.filter !== "all" || searchState.sort !== "relevance");
+  const activeFilters = (searchState.filter !== "all" ? 1 : 0) + (searchState.sort !== "relevance" ? 1 : 0);
+  document.getElementById("btn-kontrol-search-filters-toggle")?.classList.toggle("has-active-filters", activeFilters > 0);
+  const filtersCount = document.getElementById("kontrol-search-filters-count");
+  if (filtersCount) {
+    filtersCount.textContent = String(activeFilters);
+    filtersCount.classList.toggle("hidden", activeFilters === 0);
+  }
 
   const isModified = searchState.filter !== "all" || searchState.sort !== "relevance";
   document.getElementById("btn-kontrol-search-reset")?.classList.toggle("hidden", !isModified);
@@ -1121,13 +1126,23 @@ function renderSmartSearchResults() {
     return `${escapeHtml(t.slice(0, i + rawQ.length))}<b>${escapeHtml(t.slice(i + rawQ.length))}</b>`;
   };
   const idxOf = (item) => visibleMatches.findIndex((m) => m.item === item);
+  const highlightTitle = (text) => {
+    const t = String(text || "");
+    const terms = intentQuery.split(/\s+/).filter((w) => w.length >= 2);
+    for (const term of terms) {
+      const i = t.toLowerCase().indexOf(term.toLowerCase());
+      if (i >= 0) return `${escapeHtml(t.slice(0, i))}<mark class="ks-highlight">${escapeHtml(t.slice(i, i + term.length))}</mark>${escapeHtml(t.slice(i + term.length))}`;
+    }
+    return escapeHtml(t);
+  };
+  const TYPE_PATH = { book: "المحتوى › الكتب", author: "المحتوى › المؤلفون", order: "المبيعات › الطلبات", suborder: "المبيعات › الاشتراكات", customer: "العملاء", distribution: "التوزيع › نقاط التوزيع", section: "الكنترول › الأقسام والإعدادات" };
   const rowHtml = ({ item, reasons }) => `
     <div class="smart-item ss-focusable" data-sr-idx="${idxOf(item)}" role="button" tabindex="0">
       ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" width="44" height="44" loading="lazy" decoding="async" />`
         : `<div class="smart-item-thumb"><i data-lucide="${escapeHtml(item.icon || "sparkles")}"></i></div>`}
       <div class="smart-item-info">
-        <strong>${escapeHtml(item.title)}</strong>
-        <small>${escapeHtml(item.subtitle)}${reasons?.length ? ` • طابق: ${escapeHtml(reasons.join("، "))}` : ""}</small>
+        <strong>${highlightTitle(item.title)}</strong>
+        <small class="ks-result-path">${escapeHtml(TYPE_PATH[item.type] || "")} — ${escapeHtml(item.subtitle)}${reasons?.length ? ` • طابق: ${escapeHtml(reasons.join("، "))}` : ""}</small>
         ${item.copyValue ? `<button type="button" class="copy-chip" data-copy-value="${escapeHtml(item.copyValue)}" title="نسخ"><i data-lucide="copy"></i><span dir="ltr">${escapeHtml(item.copyValue)}</span></button>` : ""}
       </div>
       <i data-lucide="arrow-left" class="smart-item-chevron" aria-hidden="true"></i>
@@ -1151,7 +1166,11 @@ function renderSmartSearchResults() {
           <strong>${escapeHtml(item.title)}</strong>
           <small>${escapeHtml(item.subtitle)}</small>
         </button>`).join("")}</div>` : ""}
-      ${rest.length ? `<div class="ss-group-label">نتائج أخرى</div><div class="ss-rows-list">${rest.map(rowHtml).join("")}</div>` : ""}
+      ${["order", "suborder", "customer", "distribution", "section"].map((type) => {
+        const rows = rest.filter(({ item }) => item.type === type);
+        const label = { order: "طلبات المتجر", suborder: "الاشتراكات والباقات", customer: "العملاء", distribution: "نقاط التوزيع", section: "أقسام وإعدادات الكنترول" }[type];
+        return rows.length ? `<div class="ss-group-label">${label}</div><div class="ss-rows-list">${rows.map(rowHtml).join("")}</div>` : "";
+      }).join("")}
     `;
   } else if (searchState.filter === "author") {
     bodyHtml = `<div class="ss-group-label">المؤلفون</div><div class="ss-authors ss-grid">${visibleMatches.map(({ item }) => `
@@ -1164,8 +1183,8 @@ function renderSmartSearchResults() {
     bodyHtml = `<div class="ss-group-label">الكتب</div><div class="ss-books ss-grid">${visibleMatches.map(({ item }) => `
       <button type="button" class="ss-book-card ss-focusable" data-sr-idx="${idxOf(item)}">
         ${safeUrl(item.image) ? `<img src="${escapeHtml(safeUrl(item.image))}" alt="" width="96" height="144" loading="lazy" decoding="async" />` : `<span class="ss-book-fallback">${escapeHtml((item.title || "ص").charAt(0))}</span>`}
-        <strong>${escapeHtml(item.title)}</strong>
-        <small>${escapeHtml(item.subtitle)}</small>
+        <strong>${highlightTitle(item.title)}</strong>
+        <small class="ks-result-path">${escapeHtml(TYPE_PATH[item.type] || "")} — ${escapeHtml(item.subtitle)}</small>
       </button>`).join("")}</div>`;
   } else {
     bodyHtml = `<div class="ss-rows-list">${visibleMatches.map(rowHtml).join("")}</div>`;
@@ -1468,13 +1487,29 @@ async function recognizePastedText(raw) {
     navigateTo(top.route, { focusId: top.id, ...top.ctx });
     return true;
   }
+  if (hits.length > 1) {
+    // بطاقة حسم: احتمالات مرتبة يختار منها الموظف بضغطة — مواصفة Gemini
+    const choices = hits.slice(0, 6);
+    els.searchResults.innerHTML = `
+      <section class="ks-paste-card" aria-label="احتمالات الملصق">
+        <div class="ks-paste-head"><strong>تعرّف النظام على الملصق، أيّها تقصد؟</strong>
+        <button type="button" class="search-icon-btn" id="btn-ks-paste-dismiss" aria-label="إغلاق"><i data-lucide="x"></i></button></div>
+        ${choices.map((h, i) => `<button type="button" class="ks-paste-choice" data-ks-paste="${i}"><span>${escapeHtml(h.label)}</span><i data-lucide="arrow-left"></i></button>`).join("")}
+      </section>`;
+    refreshIcons(els.searchResults);
+    els.searchResults.querySelectorAll("[data-ks-paste]").forEach((b) => b.addEventListener("click", () => {
+      const h = choices[Number(b.getAttribute("data-ks-paste"))];
+      if (h) navigateTo(h.route, { focusId: h.id, ...h.ctx });
+    }));
+    els.searchResults.querySelector("#btn-ks-paste-dismiss")?.addEventListener("click", () => renderSmartSearchResults());
+    return true;
+  }
   const fallback = sig.codes[0] || sig.emails[0] || sig.itemTitles[0] || sig.customerName || sig.phones[0] || "";
   els.searchInput.value = fallback;
   searchState.limit = KONTROL_SEARCH_STEP;
   syncKontrolSearchUrl();
   renderSmartSearchResults();
-  if (hits.length) showToast(`وجد النظام ${hits.length} احتمالًا للملصق، اختر منها.`, "info");
-  else if (fallback) showToast("لم يطابق الملصق سجلًا بعينه، فبحثت بأقوى ما فيه.", "info");
+  if (fallback) showToast("لم يطابق الملصق سجلًا بعينه، فبحثت بأقوى ما فيه.", "info");
   return true;
 }
 els.searchInput?.addEventListener("paste", (e) => {
@@ -1499,6 +1534,24 @@ document.addEventListener("click", async (e) => {
     showToast(value, "info", 4000);
   }
 }, true);
+
+/* مواصفة Gemini: شريط البحث ثابت فوق لوحة المفاتيح بمزامنة visualViewport */
+(() => {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const sync = () => {
+    const root = document.documentElement;
+    root.style.setProperty("--vvh", `${vv.height}px`);
+    root.style.setProperty("--vvt", `${vv.offsetTop}px`);
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    root.style.setProperty("--kb-inset", `${kb}px`);
+    document.body.classList.toggle("kb-open", kb > 80 && document.body.classList.contains("is-search-page"));
+  };
+  vv.addEventListener("resize", sync);
+  vv.addEventListener("scroll", sync);
+  window.addEventListener("orientationchange", () => setTimeout(sync, 120));
+  sync();
+})();
 
 let searchDebounceTimer = null;
 els.searchInput?.addEventListener("input", () => {
