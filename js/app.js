@@ -1535,16 +1535,14 @@ document.addEventListener("click", async (e) => {
   }
 }, true);
 
-/* مواصفة Gemini: شريط البحث ثابت فوق لوحة المفاتيح بمزامنة visualViewport */
+/* ارتفاع صفحة البحث = المنطقة المرئية فعلًا، والشريط في تدفق الصفحة
+   أسفلها فيلتصق فوق لوحة المفاتيح دون حساب إزاحة مزدوج */
 (() => {
   const vv = window.visualViewport;
   if (!vv) return;
   const sync = () => {
-    const root = document.documentElement;
-    root.style.setProperty("--vvh", `${vv.height}px`);
-    root.style.setProperty("--vvt", `${vv.offsetTop}px`);
+    document.documentElement.style.setProperty("--vvh", `${vv.height}px`);
     const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-    root.style.setProperty("--kb-inset", `${kb}px`);
     document.body.classList.toggle("kb-open", kb > 80 && document.body.classList.contains("is-search-page"));
   };
   vv.addEventListener("resize", sync);

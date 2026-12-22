@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>صفقات كنترول</title>
   <meta name="theme-color" content="#C4324B" />
   <script>
@@ -53,8 +53,9 @@
   <link rel="stylesheet" href="./css/customer-updates.css?v=20261222p08" />
   <link rel="stylesheet" href="./css/editorial-sanctuary.css?v=20261222p08" />
   <link rel="stylesheet" href="./css/sfq-tokens.css?v=20261222p08" />
-  <link rel="stylesheet" href="./css/kontrol-redesign.css?v=20261222p09" />
+  <link rel="stylesheet" href="./css/kontrol-redesign.css?v=20261222p10" />
   <link rel="stylesheet" href="./css/smart-banner.css?v=20261222p08" />
+  <link rel="stylesheet" href="./css/kontrol-search.css?v=20261222p10" />
   <!-- Lucide مثبّت الإصدار: لا @latest حتى لا تنكسر أسماء الأيقونات صامتاً -->
   <script defer src="https://unpkg.com/lucide@0.544.0/dist/umd/lucide.min.js"></script>
 </head>
@@ -216,7 +217,7 @@
     </nav>
   </div>
 
-  <!-- صفحة البحث الكاملة: تصميم بحث SAAD الموحد مستنسخًا كما هو (شريط علوي + فلاتر في بطاقة + شريط سفلي عائم) بمنطق الكنترول وصلاحياته -->
+  <!-- صفحة البحث: بناء نظيف — رأس هادئ، نتائج متمررة، شريط واحد أسفل الصفحة فوق لوحة المفاتيح -->
   <section id="search-page" class="search-page hidden" aria-label="صفحة البحث الذكي">
     <div class="search-panel glass-surface search-page-card">
       <div class="search-topbar">
@@ -288,7 +289,7 @@
             type="search"
             id="global-quick-search"
             class="search-input search-overlay-input"
-            placeholder="ابحث… أو الصق رسالة العميل / رقم فاتورة / رابطًا هنا"
+            placeholder="ابحث… أو الصق رسالة العميل هنا"
             aria-label="بحث عميق في الكنترول ضمن صلاحيتك"
             autocomplete="off"
             enterkeyhint="search"

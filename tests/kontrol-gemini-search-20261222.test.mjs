@@ -5,7 +5,8 @@ import { synonymCombinationCount, synonymsOf } from "../js/core/search-synonyms.
 import { rankSearchItems, normalizeSearchText } from "../js/core/search-logic.js";
 
 const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
-const css = readFileSync(new URL("../css/kontrol-redesign.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../css/kontrol-search.css", import.meta.url), "utf8");
+const redesign = readFileSync(new URL("../css/kontrol-redesign.css", import.meta.url), "utf8");
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
 test("مصفوفة المرادفات تولّد آلاف التركيبات", () => {
@@ -24,14 +25,17 @@ test("البحث بالمرادف يجد الإعداد بغير اسمه الر
   assert.equal(normalizeSearchText("الإعداداتُ"), "الاعدادات");
 });
 
-test("شريط البحث فوق لوحة المفاتيح بمزامنة visualViewport", () => {
+test("شريط بحث واحد في التدفق فوق لوحة المفاتيح، بلا حدود حمراء ولا إطار داخلي", () => {
   assert.match(app, /visualViewport/);
   assert.match(app, /--vvh/);
-  assert.match(app, /--vvt/);
-  assert.match(app, /--kb-inset/);
-  assert.match(css, /bottom:calc\(var\(--kb-inset\)/);
-  assert.match(css, /body\.is-search-page\{overflow:hidden/);
-  assert.match(css, /\.search-bottom-bar \.search-input\{font-size:16px/);
+  assert.doesNotMatch(app, /--kb-inset/);
+  assert.doesNotMatch(css, /kb-inset/);
+  assert.match(html, /interactive-widget=resizes-content/);
+  assert.match(html, /kontrol-search\.css/);
+  assert.match(css, /\.search-bar-row\.search-bottom-bar\{[^}]*position:static!important/);
+  assert.match(css, /\.search-page \.search-input:focus,[\s\S]*?outline:0!important/);
+  assert.match(css, /font-size:16px/);
+  assert.doesNotMatch(redesign, /search-bottom-bar/);
 });
 
 test("فلاتر بعدّاد وبحث أخير 8 ونتائج مصنفة بتظليل ومسار وبطاقة حسم لصق", () => {
