@@ -14,6 +14,17 @@ export function sanitizeEasyTools(ids, allowedIds) {
   return out.slice(0, 24);
 }
 
+/* التركيز: الأدوات المختارة وحدها، كصلاحيات مؤقتة منحها المستخدم لنفسه.
+ * فارغ = لا تركيز (الوضع العادي). */
+export function easyFocusIds(state, allowedIds) {
+  if (!state?.enabled) return [];
+  return sanitizeEasyTools(state.tools, allowedIds);
+}
+export function easyRouteAllowed(state, allowedIds, route) {
+  const focus = easyFocusIds(state, allowedIds);
+  return !focus.length || route === "home" || route === "search" || focus.includes(route);
+}
+
 /* يظهر التنبيه فقط لمن لم يفعّل الوضع، ومرة كل أسبوع على الأكثر. */
 export function shouldPromptEasy(state, now = Date.now()) {
   if (!state || state.enabled) return false;
@@ -40,5 +51,6 @@ export function saveEasyState(email, state, allowedIds) {
     lastPromptAt: Number(state?.lastPromptAt || 0)
   };
   try { localStorage.setItem(keyFor(email), JSON.stringify(clean)); } catch (_) {}
+  try { window.dispatchEvent(new CustomEvent("kontrol-easy-change", { detail: clean })); } catch (_) {}
   return clean;
 }

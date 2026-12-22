@@ -58,3 +58,20 @@ test("بحث واحد فقط: لا خانات بحث داخل الأقسام", (
   // خانة البحث الموحد الوحيدة في index، والمنتقيات داخل النماذج فقط
   assert.equal((index.match(/type="search"/g) || []).length, 1);
 });
+
+test("الوضع السهل متكيف: المختار وحده في الواجهة كلها كصلاحيات مؤقتة", async () => {
+  const { easyFocusIds, easyRouteAllowed } = await import("../js/core/easy-mode.js");
+  const allowed = ["books", "orders", "dev-studio"];
+  assert.deepEqual(easyFocusIds({ enabled: true, tools: ["dev-studio"] }, allowed), ["dev-studio"]);
+  assert.deepEqual(easyFocusIds({ enabled: false, tools: ["dev-studio"] }, allowed), []);
+  assert.equal(easyRouteAllowed({ enabled: true, tools: ["dev-studio"] }, allowed, "dev-studio"), true);
+  assert.equal(easyRouteAllowed({ enabled: true, tools: ["dev-studio"] }, allowed, "books"), false);
+  assert.equal(easyRouteAllowed({ enabled: true, tools: ["books", "orders"] }, allowed, "orders"), true);
+  // الدوك والتبويبات والبحث والدليل كلها مقيدة بالمختار، وأداة واحدة تُفتح مباشرة
+  assert.match(app, /function easyFocus\(\)/);
+  assert.match(app, /focus\.set\.has\(st\.id\)/);
+  assert.match(app, /pool = pool\.filter\(\(item\) => focusNow\.set\.has\(item\.route\)\)/);
+  assert.match(app, /easy-focus-bar/);
+  assert.match(dash, /chosen\.length === 1\) navigateTo\(chosen\[0\]\)/);
+  assert.match(dash, /easy\.tools\.length === 1\) \{ navigateTo\(easy\.tools\[0\]\)/);
+});

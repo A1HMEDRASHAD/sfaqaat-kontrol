@@ -76,7 +76,7 @@ export async function render(container, ctx) {
     container.innerHTML = `<style>${easyCss}</style>
       <section class="glass-card section-card easy-wrap">
         <div class="easy-head"><h2>الوضع السهل</h2>
-        <p>اختر الأدوات التي تريدها أمامك. تظهر وحدها أزرارًا كبيرة، وتقدر تغيّرها متى شئت.</p></div>
+        <p>اختر أدواتك: تتكيف الواجهة كلها لها وحدها، كأنك منحت نفسك صلاحيات مؤقتة عليها فقط. وتقدر تغيّرها متى شئت.</p></div>
         <div class="easy-pick">
           ${tools.map((t) => `
             <label class="easy-pick-row">
@@ -94,15 +94,20 @@ export async function render(container, ctx) {
     container.querySelector("#btn-easy-save")?.addEventListener("click", () => {
       const chosen = [...container.querySelectorAll("[data-easy-tool]:checked")].map((el) => el.getAttribute("data-easy-tool"));
       easy = saveEasyState(email, { enabled: chosen.length > 0, tools: chosen, lastPromptAt: Date.now() }, allowedIds);
-      render(container, ctx);
+      /* أداة واحدة: تدخلها مباشرة والواجهة كلها لها وحدها */
+      if (chosen.length === 1) navigateTo(chosen[0]);
+      else render(container, ctx);
     });
     container.querySelector("#btn-easy-cancel")?.addEventListener("click", () => render(container, ctx));
   };
+  if (ctx.easyPicker) { renderEasyPicker(); return; }
+  /* أداة واحدة مختارة: الرئيسية نفسها هي الأداة، بلا خطوة زائدة */
+  if (easy.enabled && easy.tools.length === 1) { navigateTo(easy.tools[0]); return; }
   if (easy.enabled && easy.tools.length) {
     const chosen = easy.tools.map((id) => tools.find((t) => t.id === id)).filter(Boolean);
     container.innerHTML = `<style>${easyCss}</style>
       <section class="easy-wrap" aria-label="الوضع السهل">
-        <div class="easy-head"><h2>أهلًا بك</h2><p>أدواتك أمامك، اضغط ما تريده.</p></div>
+        <div class="easy-head"><h2>أهلًا بك</h2><p>أدواتك المختارة وحدها في الواجهة كلها، اضغط ما تريده.</p></div>
         <div class="easy-grid">
           ${chosen.map((t, i) => `
             <button type="button" class="easy-btn ${i === 0 ? "is-primary" : ""}" data-easy-go="${escapeHtml(t.id)}">

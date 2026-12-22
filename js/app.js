@@ -63,6 +63,7 @@ import { kontrolFeatureVisible } from "./core/features.js";
 import { uploadToBridge, deleteFromBridge, fetchFeaturesViaBridge } from "./core/bridge-client.js";
 import { normalizeFeatureFlags } from "./core/catalog.js";
 import { normalizeSearchText, rankSearchItems, buildSmartSuggestions, deepSearchText } from "./core/search-logic.js";
+import { readEasyState, saveEasyState, easyFocusIds } from "./core/easy-mode.js";
 import { extractPasteSignals, toLatinDigits } from "./core/paste-recognize.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
@@ -410,10 +411,47 @@ function setAuthError(msg) {
   els.authErrorBox.classList.remove("hidden");
 }
 
+/* الوضع السهل المتكيف — أمر أحمد 2026-12-23: الأدوات المختارة وحدها في
+ * الواجهة كلها (دوك، تبويبات، بحث، دليل، روابط عميقة)، كأنه منح نفسه
+ * صلاحيات مؤقتة عليها فقط مثل منح موظف. */
+function easyFocus() {
+  const allowedIds = allTools().filter((t) => t.allowed).map((t) => t.id);
+  const state = readEasyState(getAccessState().email || "me", allowedIds);
+  const ids = easyFocusIds(state, allowedIds);
+  return { state, ids, set: new Set(ids), allowedIds };
+}
 function getAllowedGroups() {
+  const focus = easyFocus();
   return DOCK_GROUPS
-    .map((g) => ({ ...g, subtabs: g.subtabs.filter((st) => st.allowed()) }))
+    .map((g) => ({ ...g, subtabs: g.subtabs.filter((st) =>
+      st.allowed() && (!focus.ids.length || st.id === "home" || focus.set.has(st.id))) }))
     .filter((g) => g.subtabs.length > 0);
+}
+function renderEasyFocusBar() {
+  const focus = easyFocus();
+  let bar = document.getElementById("easy-focus-bar");
+  if (!focus.ids.length || activeSubtabId === "home" || activeSubtabId === "search") {
+    bar?.classList.add("hidden");
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "easy-focus-bar";
+    bar.setAttribute("aria-label", "الوضع السهل");
+    bar.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:18px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--brand-soft,rgba(158,27,50,.07));overflow:hidden";
+    document.querySelector(".main-canvas")?.prepend(bar);
+  }
+  const labels = focus.ids.map((id) => allTools().find((t) => t.id === id)?.label).filter(Boolean);
+  bar.classList.remove("hidden");
+  bar.innerHTML = `
+    <strong style="flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">الوضع السهل: ${escapeHtml(labels.join("، "))} فقط</strong>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-easy-focus-edit"><span>غيّر أدواتي</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btn-easy-focus-off"><span>الوضع العادي</span></button>`;
+  bar.querySelector("#btn-easy-focus-edit")?.addEventListener("click", () => navigateTo("home", { easyPicker: true }));
+  bar.querySelector("#btn-easy-focus-off")?.addEventListener("click", () => {
+    saveEasyState(getAccessState().email || "me", { ...focus.state, enabled: false, lastPromptAt: Date.now() }, focus.allowedIds);
+    navigateTo("home");
+  });
 }
 
 const DEV_ONLY_TOOLS = new Set(["settings", "features", "access", "dev-studio"]);
@@ -442,6 +480,18 @@ async function togglePin(toolId) {
 }
 
 function restoreMainDock() {
+  const focus = easyFocus();
+  if (focus.ids.length) {
+    const tools = allTools().filter((t) => focus.set.has(t.id));
+    const items = [
+      ...(tools.length > 1 ? [{ id: "home", label: "أدواتي", icon: "sparkles", onClick: () => navigateTo("home") }] : []),
+      ...tools.map((t) => ({ id: t.id, label: t.label, icon: t.icon, onClick: () => navigateTo(t.id) }))
+    ];
+    renderMorphingDock(items, { activeId: activeSubtabId, mode: "main" });
+    renderEasyFocusBar();
+    return;
+  }
+  document.getElementById("easy-focus-bar")?.classList.add("hidden");
   const groups = getAllowedGroups();
   renderMorphingDock(
     groups.map((g) => ({
@@ -500,6 +550,16 @@ export async function navigateTo(targetId, ctx = {}) {
     return;
   }
 
+  const focus = easyFocus();
+  if (focus.ids.length && targetId !== "home") {
+    const asGroup = DOCK_GROUPS.find((g) => g.id === targetId);
+    if (asGroup) {
+      const first = asGroup.subtabs.find((st) => focus.set.has(st.id));
+      targetId = first ? first.id : "home";
+    } else if (!focus.set.has(targetId)) {
+      targetId = "home";
+    }
+  }
   const groups = getAllowedGroups();
   let targetGroup = groups.find((g) => g.id === targetId);
   let targetSubtab = null;
@@ -655,14 +715,16 @@ function syncKontrolSearchControlsUI(counts = null) {
     section: "أقسام الكنترول",
     record: "سجلات الدار"
   };
+  const focus = easyFocus();
+  const inFocus = (...routes) => !focus.ids.length || routes.some((r) => focus.set.has(r));
   const allowedByType = {
     all: true,
-    book: can("books"),
-    author: can("authors") || can("books"),
-    order: can("orders"),
-    customer: can("orders") || can("subscriptions") || isAdminOrDev(),
-    suborder: can("subscriptions"),
-    distribution: can("events"),
+    book: can("books") && inFocus("books"),
+    author: (can("authors") || can("books")) && inFocus("authors"),
+    order: can("orders") && inFocus("orders"),
+    customer: (can("orders") || can("subscriptions") || isAdminOrDev()) && inFocus("orders", "subscriptions"),
+    suborder: can("subscriptions") && inFocus("subscriptions"),
+    distribution: can("events") && inFocus("distribution"),
     section: true,
     record: true
   };
@@ -740,18 +802,20 @@ async function ensureSearchIndex({ force = false } = {}) {
     /* بلا حدّ عددي: كل سجلات المجموعات المسموحة لهذا المستخدم،
      * والممنوعة لا تُطلب من الخادم أصلًا. */
     const load = (ok, name) => ok ? getDocs(collection(db, name)).catch((e) => warnLoadFailure(e)) : empty;
+    const focus = easyFocus();
+    const inFocus = (route) => !focus.ids.length || focus.set.has(route);
     const base = [
-      ["books", can("books"), "books"],
-      ["authors", can("authors") || can("books"), "authors"],
-      ["orders", can("orders"), "orders"],
-      ["subOrders", can("subscriptions"), "subscription_orders"],
-      ["subscriptions", can("subscriptions"), "subscriptions"],
-      ["packages", can("subscriptions"), "packages"],
-      ["customers", can("orders") || can("subscriptions") || isAdminOrDev(), "users"],
-      ["distributionPoints", can("events"), "distribution_points"],
-      ["categories", can("books"), "categories"]
+      ["books", can("books") && inFocus("books"), "books"],
+      ["authors", (can("authors") || can("books")) && inFocus("authors"), "authors"],
+      ["orders", can("orders") && inFocus("orders"), "orders"],
+      ["subOrders", can("subscriptions") && inFocus("subscriptions"), "subscription_orders"],
+      ["subscriptions", can("subscriptions") && inFocus("subscriptions"), "subscriptions"],
+      ["packages", can("subscriptions") && inFocus("subscriptions"), "packages"],
+      ["customers", (can("orders") || can("subscriptions") || isAdminOrDev()) && (inFocus("orders") || inFocus("subscriptions")), "users"],
+      ["distributionPoints", can("events") && inFocus("distribution"), "distribution_points"],
+      ["categories", can("books") && inFocus("categories"), "categories"]
     ];
-    const extra = SEARCH_RECORD_SOURCES.map((src) => [src.key, src.gate(), src.collection]);
+    const extra = SEARCH_RECORD_SOURCES.map((src) => [src.key, src.gate() && inFocus(src.route), src.collection]);
     const snaps = await Promise.all([...base, ...extra].map(([, ok, name]) => load(ok, name)));
     [...base, ...extra].forEach(([key], i) => {
       AppStore.cache[key] = snaps[i].docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -871,7 +935,8 @@ function renderSmartSearchResults() {
       for (const st of group.subtabs) {
         let allowed = false;
         try { allowed = st.allowed(); } catch (_) { allowed = false; }
-        if (allowed && quickSections.length < 8) quickSections.push({ ...st, groupLabel: group.label });
+        const focus = easyFocus();
+        if (allowed && (!focus.ids.length || focus.set.has(st.id)) && quickSections.length < 8) quickSections.push({ ...st, groupLabel: group.label });
       }
     }
     els.searchResults.innerHTML = `
@@ -952,7 +1017,7 @@ function renderSmartSearchResults() {
     return;
   }
 
-  const pool = [];
+  let pool = [];
 
   (AppStore.cache.books || []).forEach((b) => {
     pool.push({
@@ -1094,6 +1159,8 @@ function renderSmartSearchResults() {
     });
   }
 
+  const focusNow = easyFocus();
+  if (focusNow.ids.length) pool = pool.filter((item) => focusNow.set.has(item.route));
   for (const item of pool) {
     const extra = [];
     for (const [, value] of item.fields || []) {
@@ -1276,6 +1343,10 @@ function renderSmartSearchResults() {
 
 // ربط أحداث الواجهة
 document.getElementById("btn-banner-home")?.addEventListener("click", () => navigateTo("home"));
+window.addEventListener("kontrol-easy-change", () => {
+  searchIndexLoaded = false;
+  restoreMainDock();
+});
 ["btn-kontrol-theme", "btn-kontrol-auth-theme"].forEach((id) => {
   document.getElementById(id)?.addEventListener("click", () => {
     const current = document.documentElement.getAttribute("data-sfq-theme") === "dark" ? "dark" : "light";
@@ -1357,7 +1428,8 @@ function renderKontrolHelp() {
   if (!sheet) return;
   const sections = [];
   for (const group of DOCK_GROUPS) {
-    const items = group.subtabs.filter((st) => { try { return st.allowed(); } catch (_) { return false; } });
+    const focus = easyFocus();
+    const items = group.subtabs.filter((st) => { try { return st.allowed() && (!focus.ids.length || focus.set.has(st.id)); } catch (_) { return false; } });
     if (items.length) sections.push({ label: group.label, items });
   }
   sheet.innerHTML = `
