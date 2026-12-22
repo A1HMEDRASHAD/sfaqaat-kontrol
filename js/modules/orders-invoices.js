@@ -2,6 +2,7 @@ import {
   db,
   collection,
   doc,
+  getDoc,
   getDocs,
   updateDoc,
   deleteDoc,
@@ -60,7 +61,14 @@ function getStatusMeta(key) {
 export async function render(container, ctx = {}) {
   await loadOrders(Boolean(ctx.forceReload));
   if (ctx.statusFilter) state.statusFilter = ctx.statusFilter;
-  if (ctx.focusId) state.selectedId = ctx.focusId;
+  if (ctx.customerQuery) state.search = ctx.customerQuery;
+  if (ctx.focusId) {
+    state.selectedId = ctx.focusId;
+    if (!state.orders.some((o) => o.id === ctx.focusId)) {
+      const snap = await getDoc(doc(db, "orders", ctx.focusId)).catch(() => null);
+      if (snap?.exists()) state.orders = [{ id: snap.id, ...snap.data() }, ...state.orders];
+    }
+  }
 
   if (state.selectedId) {
     const ord = state.orders.find((o) => o.id === state.selectedId);

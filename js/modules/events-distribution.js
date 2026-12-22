@@ -50,6 +50,7 @@ let state = {
 
 export async function render(container, ctx = {}) {
   if (ctx.initialTab) state.tab = ctx.initialTab;
+  if (ctx.focusId) state.selectedId = ctx.focusId;
   if (!isDeveloper() && (state.tab === "settings" || state.tab === "pages")) {
     state.tab = "events";
   }

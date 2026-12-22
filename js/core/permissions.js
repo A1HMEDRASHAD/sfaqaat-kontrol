@@ -155,6 +155,8 @@ export async function resolveAccessForUser(user) {
             role,
             gender: ["male","female"].includes(data.gender) ? data.gender : await employeeGender(email),
             roleLabel: data.jobTitle || ROLE_LABELS[role],
+            pinnedTools: Array.isArray(data.pinnedTools) ? data.pinnedTools : [],
+            pinnedToolsByDev: Array.isArray(data.pinnedToolsByDev) ? data.pinnedToolsByDev : [],
             permissions: sanitizePermissions(permissions)
           };
           return currentAccess;
@@ -307,4 +309,22 @@ export async function logAudit(action, targetType, targetId = "", summary = "") 
   } catch (err) {
     console.warn("Audit log skipped:", err?.message);
   }
+}
+
+/** تثبيت الأدوات: المستخدم يثبّت لنفسه، والمطوّر يثبّت للموظفين. */
+export async function savePinnedTools(emailRaw, ids, { byDev = false } = {}) {
+  const email = normalizeEmail(emailRaw);
+  if (!email) throw new Error("بريد غير صالح.");
+  if (byDev) assertDeveloper();
+  else if (email !== currentAccess.email) throw new Error("التثبيت الشخصي لصاحبه فقط.");
+  const clean = [...new Set((ids || []).map((x) => String(x || "").trim()).filter(Boolean))].slice(0, 12);
+  const field = byDev ? "pinnedToolsByDev" : "pinnedTools";
+  if (email === PRIMARY_DEV_EMAIL) {
+    currentAccess = { ...currentAccess, [field]: clean };
+    return clean;
+  }
+  await setDoc(doc(db, "staff_accounts", email), { [field]: clean, updatedAt: serverTimestamp() }, { merge: true });
+  if (email === currentAccess.email) currentAccess = { ...currentAccess, [field]: clean };
+  if (byDev) await logAudit("pin_tools", "staff", email, `تثبيت أدوات لـ ${email}: ${clean.join(", ") || "لا شيء"}`);
+  return clean;
 }

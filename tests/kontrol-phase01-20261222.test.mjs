@@ -17,8 +17,11 @@ test("المرحلة 1: اليوم يحتاجك وثلاثة أزرار حسب �
   assert.ok(dash.includes("راجع الطلبات") && dash.includes('can("orders")'));
   assert.ok(dash.includes("أرسل إشعارًا") && dash.includes('can("app.notify")'));
   assert.ok(dash.includes('can("support")'));
-  // استوديو المطور للمطور وحده
-  assert.ok(dash.includes("isDeveloper()") && dash.includes("استوديو المطور"));
+  // استوديو المطور للمطور وحده: الأدوات تأتي مصفاة بالصلاحية من app.js
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.ok(dash.includes("ctx.pinnableTools"));
+  assert.ok(app.includes("pinnableTools: allTools().filter((t) => t.allowed)"));
+  assert.ok(app.includes('allowed: () => isDeveloper()'));
   // كبسولات لا يخرج نصها
   assert.ok(dash.includes("text-overflow:ellipsis") && dash.includes("overflow:hidden"));
 });

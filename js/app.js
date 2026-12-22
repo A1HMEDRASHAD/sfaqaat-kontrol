@@ -19,8 +19,11 @@ import {
   setCurrentPhotoURL,
   can,
   isDeveloper,
-  isAdminOrDev
+  isAdminOrDev,
+  getAccessState,
+  savePinnedTools
 } from "./core/permissions.js";
+import { parseKontrolIntent, matchesIntentStatus, mergePinnedTools, sanitizePinIds } from "./core/kontrol-tools.js";
 import {
   AppStore,
   hydrateFromLocalCache,
@@ -411,6 +414,31 @@ function getAllowedGroups() {
     .filter((g) => g.subtabs.length > 0);
 }
 
+const DEV_ONLY_TOOLS = new Set(["settings", "features", "access", "dev-studio"]);
+function allTools() {
+  return DOCK_GROUPS.flatMap((g) => g.subtabs.map((st) => ({
+    id: st.id, label: st.label, icon: st.icon, groupLabel: g.label,
+    allowed: (() => { try { return st.allowed(); } catch (_) { return false; } })()
+  })));
+}
+function myPins() {
+  const access = getAccessState();
+  const allowedIds = allTools().filter((t) => t.allowed).map((t) => t.id);
+  let local = [];
+  try { local = JSON.parse(localStorage.getItem(`safaqat_kontrol_pins_${access.email || "me"}`) || "[]"); } catch (_) {}
+  return mergePinnedTools([...(access.pinnedTools || []), ...local], access.pinnedToolsByDev || [], allowedIds);
+}
+async function togglePin(toolId) {
+  const access = getAccessState();
+  const allowedIds = allTools().filter((t) => t.allowed).map((t) => t.id);
+  const current = myPins();
+  const next = current.includes(toolId) ? current.filter((x) => x !== toolId) : [...current, toolId];
+  const clean = sanitizePinIds(next, allowedIds);
+  try { localStorage.setItem(`safaqat_kontrol_pins_${access.email || "me"}`, JSON.stringify(clean)); } catch (_) {}
+  try { await savePinnedTools(access.email, clean); } catch (_) { /* التثبيت المحلي باقٍ إن رفضت القواعد */ }
+  return clean;
+}
+
 function restoreMainDock() {
   const groups = getAllowedGroups();
   renderMorphingDock(
@@ -511,6 +539,10 @@ export async function navigateTo(targetId, ctx = {}) {
       ...(targetSubtab.defaultCtx || {}),
       ...ctx,
       navigateTo,
+      pinnableTools: allTools().filter((t) => t.allowed),
+      pinnableToolsAll: allTools().filter((t) => !DEV_ONLY_TOOLS.has(t.id)),
+      myPins: myPins(),
+      togglePin,
       setHeadingActions,
       setContextualDock,
       restoreMainDock
@@ -531,7 +563,7 @@ export async function navigateTo(targetId, ctx = {}) {
 
 const KONTROL_RECENT_SEARCHES_KEY = "safaqat_kontrol_recent_searches";
 const KONTROL_SEARCH_STEP = 24;
-const VALID_KONTROL_FILTERS = new Set(["all", "book", "author", "order", "suborder", "section"]);
+const VALID_KONTROL_FILTERS = new Set(["all", "book", "author", "order", "customer", "suborder", "distribution", "section"]);
 const VALID_KONTROL_SORTS = new Set(["relevance", "title", "title-desc"]);
 
 const searchState = {
@@ -615,7 +647,9 @@ function syncKontrolSearchControlsUI(counts = null) {
     book: "الكتب",
     author: "المؤلفون",
     order: "طلبات المتجر",
+    customer: "العملاء",
     suborder: "الاشتراكات",
+    distribution: "نقاط التوزيع",
     section: "أقسام الكنترول"
   };
   const allowedByType = {
@@ -623,7 +657,9 @@ function syncKontrolSearchControlsUI(counts = null) {
     book: can("books"),
     author: can("authors") || can("books"),
     order: can("orders"),
+    customer: can("orders") || can("subscriptions") || isAdminOrDev(),
     suborder: can("subscriptions"),
+    distribution: can("events"),
     section: true
   };
   if (!allowedByType[searchState.filter]) searchState.filter = "all";
@@ -662,17 +698,29 @@ async function ensureSearchIndex({ force = false } = {}) {
   if (searchIndexLoaded && !force) return;
   searchIndexLoading = true;
   try {
-    const [bSnap, aSnap, oSnap, soSnap] = await Promise.all([
-      can("books") ? getDocs(query(collection(db, "books"), limit(200))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] }),
-      (can("authors") || can("books")) ? getDocs(query(collection(db, "authors"), limit(200))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] }),
-      can("orders") ? getDocs(query(collection(db, "orders"), limit(120))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] }),
-      can("subscriptions") ? getDocs(query(collection(db, "subscription_orders"), limit(120))).catch(() => ({ docs: [] })) : Promise.resolve({ docs: [] })
+    const empty = Promise.resolve({ docs: [] });
+    const load = (ok, name, n) => ok ? getDocs(query(collection(db, name), limit(n))).catch(() => ({ docs: [] })) : empty;
+    const [bSnap, aSnap, oSnap, soSnap, subSnap, pkgSnap, userSnap, distSnap, catSnap] = await Promise.all([
+      load(can("books"), "books", 500),
+      load(can("authors") || can("books"), "authors", 500),
+      load(can("orders"), "orders", 300),
+      load(can("subscriptions"), "subscription_orders", 300),
+      load(can("subscriptions"), "subscriptions", 300),
+      load(can("subscriptions"), "packages", 100),
+      load(can("orders") || can("subscriptions") || isAdminOrDev(), "users", 300),
+      load(can("events"), "distribution_points", 300),
+      load(can("books"), "categories", 200)
     ]);
 
     AppStore.cache.books = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     AppStore.cache.authors = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     AppStore.cache.orders = oSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     AppStore.cache.subOrders = soSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    AppStore.cache.subscriptions = subSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    AppStore.cache.packages = pkgSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    AppStore.cache.customers = userSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    AppStore.cache.distributionPoints = distSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    AppStore.cache.categories = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     searchIndexLoaded = true;
   } finally {
     searchIndexLoading = false;
@@ -794,7 +842,7 @@ function renderSmartSearchResults() {
       <div class="search-empty-panel">
         <div class="search-discover-intro">
           <h2 class="search-discover-title">البحث السريع في الكنترول</h2>
-          <p class="search-hint-line">اكتب حرفين للوصول الفوري إلى الكتب والمؤلفين وطلبات المتجر والاشتراكات وأقسام لوحة التحكم.</p>
+          <p class="search-hint-line">اكتب حرفين للوصول الفوري إلى كل شيء ضمن صلاحيتك: كتب حتى داخل الوصف، مؤلفون، طلبات، عملاء، اشتراكات، نقاط توزيع، أقسام وإعدادات.</p>
         </div>
         ${quickSections.length ? `
           <section class="search-discover-section" aria-label="انتقال سريع للأقسام">
@@ -882,7 +930,8 @@ function renderSmartSearchResults() {
       image: b.coverUrl || "",
       tags: b.tags || [],
       suggestions: [b.title, b.authorName, b.category, b.branchName || b.branch],
-      fields: [["العنوان", b.title, 100], ["المؤلف", b.authorName, 75], ["التصنيف", b.category, 48], ["الفرع", b.branchName || b.branch, 48], ["الوسوم", b.tags || [], 58], ["ISBN", b.isbn, 90]]
+      status: b.status || "", createdAt: b.createdAt,
+      fields: [["العنوان", b.title, 100], ["المؤلف", b.authorName, 75], ["التصنيف", b.category, 48], ["الفرع", b.branchName || b.branch, 48], ["الوسوم", b.tags || [], 58], ["ISBN", b.isbn, 90], ["الوصف", b.description || "", 42], ["النبذة", b.synopsis || b.summary || "", 42]]
     });
   });
 
@@ -893,7 +942,7 @@ function renderSmartSearchResults() {
       subtitle: "مؤلف لدى الدار",
       image: authorAvatarSrc(a),
       suggestions: [a.name],
-      fields: [["الاسم", a.name, 100], ["النبذة", a.bio || "", 30]]
+      fields: [["الاسم", a.name, 100], ["النبذة", a.bio || "", 34], ["الدولة", a.country || "", 30]]
     });
   });
 
@@ -904,7 +953,8 @@ function renderSmartSearchResults() {
       subtitle: `طلب متجر • ${o.customer?.name || o.userEmail || ""}`,
       icon: "shopping-bag",
       suggestions: [code, o.customer?.name],
-      fields: [["رقم الطلب", code, 100], ["العميل", o.customer?.name || "", 70], ["البريد", o.userEmail || "", 60], ["الهاتف", o.customer?.phone || "", 60]]
+      status: o.status || "", createdAt: o.createdAt,
+      fields: [["رقم الطلب", code, 100], ["العميل", o.customer?.name || "", 70], ["البريد", o.userEmail || o.customer?.email || "", 60], ["الهاتف", o.customer?.phone || "", 60], ["المدينة", o.customer?.city || o.shipping?.city || "", 40], ["الكتب", (o.items || []).map((i) => i.title || i.name || "").join(" "), 45]]
     });
   });
 
@@ -915,7 +965,57 @@ function renderSmartSearchResults() {
       subtitle: `طلب اشتراك • ${so.targetEmail || ""}`,
       icon: "crown",
       suggestions: [code, so.customerName],
-      fields: [["رقم التذكرة", code, 100], ["البريد", so.targetEmail || "", 70], ["العميل", so.customerName || "", 60]]
+      status: so.status || "", createdAt: so.createdAt,
+      fields: [["رقم التذكرة", code, 100], ["البريد", so.targetEmail || "", 70], ["العميل", so.customerName || "", 60], ["الباقة", so.packageName || so.planName || "", 55]]
+    });
+  });
+
+  (AppStore.cache.subscriptions || []).forEach((sub) => {
+    pool.push({
+      type: "suborder", route: "subscriptions", id: sub.id, ctx: { initialTab: "active", focusId: sub.id },
+      title: sub.email || sub.id,
+      subtitle: `اشتراك ${sub.status === "active" ? "نشط" : (sub.status || "")} • ${sub.packageName || sub.planName || ""}`,
+      icon: "crown", status: sub.status || "", createdAt: sub.createdAt, updatedAt: sub.updatedAt,
+      suggestions: [sub.email, sub.packageName],
+      fields: [["البريد", sub.email || sub.id, 90], ["الباقة", sub.packageName || sub.planName || "", 60], ["الحالة", sub.status || "", 40]]
+    });
+  });
+  (AppStore.cache.packages || []).forEach((pkg) => {
+    pool.push({
+      type: "suborder", route: "subscriptions", id: pkg.id, ctx: { initialTab: "packages", focusId: pkg.id },
+      title: pkg.name || "باقة", subtitle: "باقة اشتراك", icon: "package",
+      suggestions: [pkg.name],
+      fields: [["اسم الباقة", pkg.name || "", 95], ["الوصف", pkg.description || "", 40]]
+    });
+  });
+  (AppStore.cache.customers || []).forEach((u) => {
+    pool.push({
+      type: "customer", route: can("orders") ? "orders" : "subscriptions", id: u.id,
+      ctx: { customerQuery: u.email || u.displayName || u.name || "" },
+      title: u.displayName || u.name || u.email || "عميل",
+      subtitle: `عميل • ${u.email || ""}`,
+      image: u.photoURL || "", icon: "user-round",
+      suggestions: [u.displayName || u.name, u.email],
+      fields: [["الاسم", u.displayName || u.name || "", 95], ["البريد", u.email || "", 80], ["الهاتف", u.phone || u.phoneNumber || "", 60]]
+    });
+  });
+  (AppStore.cache.distributionPoints || []).forEach((d) => {
+    pool.push({
+      type: "distribution", route: "distribution", id: d.id,
+      ctx: { initialTab: "distribution", focusId: d.id },
+      title: d.name || "نقطة توزيع",
+      subtitle: `نقطة توزيع • ${d.country || ""} ${d.region || ""}`,
+      icon: "store",
+      suggestions: [d.name, d.country],
+      fields: [["الاسم", d.name || "", 100], ["الدولة", d.country || "", 60], ["المنطقة", d.region || "", 55], ["العنوان", d.address || "", 45], ["الهاتف", d.phone || "", 55]]
+    });
+  });
+  (AppStore.cache.categories || []).forEach((c) => {
+    pool.push({
+      type: "section", route: "categories", id: c.id, ctx: { focusId: c.id },
+      title: c.name || c.title || "قسم", subtitle: "قسم في المكتبة", icon: "folder-tree",
+      suggestions: [c.name || c.title],
+      fields: [["القسم", c.name || c.title || "", 90], ["الوصف", c.description || "", 40]]
     });
   });
 
@@ -935,8 +1035,18 @@ function renderSmartSearchResults() {
     }
   }
 
-  const rankedAll = rankSearchItems(pool, rawQ, Math.max(pool.length, 500));
-  const counts = { all: rankedAll.length, book: 0, author: 0, order: 0, suborder: 0, section: 0 };
+  // فهم القصد كنظام SAAD: «طلبات معلقة» نوع وحالة، وباقي الكلام بحث.
+  const intent = parseKontrolIntent(rawQ);
+  const intentQuery = intent.query || rawQ;
+  let rankedAll = intent.query
+    ? rankSearchItems(pool, intentQuery, Math.max(pool.length, 500))
+    : pool.map((item) => ({ item, score: 0, reasons: [] }));
+  if (intent.status) rankedAll = rankedAll.filter(({ item }) => matchesIntentStatus(item, intent.status));
+  if (intent.type && searchState.filter === "all") {
+    const typed = rankedAll.filter(({ item }) => item.type === intent.type);
+    if (typed.length) rankedAll = typed;
+  }
+  const counts = { all: rankedAll.length, book: 0, author: 0, order: 0, suborder: 0, customer: 0, distribution: 0, section: 0 };
   for (const { item } of rankedAll) {
     if (counts[item.type] !== undefined) counts[item.type] += 1;
   }
@@ -966,7 +1076,7 @@ function renderSmartSearchResults() {
     loadMoreBtn.innerHTML = `<span>عرض المزيد (${Math.min(KONTROL_SEARCH_STEP, rem)} من ${rem})</span>`;
   }
 
-  const smartSuggestions = buildSmartSuggestions(pool, rawQ, { limit: 7 });
+  const smartSuggestions = buildSmartSuggestions(pool, intentQuery, { limit: 7 });
   const isMod = searchState.filter !== "all" || searchState.sort !== "relevance";
 
   if (matches.length === 0 && (smartSuggestions.length === 0 || isMod)) {
@@ -1041,7 +1151,9 @@ function renderSmartSearchResults() {
     bodyHtml = `<div class="ss-rows-list">${visibleMatches.map(rowHtml).join("")}</div>`;
   }
 
+  const intentLabels = { book: "الكتب", author: "المؤلفون", order: "الطلبات", suborder: "الاشتراكات", customer: "العملاء", distribution: "نقاط التوزيع", section: "الأقسام", pending: "بانتظار", active: "نشطة", today: "اليوم", expired: "منتهية" };
   els.searchResults.innerHTML = `
+    ${intent.understood.length ? `<div class="ss-terms" aria-label="فهم القصد">${intent.understood.map((u) => `<span class="ss-term"><i data-lucide="sparkles"></i><span class="ss-term-text">${escapeHtml(intentLabels[u] || u)}</span></span>`).join("")}</div>` : ""}
     ${smartSuggestions.length ? `<div class="ss-terms" role="listbox" aria-label="اقتراحات البحث">${smartSuggestions.map((sg) => `
       <button type="button" class="ss-term ss-focusable" data-ss-term="${escapeHtml(sg.text)}">
         <i data-lucide="${sg.kind === "tag" ? "hash" : "search"}"></i>
@@ -1068,7 +1180,7 @@ function renderSmartSearchResults() {
     const go = () => {
       const chosen = visibleMatches[Number(row.getAttribute("data-sr-idx"))]?.item;
       saveKontrolRecentSearch(rawQ);
-      if (chosen) navigateTo(chosen.route, { focusId: chosen.id });
+      if (chosen) navigateTo(chosen.route, { focusId: chosen.id, ...(chosen.ctx || {}) });
     };
     row.addEventListener("click", go);
     row.addEventListener("keydown", (e) => {

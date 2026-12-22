@@ -42,6 +42,8 @@ const NO_COUNT = { value: null, error: false };
 
 export async function render(container, ctx) {
   const { navigateTo, restoreMainDock } = ctx;
+  const tools = ctx.pinnableTools || [];
+  let pins = [...(ctx.myPins || [])];
   restoreMainDock?.();
 
   container.innerHTML = `
@@ -94,6 +96,21 @@ export async function render(container, ctx) {
       .filter-pills-row{flex-wrap:wrap}
       .filter-pills-row .btn{max-width:100%;min-width:0;overflow:hidden}
       .filter-pills-row .btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .quick-rail{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;padding:6px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+      .quick-rail::-webkit-scrollbar{display:none}
+      .quick-tile{position:relative;flex:0 0 92px;width:92px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px 12px;border-radius:22px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer;min-width:0;overflow:hidden}
+      .quick-tile .quick-icon{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
+      .quick-tile .quick-icon svg{width:30px;height:30px}
+      .quick-tile .quick-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:.92rem}
+      .quick-tile .quick-group{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.75rem;opacity:.65}
+      .quick-tile.is-primary{background:var(--brand-600,#9e1b32);color:#fff}
+      .quick-tile.is-primary .quick-icon{background:rgba(255,255,255,.18);color:#fff}
+      .quick-tile.is-dark{background:#241a1d;color:#fff}
+      .quick-tile.is-dark .quick-icon{background:rgba(255,255,255,.14);color:#fff}
+      .pin-btn{position:absolute;top:6px;inset-inline-end:6px;width:30px;height:30px;border-radius:50%;border:0;display:grid;place-items:center;background:transparent;color:inherit;opacity:.45;cursor:pointer}
+      .pin-btn svg{width:16px;height:16px}
+      .pin-btn[aria-pressed="true"]{opacity:1;color:var(--brand-600,#9e1b32)}
+      .quick-tile.is-primary .pin-btn[aria-pressed="true"],.quick-tile.is-dark .pin-btn[aria-pressed="true"]{color:#fff}
     </style>
 
     <section class="glass-card section-card">
@@ -131,46 +148,7 @@ export async function render(container, ctx) {
       </div>` : ""}
     </div>
 
-    <section class="glass-card section-card">
-      <div class="section-header">
-        <h3 class="section-title"><i data-lucide="zap"></i><span>وصول سريع</span></h3>
-      </div>
-      <div class="filter-pills-row">
-        ${can("books") ? `
-          <button type="button" class="btn btn-primary btn-sm" data-go="books">
-            <i data-lucide="book-plus"></i><span>الكتب والإكسسوارات</span>
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" data-go="categories">
-            <i data-lucide="folder-tree"></i><span>الأقسام والفروع</span>
-          </button>
-        ` : ""}
-        ${can("authors") ? `
-          <button type="button" class="btn btn-ghost btn-sm" data-go="authors">
-            <i data-lucide="feather"></i><span>المؤلفون</span>
-          </button>
-        ` : ""}
-        ${can("orders") ? `
-          <button type="button" class="btn btn-ghost btn-sm" data-go="orders">
-            <i data-lucide="receipt"></i><span>الطلبات والفواتير</span>
-          </button>
-        ` : ""}
-        ${can("subscriptions") ? `
-          <button type="button" class="btn btn-ghost btn-sm" data-go="subscriptions">
-            <i data-lucide="crown"></i><span>الاشتراكات والبنوك</span>
-          </button>
-        ` : ""}
-        ${can("coupons") ? `
-          <button type="button" class="btn btn-ghost btn-sm" data-go="coupons">
-            <i data-lucide="ticket-percent"></i><span>الكوبونات والباكجات</span>
-          </button>
-        ` : ""}
-        ${isDeveloper() ? `
-          <button type="button" class="btn btn-dark btn-sm" data-go="dev-studio">
-            <i data-lucide="cpu"></i><span>استوديو المطور</span>
-          </button>
-        ` : ""}
-      </div>
-    </section>
+    <section class="glass-card section-card" id="quick-access-section"></section>
 
     ${can("orders") ? `
       <section>
@@ -216,7 +194,40 @@ export async function render(container, ctx) {
     ` : ""}
   `;
 
-  container.querySelectorAll("[data-go]").forEach((el) => {
+  const tileHtml = (t) => `
+    <div class="quick-tile ${t.id === "books" ? "is-primary" : t.id === "dev-studio" ? "is-dark" : ""}" role="button" tabindex="0" data-go="${escapeHtml(t.id)}" aria-label="${escapeHtml(t.label)}">
+      <button type="button" class="pin-btn" data-pin="${escapeHtml(t.id)}" aria-pressed="${pins.includes(t.id)}" aria-label="${pins.includes(t.id) ? "إلغاء تثبيت" : "تثبيت"} ${escapeHtml(t.label)}" title="${pins.includes(t.id) ? "إلغاء التثبيت" : "تثبيت في رئيسيتك"}"><i data-lucide="pin"></i></button>
+      <span class="quick-icon"><i data-lucide="${escapeHtml(t.icon || "layers")}"></i></span>
+      <span class="quick-label">${escapeHtml(t.label)}</span>
+      <span class="quick-group">${escapeHtml(t.groupLabel || "")}</span>
+    </div>`;
+  const renderQuick = () => {
+    const box = container.querySelector("#quick-access-section");
+    if (!box) return;
+    const pinned = pins.map((id) => tools.find((t) => t.id === id)).filter(Boolean);
+    box.innerHTML = `
+      ${pinned.length ? `
+        <div class="section-header"><h3 class="section-title"><i data-lucide="pin"></i><span>المثبتة</span></h3></div>
+        <div class="quick-rail" aria-label="أدواتي المثبتة">${pinned.map(tileHtml).join("")}</div>` : ""}
+      <div class="section-header"><h3 class="section-title"><i data-lucide="zap"></i><span>وصول سريع</span></h3></div>
+      <div class="quick-rail" aria-label="وصول سريع">${tools.map(tileHtml).join("")}</div>
+      <p style="margin:2px 4px 0;opacity:.65;font-size:.85rem;">مرّر يمينًا ويسارًا، واضغط الدبوس لتثبيت أداة في رئيسيتك.</p>`;
+    box.querySelectorAll("[data-pin]").forEach((btn) => btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      btn.disabled = true;
+      try { pins = await ctx.togglePin(btn.getAttribute("data-pin")); } catch (_) {}
+      renderQuick();
+      refreshIcons(box);
+    }));
+    box.querySelectorAll(".quick-tile[data-go]").forEach((el) => {
+      el.addEventListener("click", () => navigateTo(el.getAttribute("data-go")));
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigateTo(el.getAttribute("data-go")); } });
+    });
+    refreshIcons(box);
+  };
+  renderQuick();
+
+  container.querySelectorAll("[data-go]:not(.quick-tile)").forEach((el) => {
     el.addEventListener("click", () => {
       let extra = {};
       try { extra = JSON.parse(el.getAttribute("data-ctx") || "{}"); } catch { extra = {}; }

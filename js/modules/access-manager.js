@@ -4,7 +4,7 @@ import {
   expandLegacyPermissions, normalizeEmail, adminDefaultPermissions
 } from "../core/catalog.js";
 import {
-  isDeveloper, grantAccess, setAccessActive, revokeAccess, PRIMARY_DEV_EMAIL
+  isDeveloper, grantAccess, setAccessActive, revokeAccess, PRIMARY_DEV_EMAIL, savePinnedTools
 } from "../core/permissions.js";
 import {
   refreshIcons, escapeHtml, showToast, confirmAction, openModal, closeModal
@@ -158,6 +158,14 @@ function openGrantModal(account, container, ctx) {
         <button type="button" class="btn btn-ghost btn-sm" data-template="__none">تصفير الكل</button>
       </div>
       <div id="acc-perms">${permissionGroupsHtml(current)}</div>
+      <p class="form-hint" style="margin:14px 0 8px;">أدوات تثبّتها أنت في رئيسية هذا الموظف (تظهر له ضمن صلاحيته فقط):</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        ${(ctx.pinnableToolsAll || []).map((t) => `
+          <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+            <input type="checkbox" data-pin-tool="${escapeHtml(t.id)}" ${(account?.pinnedToolsByDev || []).includes(t.id) ? "checked" : ""} />
+            <span>${escapeHtml(t.label)}</span>
+          </label>`).join("")}
+      </div>
       ${account ? `
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
           <button type="button" class="btn ${account.active !== false ? "btn-danger" : "btn-primary"} btn-sm" id="btn-acc-toggle-active">
@@ -212,6 +220,8 @@ function openGrantModal(account, container, ctx) {
         gender: document.getElementById("acc-gender").value,
         permissions // خاماً: grantAccess تنقّي وتحفظ false سحباً صريحاً من افتراضي الإدارة
       });
+      const devPins = [...body.querySelectorAll("[data-pin-tool]:checked")].map((cb) => cb.getAttribute("data-pin-tool"));
+      await savePinnedTools(email, devPins, { byDev: true }).catch(() => {});
       closeModal();
       showToast(`حُفظت صلاحيات ${email} (+${diff.added.length} / -${diff.removed.length}).`, "success");
       await render(container, ctx);
