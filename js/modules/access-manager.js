@@ -294,7 +294,7 @@ async function loadFakeUsers(container) {
         <input type="checkbox" data-fake-uid="${escapeHtml(u.uid)}" ${u.cleanupEligible ? "" : "disabled"} />
         <span style="flex:1;min-width:0;"><b class="ltr-text">${escapeHtml(u.email || "")}</b><br>
         <small>${u.verified ? "موثّق" : "غير موثّق"}${u.disposable ? " • نطاق مؤقت" : ""} • ${(u.reasons || []).map(escapeHtml).join("، ") || "بلا إشارات"} • أول ظهور ${escapeHtml(String(u.firstSeen || "").slice(0, 10))}</small></span>
-        <span class="badge ${u.cleanupEligible ? "badge-danger" : "badge-neutral"}">${u.cleanupEligible ? "مؤهل للتنظيف" : "مراقبة"}</span>
+        <span class="badge ${u.cleanupEligible ? "badge-danger" : "badge-neutral"}" style="flex:0 0 auto;">${u.cleanupEligible ? "مؤهل للتنظيف" : "مراقبة"}</span>
       </label>`).join("") +
       `<button type="button" class="btn btn-danger btn-sm" id="btn-cleanup-fake" style="margin-top:10px;">حذف المحدد المؤهل</button>`;
     box.querySelector("#btn-cleanup-fake")?.addEventListener("click", async () => {

@@ -95,4 +95,4 @@ textarea {
 .text-brand { color: var(--brand-500); }
 .text-danger { color: var(--danger); }
 .text-success { color: var(--success); }
-.ltr-text { direction: ltr; unicode-bidi: isolate; }
+.ltr-text { direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; word-break: normal; }

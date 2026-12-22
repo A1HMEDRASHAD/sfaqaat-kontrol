@@ -57,7 +57,10 @@ button,.btn,input,select,textarea{
   border-radius:var(--r-control);min-width:0;max-width:100%;
   height:auto;overflow-wrap:break-word;
 }
-input,select,textarea{width:100%}
+input:not([type="checkbox"]):not([type="radio"]),select,textarea{width:100%}
+/* مربع الاختيار/الراديو لا يبتلع الصف: عرضه الطبيعي فقط، وإلا انضغط
+   النص المجاور (بريد لاتيني) حرفًا حرفًا عموديًا — علة أحمد 2026-12-23 */
+input[type="checkbox"],input[type="radio"]{width:20px;height:20px;flex:0 0 auto;accent-color:var(--brand-500)}
 .chip,.pill-btn,.badge,.tag,.filter-chip{border-radius:var(--r-chip);height:auto;min-width:0}
 
 /* Prominent floating surfaces only: 12-16px */
