@@ -25,7 +25,8 @@ import {
   closeModal,
   confirmAction,
   formatDateArabic,
-  formatCurrency
+  formatCurrency,
+  warnLoadFailure
 } from "../core/ui.js";
 
 const SCOPE_LABELS = COUPON_SCOPES;
@@ -51,10 +52,10 @@ export async function render(container, ctx = {}) {
 
 async function loadData() {
   const [cSnap, bSnap, booksSnap, catSnap] = await Promise.all([
-    getDocs(query(collection(db, "coupons"), limit(200))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "bundles"), limit(200))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "books"), limit(500))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "categories"), limit(200))).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "coupons"), limit(200))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "bundles"), limit(200))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "books"), limit(500))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "categories"), limit(200))).catch((e) => warnLoadFailure(e))
   ]);
 
   state.coupons = cSnap.docs

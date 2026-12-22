@@ -52,7 +52,13 @@ export const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
-getRedirectResult(auth).catch(() => {});
+/* خطأ عودة دخول Google (redirect) لا يُبتلع: يُحفظ ويُبثّ لشاشة الدخول
+   حتى يعرف المستخدم لماذا لم يكتمل دخوله بدل صمت محيّر. */
+getRedirectResult(auth).catch((err) => {
+  const msg = err?.message || "تعذر إتمام تسجيل الدخول عبر Google.";
+  try { window.__kontrolRedirectError = msg; } catch (_) {}
+  try { window.dispatchEvent(new CustomEvent("kontrol-auth-redirect-error", { detail: { message: msg } })); } catch (_) {}
+});
 
 export async function loginWithGoogle() {
   try {

@@ -46,7 +46,8 @@ import {
   confirmAction,
   formatBytes,
   formatDateArabic,
-  runButtonAction
+  runButtonAction,
+  warnLoadFailure
 } from "../core/ui.js";
 import { paymentsTabHtml, bindPaymentsTab } from "./payments-manager.js";
 import { FEATURE_CATALOG } from "../core/catalog.js";
@@ -106,14 +107,14 @@ export async function render(container, ctx = {}) {
 async function loadTabData() {
   if (state.tab === "accounts") {
     const [dSnap, aSnap] = await Promise.all([
-      getDocs(query(collection(db, "dev_accounts"), limit(100))).catch(() => ({ docs: [] })),
-      getDocs(query(collection(db, "admin_accounts"), limit(100))).catch(() => ({ docs: [] }))
+      getDocs(query(collection(db, "dev_accounts"), limit(100))).catch((e) => warnLoadFailure(e)),
+      getDocs(query(collection(db, "admin_accounts"), limit(100))).catch((e) => warnLoadFailure(e))
     ]);
     state.devAccounts = dSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
     state.adminAccounts = aSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
   } else if (state.tab === "storage") {
     const [relSnap, health, statsRes, filesRes] = await Promise.all([
-      getDocs(query(collection(db, "app_releases"), limit(50))).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "app_releases"), limit(50))).catch((e) => warnLoadFailure(e)),
       getBridgeHealth().catch(() => ({ ok: false })),
       getStorageStats().catch(() => null),
       listStorageFiles(state.storagePrefix).catch(() => ({ files: [] }))
@@ -540,9 +541,9 @@ async function buildLiveSitemapXml() {
   const today = new Date().toISOString().slice(0, 10);
 
   const [booksSnap, authorsSnap, catsSnap] = await Promise.all([
-    getDocs(query(collection(db, "books"), limit(1000))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "authors"), limit(500))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "categories"), limit(200))).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "books"), limit(1000))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "authors"), limit(500))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "categories"), limit(200))).catch((e) => warnLoadFailure(e))
   ]);
 
   const books = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((b) => b.published !== false);

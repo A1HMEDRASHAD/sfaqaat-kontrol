@@ -164,7 +164,7 @@ export function moveDockIndicatorTo(btnEl) {
   indicator.classList.add("visible");
 }
 
-window.addEventListener("resize", () => {
+globalThis.window?.addEventListener("resize", () => {
   if (activeDockMode === "main") {
     const activeBtn = document.querySelector("#dock-items-wrap .dock-item.active");
     if (activeBtn) moveDockIndicatorTo(activeBtn);
@@ -280,8 +280,10 @@ export async function runButtonAction(btn, actionFn, options = {}) {
 }
 
 export function showToast(message, type = "info", duration = 3600) {
+  if (typeof document === "undefined") return;
   const container = document.getElementById("toast-container");
   if (!container) return;
+  if (type === "error") type = "danger";
 
   const iconMap = {
     success: "check-circle-2",
@@ -301,6 +303,19 @@ export function showToast(message, type = "info", duration = 3600) {
     toast.style.transition = "opacity 0.24s ease";
     setTimeout(() => toast.remove(), 250);
   }, duration);
+}
+
+/* فشل تحميل بيانات لا يمر صامتاً: قائمة فارغة بسبب خطأ لا تُقرأ «لا يوجد شيء».
+   تنبيه واحد مجمّع كل 10 ثوانٍ حتى لا تغرق الواجهة عند فشل عدة مجموعات معاً،
+   ويعيد لقطة فارغة بنفس هيئة Firestore ليكمل العرض بما وصل. */
+let lastLoadWarnAt = 0;
+export function warnLoadFailure(err) {
+  const now = Date.now();
+  if (now - lastLoadWarnAt > 10000) {
+    lastLoadWarnAt = now;
+    showToast("تعذر تحميل بعض بيانات هذا القسم؛ المعروض قد يكون ناقصاً، حدّث الصفحة أو أعد المحاولة.", "warning", 5200);
+  }
+  return { docs: [], __loadError: err?.message || String(err || "") };
 }
 
 let modalPrevFocus = null;
@@ -568,7 +583,7 @@ export function printInvoiceDocument(html) {
   setTimeout(() => window.print(), 120);
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+globalThis.document?.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-modal-close")?.addEventListener("click", closeModal);
   document.getElementById("modal-backdrop")?.addEventListener("click", (e) => {
     if (e.target === e.currentTarget) closeModal();

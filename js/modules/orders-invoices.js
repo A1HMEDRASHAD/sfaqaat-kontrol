@@ -27,7 +27,8 @@ import {
   normalizeWhatsAppNumber,
   formatDateArabic,
   formatCurrency,
-  printInvoiceDocument
+  printInvoiceDocument,
+  warnLoadFailure
 } from "../core/ui.js";
 
 const STATUS_OPTIONS = [
@@ -100,7 +101,7 @@ async function loadMoreOrders(container, ctx) {
   if (!state.lastDoc) return;
   const snap = await getDocs(
     query(collection(db, "orders"), orderBy("createdAt", "desc"), startAfter(state.lastDoc), limit(PAGE_SIZE))
-  ).catch(() => ({ docs: [] }));
+  ).catch((e) => warnLoadFailure(e));
 
   state.orders = [...state.orders, ...snap.docs.map((d) => ({ id: d.id, ...d.data() }))];
   state.lastDoc = snap.docs[snap.docs.length - 1] || null;

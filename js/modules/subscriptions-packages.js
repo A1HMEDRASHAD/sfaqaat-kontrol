@@ -36,7 +36,8 @@ import {
   formatDateArabic,
   formatCurrency,
   printInvoiceDocument,
-  runButtonAction
+  runButtonAction,
+  warnLoadFailure
 } from "../core/ui.js";
 
 const SUB_ORDER_STATUS = {
@@ -95,10 +96,10 @@ export async function render(container, ctx = {}) {
 async function loadData() {
   const [ordSnap, subSnap, pkgSnap, bankSnap] = await Promise.all([
     getDocs(query(collection(db, "subscription_orders"), orderBy("createdAt", "desc"), limit(200)))
-      .catch(() => getDocs(query(collection(db, "subscription_orders"), limit(200))).catch(() => ({ docs: [] }))),
-    getDocs(query(collection(db, "subscriptions"), limit(300))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "packages"), limit(100))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "payment_methods"), limit(100))).catch(() => ({ docs: [] }))
+      .catch(() => getDocs(query(collection(db, "subscription_orders"), limit(200))).catch((e) => warnLoadFailure(e))),
+    getDocs(query(collection(db, "subscriptions"), limit(300))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "packages"), limit(100))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "payment_methods"), limit(100))).catch((e) => warnLoadFailure(e))
   ]);
 
   state.subOrders = ordSnap.docs

@@ -4,7 +4,7 @@ import {
 import { buildCurrencyRequest, previewSummaryRows, applyConfirmText, ROUNDING_LABELS, SCOPE_LABELS } from "../core/currency.js";
 import { can, logAudit } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
-import { escapeHtml, showToast, confirmAction, refreshIcons } from "../core/ui.js";
+import { escapeHtml, safeNumber, showToast, confirmAction, refreshIcons } from "../core/ui.js";
 
 /**
  * إدارة عملة المتجر الكاملة (أحمد 2026-12-16) بأصناف الكنترول الموجودة فقط.
@@ -60,7 +60,7 @@ function formHtml(cfg, canApply) {
       </div>
       <div class="form-group">
         <label class="form-label">سعر تحويل PayPal (وحدات عملة المتجر مقابل وحدة تحصيل واحدة)</label>
-        <input type="number" step="any" min="0" id="cur-paypal-rate" class="form-control ltr-text" value="${pp.rate ?? ""}" />
+        <input type="number" step="any" min="0" id="cur-paypal-rate" class="form-control ltr-text" value="${pp.rate == null ? "" : safeNumber(pp.rate)}" />
       </div>
       <div class="form-group">
         <label class="form-label">مصدر سعر التحويل</label>
@@ -72,7 +72,7 @@ function formHtml(cfg, canApply) {
       </div>
       <div class="form-group">
         <label class="form-label">رسم الشحن الثابت (بعملة المتجر، 0 = بلا رسم)</label>
-        <input type="number" step="any" min="0" id="cur-shipping" class="form-control ltr-text" value="${cfg.shippingFlat ?? 0}" />
+        <input type="number" step="any" min="0" id="cur-shipping" class="form-control ltr-text" value="${safeNumber(cfg.shippingFlat)}" />
       </div>
       <div class="form-group">
         <label class="form-label">التطبيق الجماعي على الأسعار</label>

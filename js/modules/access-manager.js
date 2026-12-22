@@ -7,7 +7,8 @@ import {
   isDeveloper, grantAccess, setAccessActive, revokeAccess, PRIMARY_DEV_EMAIL, savePinnedTools
 } from "../core/permissions.js";
 import {
-  refreshIcons, escapeHtml, showToast, confirmAction, openModal, closeModal
+  refreshIcons, escapeHtml, showToast, confirmAction, openModal, closeModal,
+  warnLoadFailure
 } from "../core/ui.js";
 import { fetchFakeUsers, cleanupFakeUsers } from "../core/bridge-client.js";
 
@@ -25,7 +26,7 @@ export async function render(container, ctx = {}) {
     refreshIcons(container);
     return;
   }
-  const snap = await getDocs(query(collection(db, "staff_accounts"), limit(200))).catch(() => ({ docs: [] }));
+  const snap = await getDocs(query(collection(db, "staff_accounts"), limit(200))).catch((e) => warnLoadFailure(e));
   state.accounts = snap.docs
     .map((d) => ({ email: d.id, ...d.data() }))
     .filter((a) => a.email !== PRIMARY_DEV_EMAIL)

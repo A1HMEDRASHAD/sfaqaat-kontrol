@@ -23,7 +23,8 @@ import {
   openModal,
   closeModal,
   confirmAction,
-  normalizeWhatsAppNumber
+  normalizeWhatsAppNumber,
+  warnLoadFailure
 } from "../core/ui.js";
 
 const EVENT_TYPES = {
@@ -60,8 +61,8 @@ export async function render(container, ctx = {}) {
 
 async function loadData() {
   const [evSnap, distSnap] = await Promise.all([
-    getDocs(query(collection(db, "events"), limit(200))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "distribution_points"), limit(200))).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "events"), limit(200))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "distribution_points"), limit(200))).catch((e) => warnLoadFailure(e))
   ]);
 
   state.events = evSnap.docs

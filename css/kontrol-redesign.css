@@ -2444,7 +2444,7 @@ button.is-loading {
 .slim-meta .badge,.slim-card .badge{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 12px;border-radius:999px;font-size:.8rem;line-height:1.5}
 .slim-chevron{align-self:center}
 .book-select-box{width:24px;height:24px;flex:0 0 24px;align-self:flex-start;margin-top:4px;accent-color:var(--brand-500,#C4324B)}
-.copy-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;overflow:hidden;padding:4px 10px;border-radius:999px;border:1px solid rgba(196,50,75,.28);background:rgba(196,50,75,.07);color:var(--brand-600,#A3243A);font:inherit;font-size:.76rem;font-weight:700;cursor:pointer;vertical-align:middle}
+.copy-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-height:44px;overflow:hidden;padding:4px 12px;border-radius:999px;border:1px solid rgba(196,50,75,.28);background:rgba(196,50,75,.07);color:var(--brand-600,#A3243A);font:inherit;font-size:.76rem;font-weight:700;cursor:pointer;vertical-align:middle}
 .copy-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .copy-chip svg,.copy-chip i{width:13px;height:13px;flex:0 0 13px}
 .copy-chip:hover{background:rgba(196,50,75,.14)}

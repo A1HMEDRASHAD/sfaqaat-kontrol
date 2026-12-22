@@ -37,7 +37,8 @@ import {
   safeUrl,
   showToast,
   confirmAction,
-  renderMorphingDock
+  renderMorphingDock,
+  warnLoadFailure
 } from "./core/ui.js";
 
 import * as DashboardHome from "./modules/dashboard-home.js";
@@ -708,7 +709,7 @@ async function ensureSearchIndex({ force = false } = {}) {
   searchIndexLoading = true;
   try {
     const empty = Promise.resolve({ docs: [] });
-    const load = (ok, name, n) => ok ? getDocs(query(collection(db, name), limit(n))).catch(() => ({ docs: [] })) : empty;
+    const load = (ok, name, n) => ok ? getDocs(query(collection(db, name), limit(n))).catch((e) => warnLoadFailure(e)) : empty;
     const [bSnap, aSnap, oSnap, soSnap, subSnap, pkgSnap, userSnap, distSnap, catSnap] = await Promise.all([
       load(can("books"), "books", 500),
       load(can("authors") || can("books"), "authors", 500),
@@ -1566,6 +1567,12 @@ document.addEventListener("keydown", (e) => {
     document.getElementById("btn-account-menu")?.focus();
   }
 });
+
+window.addEventListener("kontrol-auth-redirect-error", (e) => {
+  setAuthError(e.detail?.message || "تعذر إتمام تسجيل الدخول عبر Google.");
+  if (els.btnGoogleLogin) els.btnGoogleLogin.disabled = false;
+});
+if (window.__kontrolRedirectError) setAuthError(window.__kontrolRedirectError);
 
 els.btnGoogleLogin?.addEventListener("click", async () => {
   setAuthError("");

@@ -31,7 +31,8 @@ import {
   openModal,
   closeModal,
   confirmAction,
-  formatDateArabic
+  formatDateArabic,
+  warnLoadFailure
 } from "../core/ui.js";
 
 // شارة التوثيق الصارمة: isVerified===true وبريد مرتبط معاً؛ أي شرط ناقص = لا شارة
@@ -280,7 +281,7 @@ async function renderAuthorDetailPage(container, au, ctx) {
   const verified = isStrictlyVerifiedAuthor(au);
 
   // جلب مقتطفات الكاتب لإدارتها (إخفاء/إظهار/حذف) بسقف آمن
-  const snipSnap = await getDocs(query(collection(db, "author_snippets"), where("authorId", "==", au.id), limit(100))).catch(() => ({ docs: [] }));
+  const snipSnap = await getDocs(query(collection(db, "author_snippets"), where("authorId", "==", au.id), limit(100))).catch((e) => warnLoadFailure(e));
   const snippets = snipSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));

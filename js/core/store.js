@@ -1,4 +1,7 @@
-import { safeUrl, safeNumber, safeColor } from "./ui.js";
+import { safeUrl, safeNumber, safeColor,
+  warnLoadFailure,
+  showToast
+} from "./ui.js";
 import { fetchFeaturesViaBridge, fetchPublicCurrency } from "./bridge-client.js";
 import { defaultFeatureFlags, normalizeFeatureFlags, DEFAULT_PAYMENT_SETTINGS, sanitizePaymentSettings } from "./catalog.js";
 import {
@@ -159,10 +162,13 @@ export const AppStore = {
   }
 };
 
-function deepMerge(target, source) {
+/* دمج إعدادات قادمة من Firestore/التخزين المحلي: مفاتيح prototype
+   تُسقط دائماً حتى لا تلوث وثيقة فاسدة كائنات الصفحة كلها. */
+export function deepMerge(target, source) {
   if (!source || typeof source !== "object") return target;
   const out = Array.isArray(target) ? [...target] : { ...target };
   for (const [k, v] of Object.entries(source)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
     if (v && typeof v === "object" && !Array.isArray(v) && out[k] && typeof out[k] === "object") {
       out[k] = deepMerge(out[k], v);
     } else if (v !== undefined) {
@@ -335,7 +341,7 @@ export async function savePaymentSettings(partial) {
 
 export async function loadCategoriesAndTags() {
   const [catSnap, tagSnap] = await Promise.all([
-    getDocs(query(collection(db, "categories"), limit(200))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "categories"), limit(200))).catch((e) => warnLoadFailure(e)),
     getDoc(doc(db, "settings", "tags_index")).catch(() => null)
   ]);
 
@@ -356,7 +362,10 @@ export async function registerTagsToIndex(tags = []) {
   await setDoc(doc(db, "settings", "tags_index"), {
     tags: merged,
     updatedAt: serverTimestamp()
-  }, { merge: true }).catch(() => {});
+  }, { merge: true }).catch(() => {
+    // الكتاب نفسه حُفظ قبل هذا؛ فشل فهرس الهاشتاجات يُقال ولا يُبتلع
+    showToast("حُفظ العمل، لكن تحديث فهرس الهاشتاجات تعذر؛ قد لا تظهر الهاشتاجات الجديدة في الاقتراحات.", "warning", 5200);
+  });
 }
 
 export function sanitizeBrandHex(hex, fallback = "#C4324B", darkFallback = "#A3243A") {

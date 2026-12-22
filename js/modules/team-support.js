@@ -27,7 +27,8 @@ import {
   safeNumber,
   showToast,
   confirmAction,
-  formatDateArabic
+  formatDateArabic,
+  warnLoadFailure
 } from "../core/ui.js";
 
 let state = {
@@ -66,20 +67,20 @@ export async function render(container, ctx = {}) {
 
 async function loadTab() {
   if (state.tab === "staff" && isAdminOrDev()) {
-    const snap = await getDocs(query(collection(db, "staff_accounts"), limit(200))).catch(() => ({ docs: [] }));
+    const snap = await getDocs(query(collection(db, "staff_accounts"), limit(200))).catch((e) => warnLoadFailure(e));
     state.staff = snap.docs.map((d) => ({ email: d.id, ...d.data() }));
   } else if (state.tab === "support" && can("support")) {
     const snap = await getDocs(query(collection(db, "support_tickets"), orderBy("updatedAt", "desc"), limit(150)))
-      .catch(() => getDocs(query(collection(db, "support_tickets"), limit(150))).catch(() => ({ docs: [] })));
+      .catch(() => getDocs(query(collection(db, "support_tickets"), limit(150))).catch((e) => warnLoadFailure(e)));
     state.tickets = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.updatedAt?.seconds || b.createdAt?.seconds || 0) - (a.updatedAt?.seconds || a.createdAt?.seconds || 0));
   } else if (state.tab === "reviews" && can("reviews")) {
     const [rSnap, cSnap] = await Promise.all([
       getDocs(query(collection(db, "reviews"), orderBy("createdAt", "desc"), limit(150)))
-        .catch(() => getDocs(query(collection(db, "reviews"), limit(150))).catch(() => ({ docs: [] }))),
+        .catch(() => getDocs(query(collection(db, "reviews"), limit(150))).catch((e) => warnLoadFailure(e))),
       getDocs(query(collection(db, "comments"), orderBy("createdAt", "desc"), limit(150)))
-        .catch(() => getDocs(query(collection(db, "comments"), limit(150))).catch(() => ({ docs: [] })))
+        .catch(() => getDocs(query(collection(db, "comments"), limit(150))).catch((e) => warnLoadFailure(e)))
     ]);
     state.reviews = rSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
     state.comments = cSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
@@ -91,7 +92,7 @@ async function loadTab() {
     const fallbackQ = isDeveloper()
       ? query(collection(db, "audit_logs"), limit(AUDIT_PAGE))
       : query(collection(db, "audit_logs"), where("visibility", "==", "admin"), limit(AUDIT_PAGE));
-    const snap = await getDocs(qLogs).catch(() => getDocs(fallbackQ).catch(() => ({ docs: [] })));
+    const snap = await getDocs(qLogs).catch(() => getDocs(fallbackQ).catch((e) => warnLoadFailure(e)));
     state.logs = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
@@ -106,7 +107,7 @@ async function loadMoreAuditLogs(container, ctx) {
   const qLogs = isDeveloper()
     ? query(collection(db, "audit_logs"), orderBy("createdAt", "desc"), startAfter(state.logsLastDoc), limit(AUDIT_PAGE))
     : query(collection(db, "audit_logs"), where("visibility", "==", "admin"), orderBy("createdAt", "desc"), startAfter(state.logsLastDoc), limit(AUDIT_PAGE));
-  const snap = await getDocs(qLogs).catch(() => ({ docs: [] }));
+  const snap = await getDocs(qLogs).catch((e) => warnLoadFailure(e));
   const more = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   state.logs = [...state.logs, ...more];
   state.logsLastDoc = snap.docs[snap.docs.length - 1] || null;
@@ -278,7 +279,7 @@ function renderTicketsCards() {
 }
 
 async function renderTicketDetail(container, ticket, ctx) {
-  const snap = await getDocs(query(collection(db, "support_tickets", ticket.id, "messages"), limit(200))).catch(() => ({ docs: [] }));
+  const snap = await getDocs(query(collection(db, "support_tickets", ticket.id, "messages"), limit(200))).catch((e) => warnLoadFailure(e));
   const messages = snap.docs.map((d) => d.data()).sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
 
   ctx.setHeadingActions?.("");

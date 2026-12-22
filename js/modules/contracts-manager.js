@@ -10,7 +10,8 @@ import { can, getAccessState, logAudit } from "../core/permissions.js";
 import {
   refreshIcons, escapeHtml, safeUrl, showToast, confirmAction,
   openModal, closeModal, attachSmartSearch, formatDateArabic,
-  bindFormDraft, clearFormDraft
+  bindFormDraft, clearFormDraft,
+  warnLoadFailure
 } from "../core/ui.js";
 
 /**
@@ -30,9 +31,9 @@ export async function render(container, ctx = {}) {
     return;
   }
   const [cSnap, bSnap, aSnap] = await Promise.all([
-    getDocs(query(collection(db, "contracts"), limit(200))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "books"), limit(300))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "authors"), limit(300))).catch(() => ({ docs: [] }))
+    getDocs(query(collection(db, "contracts"), limit(200))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "books"), limit(300))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "authors"), limit(300))).catch((e) => warnLoadFailure(e))
   ]);
   state.contracts = cSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (Number(b.pinned) - Number(a.pinned)) ||

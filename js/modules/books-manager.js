@@ -39,7 +39,8 @@ import {
   bindFormDraft,
   clearFormDraft,
   formatCurrency,
-  formatDateArabic
+  formatDateArabic,
+  warnLoadFailure
 } from "../core/ui.js";
 import {
   ACCESSORY_FILTERS,
@@ -148,8 +149,8 @@ async function loadInitialData(force = false) {
     getDocs(query(collection(db, "books"), orderBy("createdAt", "desc"), limit(PAGE_SIZE))).catch(() =>
       getDocs(query(collection(db, "books"), limit(PAGE_SIZE)))
     ),
-    getDocs(query(collection(db, "authors"), limit(300))).catch(() => ({ docs: [] })),
-    getDocs(query(collection(db, "accessories"), limit(200))).catch(() => ({ docs: [] })),
+    getDocs(query(collection(db, "authors"), limit(300))).catch((e) => warnLoadFailure(e)),
+    getDocs(query(collection(db, "accessories"), limit(200))).catch((e) => warnLoadFailure(e)),
     fetchAuthorsPrivateViaBridge().catch(() => ({}))
   ]);
 
@@ -177,7 +178,7 @@ async function loadMoreBooks(container, ctx) {
   if (!state.lastBookDoc) return;
   const snap = await getDocs(
     query(collection(db, "books"), orderBy("createdAt", "desc"), startAfter(state.lastBookDoc), limit(PAGE_SIZE))
-  ).catch(() => ({ docs: [] }));
+  ).catch((e) => warnLoadFailure(e));
 
   const more = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   state.books = [...state.books, ...more];

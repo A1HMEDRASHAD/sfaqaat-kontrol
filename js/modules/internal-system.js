@@ -19,7 +19,8 @@ import { can, isDeveloper, getAccessState, logAudit } from "../core/permissions.
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons, escapeHtml, safeNumber, showToast, confirmAction,
-  openModal, closeModal, formatDateArabic, runButtonAction
+  openModal, closeModal, formatDateArabic, runButtonAction,
+  warnLoadFailure
 } from "../core/ui.js";
 
 /**
@@ -70,9 +71,9 @@ export async function render(container, ctx = {}) {
 async function loadTab() {
   if (state.tab === "inventory") {
     const [bSnap, iSnap, mSnap] = await Promise.all([
-      getDocs(query(collection(db, "books"), limit(300))).catch(() => ({ docs: [] })),
-      getDocs(query(collection(db, "inventory_items"), limit(500))).catch(() => ({ docs: [] })),
-      getDocs(query(collection(db, "stock_movements"), limit(200))).catch(() => ({ docs: [] }))
+      getDocs(query(collection(db, "books"), limit(300))).catch((e) => warnLoadFailure(e)),
+      getDocs(query(collection(db, "inventory_items"), limit(500))).catch((e) => warnLoadFailure(e)),
+      getDocs(query(collection(db, "stock_movements"), limit(200))).catch((e) => warnLoadFailure(e))
     ]);
     state.books = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     state.items = iSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -80,12 +81,12 @@ async function loadTab() {
       .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   } else if (state.tab === "accounting") {
     const [aSnap, eSnap, pSnap, bSnap, oSnap] = await Promise.all([
-      getDocs(query(collection(db, "accounting_accounts"), limit(200))).catch(() => ({ docs: [] })),
-      getDocs(query(collection(db, "accounting_entries"), limit(500))).catch(() => ({ docs: [] })),
-      getDocs(query(collection(db, "accounting_periods"), limit(120))).catch(() => ({ docs: [] })),
-      getDocs(query(collection(db, "books"), limit(300))).catch(() => ({ docs: [] })),
+      getDocs(query(collection(db, "accounting_accounts"), limit(200))).catch((e) => warnLoadFailure(e)),
+      getDocs(query(collection(db, "accounting_entries"), limit(500))).catch((e) => warnLoadFailure(e)),
+      getDocs(query(collection(db, "accounting_periods"), limit(120))).catch((e) => warnLoadFailure(e)),
+      getDocs(query(collection(db, "books"), limit(300))).catch((e) => warnLoadFailure(e)),
       can("orders.view")
-        ? getDocs(query(collection(db, "orders"), limit(200))).catch(() => ({ docs: [] }))
+        ? getDocs(query(collection(db, "orders"), limit(200))).catch((e) => warnLoadFailure(e))
         : Promise.resolve({ docs: [] })
     ]);
     state.accounts = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -99,7 +100,7 @@ async function loadTab() {
   } else if (state.tab === "reports") {
     await loadReports();
   } else if (state.tab === "employees") {
-    const snap = await getDocs(query(collection(db, "employees"), limit(300))).catch(() => ({ docs: [] }));
+    const snap = await getDocs(query(collection(db, "employees"), limit(300))).catch((e) => warnLoadFailure(e));
     state.employees = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
   }
@@ -1030,7 +1031,7 @@ function openEmployeeModal(emp, container, ctx) {
 
   document.getElementById("btn-emp-salaries")?.addEventListener("click", async () => {
     const snap = await getDocs(query(collection(db, "salary_payments"),
-      where("employeeId", "==", emp.id), limit(60))).catch(() => ({ docs: [] }));
+      where("employeeId", "==", emp.id), limit(60))).catch((e) => warnLoadFailure(e));
     const pays = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => String(b.period || "").localeCompare(String(a.period || "")));
     openModal({
@@ -1121,7 +1122,7 @@ function openEmployeeModal(emp, container, ctx) {
           const actor = getAccessState();
           const payId = salaryDocId(emp.id, period);
           const legacy = await getDocs(query(collection(db, "salary_payments"),
-            where("employeeId", "==", emp.id), where("period", "==", period), limit(1))).catch(() => ({ docs: [] }));
+            where("employeeId", "==", emp.id), where("period", "==", period), limit(1))).catch((e) => warnLoadFailure(e));
           if (legacy?.docs.length) {
             showToast(`راتب ${emp.name} عن ${period} مسجل أصلاً؛ لا صرف مكرر.`, "warning");
             return false;
@@ -1200,7 +1201,7 @@ async function loadEnterprise() {
   const needEmployees = can("employees.view") || can("attendance.view") || can("tasks.view");
   const grab = async (name, allowed, lim) => allowed
     ? (await getDocs(lim ? query(collection(db, name), limit(lim)) : collection(db, name))
-        .catch(() => ({ docs: [] }))).docs.map((d) => ({ id: d.id, ...d.data() }))
+        .catch((e) => warnLoadFailure(e))).docs.map((d) => ({ id: d.id, ...d.data() }))
     : [];
   const [employees, attendance, leaves, tasks] = await Promise.all([
     grab("employees", needEmployees, 300),
@@ -1505,7 +1506,7 @@ function bindTasks(container, ctx) {
 
 async function loadReports() {
   const grab = async (name, perm, lim = 300) => perm
-    ? (await getDocs(query(collection(db, name), limit(lim))).catch(() => ({ docs: [] }))).docs.map((d) => ({ id: d.id, ...d.data() }))
+    ? (await getDocs(query(collection(db, name), limit(lim))).catch((e) => warnLoadFailure(e))).docs.map((d) => ({ id: d.id, ...d.data() }))
     : [];
   [state.repOrders, state.repSubs, state.repBooks, state.repEntries, state.repItems] = await Promise.all([
     grab("orders", can("orders.view")), grab("subscription_orders", can("subscriptions.view")),

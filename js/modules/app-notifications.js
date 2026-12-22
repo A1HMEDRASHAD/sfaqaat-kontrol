@@ -122,7 +122,7 @@ function logHtml() {
       const meta = appSendStatusMeta(e.status);
       return `<tr>
         <td data-label="التاريخ">${e.createdAt ? formatDateArabic(e.createdAt) : "—"}</td>
-        <td class="cell-primary" data-label="الإشعار">${e.imageUrl ? `<img src="${escapeHtml(e.imageUrl)}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;vertical-align:middle;margin-inline-end:6px;" />` : ""}
+        <td class="cell-primary" data-label="الإشعار">${safeUrl(e.imageUrl) ? `<img src="${escapeHtml(safeUrl(e.imageUrl))}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;vertical-align:middle;margin-inline-end:6px;" />` : ""}
           <strong>${escapeHtml(e.title)}</strong><br><small class="text-muted">${escapeHtml(e.body)}</small>
           ${e.url ? `<br><small dir="ltr">${escapeHtml(e.url)}</small>` : ""}
           ${e.error ? `<br><small style="color:var(--danger);">${escapeHtml(e.error)}</small>` : ""}</td>
