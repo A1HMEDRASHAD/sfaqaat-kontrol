@@ -126,6 +126,7 @@ export const SETTING_ENTRIES = [
   { id: "appearance", label: "المظهر والوضع الليلي", route: "settings-center", icon: "moon", keywords: "مظهر ثيم وضع ليلي داكن فاتح الوان ألوان dark mode" },
   { id: "security", label: "الأمان والتحقق بخطوتين", route: "settings-center", icon: "shield-check", keywords: "امان أمان تحقق بخطوتين مصادقة كلمة مرور بصمة مفتاح مرور totp" },
   { id: "grant-access", label: "منح صلاحية لموظف", route: "access", icon: "user-plus", keywords: "امنح صلاحية موظف بريد اذن سماح دخول كنترول" },
+  { id: "easy-mode", label: "الوضع السهل", route: "home", icon: "sparkles", keywords: "وضع سهل سهولة أزرار كبيرة أدواتي تبسيط كبار السن وصول سريع easy" },
   { id: "pin-tools", label: "تثبيت أدوات للموظفين", route: "access", icon: "pin", keywords: "ثبت ادوات موظف رئيسية مفضلة دبوس تثبيت" },
   { id: "support-tickets", label: "تذاكر الدعم والشكاوى", route: "team", ctx: { initialTab: "support" }, icon: "life-buoy", keywords: "دعم شكوى تذكرة مشكلة عميل رد مساعدة" },
   { id: "reviews", label: "التقييمات والتعليقات", route: "team", icon: "star", keywords: "تقييم نجوم تعليق مراجعة رقابة حذف تعليق" },

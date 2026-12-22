@@ -62,7 +62,7 @@ import * as SettingsCenter from "./modules/settings-center.js";
 import { kontrolFeatureVisible } from "./core/features.js";
 import { uploadToBridge, deleteFromBridge, fetchFeaturesViaBridge } from "./core/bridge-client.js";
 import { normalizeFeatureFlags } from "./core/catalog.js";
-import { normalizeSearchText, rankSearchItems, buildSmartSuggestions } from "./core/search-logic.js";
+import { normalizeSearchText, rankSearchItems, buildSmartSuggestions, deepSearchText } from "./core/search-logic.js";
 import { extractPasteSignals, toLatinDigits } from "./core/paste-recognize.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
@@ -565,7 +565,7 @@ export async function navigateTo(targetId, ctx = {}) {
 
 const KONTROL_RECENT_SEARCHES_KEY = "safaqat_kontrol_recent_searches";
 const KONTROL_SEARCH_STEP = 24;
-const VALID_KONTROL_FILTERS = new Set(["all", "book", "author", "order", "customer", "suborder", "distribution", "section"]);
+const VALID_KONTROL_FILTERS = new Set(["all", "book", "author", "order", "customer", "suborder", "distribution", "section", "record"]);
 const VALID_KONTROL_SORTS = new Set(["relevance", "title", "title-desc"]);
 
 const searchState = {
@@ -652,7 +652,8 @@ function syncKontrolSearchControlsUI(counts = null) {
     customer: "العملاء",
     suborder: "الاشتراكات",
     distribution: "نقاط التوزيع",
-    section: "أقسام الكنترول"
+    section: "أقسام الكنترول",
+    record: "سجلات الدار"
   };
   const allowedByType = {
     all: true,
@@ -662,7 +663,8 @@ function syncKontrolSearchControlsUI(counts = null) {
     customer: can("orders") || can("subscriptions") || isAdminOrDev(),
     suborder: can("subscriptions"),
     distribution: can("events"),
-    section: true
+    section: true,
+    record: true
   };
   if (!allowedByType[searchState.filter]) searchState.filter = "all";
 
@@ -708,34 +710,52 @@ function resetKontrolSearchFilters() {
   renderSmartSearchResults();
 }
 
+/* سجلات إضافية من قاعدة البيانات، كل مجموعة بصلاحية قسمها فقط:
+ * ما خارج صلاحية المستخدم لا يُحمَّل أصلًا فلا يظهر ولا يفتح. */
+const SEARCH_RECORD_SOURCES = [
+  { key: "accessories", collection: "accessories", gate: () => can("books"), route: "accessories", icon: "sparkles", label: "إكسسوار", titleKeys: ["title", "name"] },
+  { key: "contracts", collection: "contracts", gate: () => can("contracts.view"), route: "contracts", icon: "file-signature", label: "تعاقد نشر", titleKeys: ["title", "bookTitle", "authorName", "name"] },
+  { key: "coupons", collection: "coupons", gate: () => can("coupons"), route: "coupons", icon: "ticket-percent", label: "كوبون خصم", titleKeys: ["code", "title", "name"] },
+  { key: "bundles", collection: "bundles", gate: () => can("coupons"), route: "coupons", icon: "package", label: "باكج كتب", titleKeys: ["title", "name"] },
+  { key: "events", collection: "events", gate: () => can("events"), route: "events", icon: "calendar-days", label: "فعالية", titleKeys: ["title", "name"] },
+  { key: "quotes", collection: "author_quotes", gate: () => isDeveloper(), route: "settings-center", icon: "quote", label: "عبارة / اقتباس", titleKeys: ["text", "quote", "author"] },
+  { key: "supportTickets", collection: "support_tickets", gate: () => can("support"), route: "team", ctx: { initialTab: "support" }, icon: "life-buoy", label: "تذكرة دعم", titleKeys: ["subject", "title", "email", "name"] },
+  { key: "reviews", collection: "reviews", gate: () => can("reviews"), route: "team", icon: "star", label: "تقييم", titleKeys: ["bookTitle", "userName", "comment", "text"] },
+  { key: "comments", collection: "comments", gate: () => can("reviews"), route: "team", icon: "message-circle", label: "تعليق", titleKeys: ["bookTitle", "userName", "text", "comment"] },
+  { key: "employees", collection: "employees", gate: () => can("employees.view"), route: "internal", icon: "id-card", label: "موظف", titleKeys: ["name", "jobTitle", "email"] },
+  { key: "inventoryItems", collection: "inventory_items", gate: () => can("inventory.view"), route: "internal", icon: "boxes", label: "صنف مخزون", titleKeys: ["title", "name", "bookTitle"] },
+  { key: "tasks", collection: "tasks", gate: () => can("tasks.view"), route: "internal", icon: "list-checks", label: "مهمة فريق", titleKeys: ["title", "name", "description"] },
+  { key: "accountingEntries", collection: "accounting_entries", gate: () => can("accounting.view"), route: "internal", icon: "calculator", label: "قيد محاسبي", titleKeys: ["title", "description", "category", "name"] },
+  { key: "paymentMethods", collection: "payment_methods", gate: () => can("subscriptions"), route: "subscriptions", ctx: { initialTab: "banks" }, icon: "landmark", label: "طريقة دفع / حساب بنكي", titleKeys: ["name", "bankName", "title"] },
+  { key: "staffAccounts", collection: "staff_accounts", gate: () => isDeveloper(), route: "access", icon: "shield-check", label: "حساب صلاحية موظف", titleKeys: ["name", "email", "jobTitle"] },
+  { key: "auditLogs", collection: "audit_logs", gate: () => isAdminOrDev() || can("audit.view"), route: "team", icon: "scroll-text", label: "سجل رقابة", titleKeys: ["action", "actorEmail", "email", "summary"] }
+];
+
 async function ensureSearchIndex({ force = false } = {}) {
   if (searchIndexLoading) return;
   if (searchIndexLoaded && !force) return;
   searchIndexLoading = true;
   try {
     const empty = Promise.resolve({ docs: [] });
-    const load = (ok, name, n) => ok ? getDocs(query(collection(db, name), limit(n))).catch((e) => warnLoadFailure(e)) : empty;
-    const [bSnap, aSnap, oSnap, soSnap, subSnap, pkgSnap, userSnap, distSnap, catSnap] = await Promise.all([
-      load(can("books"), "books", 500),
-      load(can("authors") || can("books"), "authors", 500),
-      load(can("orders"), "orders", 300),
-      load(can("subscriptions"), "subscription_orders", 300),
-      load(can("subscriptions"), "subscriptions", 300),
-      load(can("subscriptions"), "packages", 100),
-      load(can("orders") || can("subscriptions") || isAdminOrDev(), "users", 300),
-      load(can("events"), "distribution_points", 300),
-      load(can("books"), "categories", 200)
-    ]);
-
-    AppStore.cache.books = bSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    AppStore.cache.authors = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    AppStore.cache.orders = oSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    AppStore.cache.subOrders = soSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    AppStore.cache.subscriptions = subSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    AppStore.cache.packages = pkgSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    AppStore.cache.customers = userSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    AppStore.cache.distributionPoints = distSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    AppStore.cache.categories = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    /* بلا حدّ عددي: كل سجلات المجموعات المسموحة لهذا المستخدم،
+     * والممنوعة لا تُطلب من الخادم أصلًا. */
+    const load = (ok, name) => ok ? getDocs(collection(db, name)).catch((e) => warnLoadFailure(e)) : empty;
+    const base = [
+      ["books", can("books"), "books"],
+      ["authors", can("authors") || can("books"), "authors"],
+      ["orders", can("orders"), "orders"],
+      ["subOrders", can("subscriptions"), "subscription_orders"],
+      ["subscriptions", can("subscriptions"), "subscriptions"],
+      ["packages", can("subscriptions"), "packages"],
+      ["customers", can("orders") || can("subscriptions") || isAdminOrDev(), "users"],
+      ["distributionPoints", can("events"), "distribution_points"],
+      ["categories", can("books"), "categories"]
+    ];
+    const extra = SEARCH_RECORD_SOURCES.map((src) => [src.key, src.gate(), src.collection]);
+    const snaps = await Promise.all([...base, ...extra].map(([, ok, name]) => load(ok, name)));
+    [...base, ...extra].forEach(([key], i) => {
+      AppStore.cache[key] = snaps[i].docs.map((d) => ({ id: d.id, ...d.data() }));
+    });
     searchIndexLoaded = true;
   } finally {
     searchIndexLoading = false;
@@ -943,7 +963,7 @@ function renderSmartSearchResults() {
       tags: b.tags || [],
       suggestions: [b.title, b.authorName, b.category, b.branchName || b.branch],
       status: b.status || "", createdAt: b.createdAt,
-      fields: [["العنوان", b.title, 100], ["المؤلف", b.authorName, 75], ["التصنيف", b.category, 48], ["الفرع", b.branchName || b.branch, 48], ["الوسوم", b.tags || [], 58], ["ISBN", b.isbn, 90], ["الوصف", b.description || "", 42], ["النبذة", b.synopsis || b.summary || "", 42]]
+      fields: [["العنوان", b.title, 100], ["المؤلف", b.authorName, 75], ["التصنيف", b.category, 48], ["الفرع", b.branchName || b.branch, 48], ["الوسوم", b.tags || [], 58], ["ISBN", b.isbn, 90], ["الوصف", b.description || "", 42], ["النبذة", b.synopsis || b.summary || "", 42], ["كل الحقول", deepSearchText(b), 26]]
     });
   });
 
@@ -954,7 +974,7 @@ function renderSmartSearchResults() {
       subtitle: "مؤلف لدى الدار",
       image: authorAvatarSrc(a),
       suggestions: [a.name],
-      fields: [["الاسم", a.name, 100], ["النبذة", a.bio || "", 34], ["الدولة", a.country || "", 30]]
+      fields: [["الاسم", a.name, 100], ["النبذة", a.bio || "", 34], ["الدولة", a.country || "", 30], ["كل الحقول", deepSearchText(a), 26]]
     });
   });
 
@@ -966,7 +986,7 @@ function renderSmartSearchResults() {
       icon: "shopping-bag",
       suggestions: [code, o.customer?.name],
       status: o.status || "", createdAt: o.createdAt,
-      fields: [["رقم الطلب", code, 100], ["العميل", o.customer?.name || "", 70], ["البريد", o.userEmail || o.customer?.email || "", 60], ["الهاتف", o.customer?.phone || "", 60], ["المدينة", o.customer?.city || o.shipping?.city || "", 40], ["الكتب", (o.items || []).map((i) => i.title || i.name || "").join(" "), 45]]
+      fields: [["رقم الطلب", code, 100], ["العميل", o.customer?.name || "", 70], ["البريد", o.userEmail || o.customer?.email || "", 60], ["الهاتف", o.customer?.phone || "", 60], ["المدينة", o.customer?.city || o.shipping?.city || "", 40], ["الكتب", (o.items || []).map((i) => i.title || i.name || "").join(" "), 45], ["كل الحقول", deepSearchText(o), 26]]
     });
   });
 
@@ -978,7 +998,7 @@ function renderSmartSearchResults() {
       icon: "crown",
       suggestions: [code, so.customerName],
       status: so.status || "", createdAt: so.createdAt,
-      fields: [["رقم التذكرة", code, 100], ["البريد", so.targetEmail || "", 70], ["العميل", so.customerName || "", 60], ["الباقة", so.packageName || so.planName || "", 55]]
+      fields: [["رقم التذكرة", code, 100], ["البريد", so.targetEmail || "", 70], ["العميل", so.customerName || "", 60], ["الباقة", so.packageName || so.planName || "", 55], ["كل الحقول", deepSearchText(so), 26]]
     });
   });
 
@@ -989,7 +1009,7 @@ function renderSmartSearchResults() {
       subtitle: `اشتراك ${sub.status === "active" ? "نشط" : (sub.status || "")} • ${sub.packageName || sub.planName || ""}`,
       icon: "crown", status: sub.status || "", createdAt: sub.createdAt, updatedAt: sub.updatedAt,
       suggestions: [sub.email, sub.packageName],
-      fields: [["البريد", sub.email || sub.id, 90], ["الباقة", sub.packageName || sub.planName || "", 60], ["الحالة", sub.status || "", 40]]
+      fields: [["البريد", sub.email || sub.id, 90], ["الباقة", sub.packageName || sub.planName || "", 60], ["الحالة", sub.status || "", 40], ["كل الحقول", deepSearchText(sub), 26]]
     });
   });
   (AppStore.cache.packages || []).forEach((pkg) => {
@@ -997,7 +1017,7 @@ function renderSmartSearchResults() {
       type: "suborder", route: "subscriptions", id: pkg.id, ctx: { initialTab: "packages", focusId: pkg.id },
       title: pkg.name || "باقة", subtitle: "باقة اشتراك", icon: "package",
       suggestions: [pkg.name],
-      fields: [["اسم الباقة", pkg.name || "", 95], ["الوصف", pkg.description || "", 40]]
+      fields: [["اسم الباقة", pkg.name || "", 95], ["الوصف", pkg.description || "", 40], ["كل الحقول", deepSearchText(pkg), 26]]
     });
   });
   (AppStore.cache.customers || []).forEach((u) => {
@@ -1008,7 +1028,7 @@ function renderSmartSearchResults() {
       subtitle: `عميل • ${u.email || ""}`,
       image: u.photoURL || "", icon: "user-round",
       suggestions: [u.displayName || u.name, u.email],
-      fields: [["الاسم", u.displayName || u.name || "", 95], ["البريد", u.email || "", 80], ["الهاتف", u.phone || u.phoneNumber || "", 60]]
+      fields: [["الاسم", u.displayName || u.name || "", 95], ["البريد", u.email || "", 80], ["الهاتف", u.phone || u.phoneNumber || "", 60], ["كل الحقول", deepSearchText(u), 26]]
     });
   });
   (AppStore.cache.distributionPoints || []).forEach((d) => {
@@ -1019,7 +1039,7 @@ function renderSmartSearchResults() {
       subtitle: `نقطة توزيع • ${d.country || ""} ${d.region || ""}`,
       icon: "store",
       suggestions: [d.name, d.country],
-      fields: [["الاسم", d.name || "", 100], ["الدولة", d.country || "", 60], ["المنطقة", d.region || "", 55], ["العنوان", d.address || "", 45], ["الهاتف", d.phone || "", 55]]
+      fields: [["الاسم", d.name || "", 100], ["الدولة", d.country || "", 60], ["المنطقة", d.region || "", 55], ["العنوان", d.address || "", 45], ["الهاتف", d.phone || "", 55], ["كل الحقول", deepSearchText(d), 26]]
     });
   });
   (AppStore.cache.categories || []).forEach((c) => {
@@ -1027,9 +1047,24 @@ function renderSmartSearchResults() {
       type: "section", route: "categories", id: c.id, ctx: { focusId: c.id },
       title: c.name || c.title || "قسم", subtitle: "قسم في المكتبة", icon: "folder-tree",
       suggestions: [c.name || c.title],
-      fields: [["القسم", c.name || c.title || "", 90], ["الوصف", c.description || "", 40]]
+      fields: [["القسم", c.name || c.title || "", 90], ["الوصف", c.description || "", 40], ["كل الحقول", deepSearchText(c), 26]]
     });
   });
+
+  // سجلات باقي قاعدة البيانات (المحمّلة بصلاحيتها فقط) بكل حقولها
+  for (const src of SEARCH_RECORD_SOURCES) {
+    if (!src.gate()) continue;
+    for (const rec of AppStore.cache[src.key] || []) {
+      const title = src.titleKeys.map((k) => rec[k]).find((v) => typeof v === "string" && v.trim()) || src.label;
+      pool.push({
+        type: "record", route: src.route, id: rec.id, ctx: { ...(src.ctx || {}), focusId: rec.id },
+        title: String(title).slice(0, 90), subtitle: src.label, icon: src.icon, copyValue: rec.id,
+        suggestions: [String(title).slice(0, 60)],
+        status: rec.status || "", createdAt: rec.createdAt, updatedAt: rec.updatedAt,
+        fields: [["العنوان", String(title), 95], ["النوع", src.label, 50], ["كل الحقول", deepSearchText(rec), 30]]
+      });
+    }
+  }
 
   // أقسام الكنترول نفسها قابلة للبحث بحسب صلاحية المستخدم
   for (const group of DOCK_GROUPS) {
@@ -1059,6 +1094,17 @@ function renderSmartSearchResults() {
     });
   }
 
+  for (const item of pool) {
+    const extra = [];
+    for (const [, value] of item.fields || []) {
+      for (const v of Array.isArray(value) ? value : [value]) {
+        const t = String(v || "").trim();
+        if (t.length >= 2 && t.length <= 48 && !t.includes("  ")) extra.push(t);
+      }
+    }
+    item.suggestions = [...new Set([...(item.suggestions || []), ...extra])].slice(0, 14);
+  }
+
   // فهم القصد كنظام SAAD: «طلبات معلقة» نوع وحالة، وباقي الكلام بحث.
   const intent = parseKontrolIntent(stripFillerWords(rawQ) || rawQ);
   const intentQuery = intent.query || rawQ;
@@ -1070,7 +1116,7 @@ function renderSmartSearchResults() {
     const typed = rankedAll.filter(({ item }) => item.type === intent.type);
     if (typed.length) rankedAll = typed;
   }
-  const counts = { all: rankedAll.length, book: 0, author: 0, order: 0, suborder: 0, customer: 0, distribution: 0, section: 0 };
+  const counts = { all: rankedAll.length, book: 0, author: 0, order: 0, suborder: 0, customer: 0, distribution: 0, section: 0, record: 0 };
   for (const { item } of rankedAll) {
     if (counts[item.type] !== undefined) counts[item.type] += 1;
   }
@@ -1135,7 +1181,7 @@ function renderSmartSearchResults() {
     }
     return escapeHtml(t);
   };
-  const TYPE_PATH = { book: "المحتوى › الكتب", author: "المحتوى › المؤلفون", order: "المبيعات › الطلبات", suborder: "المبيعات › الاشتراكات", customer: "العملاء", distribution: "التوزيع › نقاط التوزيع", section: "الكنترول › الأقسام والإعدادات" };
+  const TYPE_PATH = { book: "المحتوى › الكتب", author: "المحتوى › المؤلفون", order: "المبيعات › الطلبات", suborder: "المبيعات › الاشتراكات", customer: "العملاء", distribution: "التوزيع › نقاط التوزيع", section: "الكنترول › الأقسام والإعدادات", record: "قاعدة بيانات الدار › سجلات" };
   const rowHtml = ({ item, reasons }) => `
     <div class="smart-item ss-focusable" data-sr-idx="${idxOf(item)}" role="button" tabindex="0">
       ${safeUrl(item.image) ? `<img class="smart-item-thumb" src="${escapeHtml(safeUrl(item.image))}" alt="" width="44" height="44" loading="lazy" decoding="async" />`
@@ -1166,9 +1212,9 @@ function renderSmartSearchResults() {
           <strong>${escapeHtml(item.title)}</strong>
           <small>${escapeHtml(item.subtitle)}</small>
         </button>`).join("")}</div>` : ""}
-      ${["order", "suborder", "customer", "distribution", "section"].map((type) => {
+      ${["order", "suborder", "customer", "distribution", "record", "section"].map((type) => {
         const rows = rest.filter(({ item }) => item.type === type);
-        const label = { order: "طلبات المتجر", suborder: "الاشتراكات والباقات", customer: "العملاء", distribution: "نقاط التوزيع", section: "أقسام وإعدادات الكنترول" }[type];
+        const label = { order: "طلبات المتجر", suborder: "الاشتراكات والباقات", customer: "العملاء", distribution: "نقاط التوزيع", section: "أقسام وإعدادات الكنترول", record: "سجلات الدار" }[type];
         return rows.length ? `<div class="ss-group-label">${label}</div><div class="ss-rows-list">${rows.map(rowHtml).join("")}</div>` : "";
       }).join("")}
     `;
@@ -1190,7 +1236,7 @@ function renderSmartSearchResults() {
     bodyHtml = `<div class="ss-rows-list">${visibleMatches.map(rowHtml).join("")}</div>`;
   }
 
-  const intentLabels = { book: "الكتب", author: "المؤلفون", order: "الطلبات", suborder: "الاشتراكات", customer: "العملاء", distribution: "نقاط التوزيع", section: "الأقسام", pending: "بانتظار", active: "نشطة", today: "اليوم", expired: "منتهية" };
+  const intentLabels = { book: "الكتب", author: "المؤلفون", order: "الطلبات", suborder: "الاشتراكات", customer: "العملاء", distribution: "نقاط التوزيع", section: "الأقسام", record: "السجلات", pending: "بانتظار", active: "نشطة", today: "اليوم", expired: "منتهية" };
   els.searchResults.innerHTML = `
     ${intent.understood.length ? `<div class="ss-terms" aria-label="فهم القصد">${intent.understood.map((u) => `<span class="ss-term"><i data-lucide="sparkles"></i><span class="ss-term-text">${escapeHtml(intentLabels[u] || u)}</span></span>`).join("")}</div>` : ""}
     ${smartSuggestions.length ? `<div class="ss-terms" role="listbox" aria-label="اقتراحات البحث">${smartSuggestions.map((sg) => `

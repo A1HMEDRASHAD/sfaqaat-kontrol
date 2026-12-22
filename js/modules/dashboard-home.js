@@ -9,7 +9,8 @@ import {
   limit
 } from "../core/firebase-client.js";
 import { orderCurrencySymbol } from "../core/currency.js";
-import { can, isDeveloper } from "../core/permissions.js";
+import { can, isDeveloper, getAccessState } from "../core/permissions.js";
+import { readEasyState, saveEasyState, shouldPromptEasy } from "../core/easy-mode.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -42,9 +43,93 @@ const NO_COUNT = { value: null, error: false };
 
 export async function render(container, ctx) {
   const { navigateTo, restoreMainDock } = ctx;
-  const tools = ctx.pinnableTools || [];
+  const tools = (ctx.pinnableTools || []).filter((t) => t.id !== "home");
   let pins = [...(ctx.myPins || [])];
   restoreMainDock?.();
+
+  /* الوضع السهل: أدوات المستخدم المختارة وحدها، أزرار كبيرة بشاشة كاملة */
+  const email = getAccessState().email || "me";
+  const allowedIds = tools.map((t) => t.id);
+  let easy = readEasyState(email, allowedIds);
+  const easyCss = `
+      .easy-wrap{display:flex;flex-direction:column;gap:16px;padding:6px 2px 20px}
+      .easy-head{text-align:center;padding:18px 10px 4px}
+      .easy-head h2{margin:0 0 6px;font-size:1.7rem}
+      .easy-head p{margin:0;opacity:.7}
+      .easy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+      .easy-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:148px;padding:20px 12px;border-radius:26px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);color:inherit;font:inherit;font-size:1.15rem;font-weight:800;cursor:pointer;overflow:hidden;text-align:center}
+      .easy-btn:active{transform:scale(.98)}
+      .easy-btn .easy-icon{display:grid;place-items:center;width:72px;height:72px;border-radius:22px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
+      .easy-btn .easy-icon svg{width:38px;height:38px}
+      .easy-btn.is-primary{background:var(--brand-600,#9e1b32);color:#fff}
+      .easy-btn.is-primary .easy-icon{background:rgba(255,255,255,.18);color:#fff}
+      .easy-btn small{font-weight:500;opacity:.65;font-size:.85rem}
+      .easy-foot{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+      .easy-pick{display:flex;flex-direction:column;gap:10px}
+      .easy-pick-row{display:flex;align-items:center;gap:12px;padding:16px;border-radius:18px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);cursor:pointer;font-size:1.05rem;font-weight:700;overflow:hidden}
+      .easy-pick-row input{width:26px;height:26px;flex:0 0 auto;accent-color:var(--brand-600,#9e1b32)}
+      .easy-pick-row .easy-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32);flex:0 0 auto}
+      .easy-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+      .easy-banner p{flex:1 1 220px;margin:0;min-width:0}
+  `;
+  const renderEasyPicker = () => {
+    container.innerHTML = `<style>${easyCss}</style>
+      <section class="glass-card section-card easy-wrap">
+        <div class="easy-head"><h2>الوضع السهل</h2>
+        <p>اختر الأدوات التي تريدها أمامك. تظهر وحدها أزرارًا كبيرة، وتقدر تغيّرها متى شئت.</p></div>
+        <div class="easy-pick">
+          ${tools.map((t) => `
+            <label class="easy-pick-row">
+              <input type="checkbox" data-easy-tool="${escapeHtml(t.id)}" ${easy.tools.includes(t.id) ? "checked" : ""} />
+              <span class="easy-icon"><i data-lucide="${escapeHtml(t.icon || "layers")}"></i></span>
+              <span>${escapeHtml(t.label)}</span>
+            </label>`).join("")}
+        </div>
+        <div class="easy-foot">
+          <button type="button" class="btn btn-primary big-action" id="btn-easy-save"><i data-lucide="check"></i><span>فعّل الوضع السهل</span></button>
+          <button type="button" class="btn btn-ghost big-action" id="btn-easy-cancel"><span>رجوع</span></button>
+        </div>
+      </section>`;
+    refreshIcons(container);
+    container.querySelector("#btn-easy-save")?.addEventListener("click", () => {
+      const chosen = [...container.querySelectorAll("[data-easy-tool]:checked")].map((el) => el.getAttribute("data-easy-tool"));
+      easy = saveEasyState(email, { enabled: chosen.length > 0, tools: chosen, lastPromptAt: Date.now() }, allowedIds);
+      render(container, ctx);
+    });
+    container.querySelector("#btn-easy-cancel")?.addEventListener("click", () => render(container, ctx));
+  };
+  if (easy.enabled && easy.tools.length) {
+    const chosen = easy.tools.map((id) => tools.find((t) => t.id === id)).filter(Boolean);
+    container.innerHTML = `<style>${easyCss}</style>
+      <section class="easy-wrap" aria-label="الوضع السهل">
+        <div class="easy-head"><h2>أهلًا بك</h2><p>أدواتك أمامك، اضغط ما تريده.</p></div>
+        <div class="easy-grid">
+          ${chosen.map((t, i) => `
+            <button type="button" class="easy-btn ${i === 0 ? "is-primary" : ""}" data-easy-go="${escapeHtml(t.id)}">
+              <span class="easy-icon"><i data-lucide="${escapeHtml(t.icon || "layers")}"></i></span>
+              <span>${escapeHtml(t.label)}</span>
+              <small>${escapeHtml(t.groupLabel || "")}</small>
+            </button>`).join("")}
+        </div>
+        <div class="easy-foot">
+          <button type="button" class="btn btn-ghost big-action" id="btn-easy-edit"><i data-lucide="pencil"></i><span>غيّر أدواتي</span></button>
+          <button type="button" class="btn btn-ghost big-action" id="btn-easy-off"><span>الوضع العادي</span></button>
+        </div>
+      </section>`;
+    refreshIcons(container);
+    container.querySelectorAll("[data-easy-go]").forEach((el) =>
+      el.addEventListener("click", () => navigateTo(el.getAttribute("data-easy-go"))));
+    container.querySelector("#btn-easy-edit")?.addEventListener("click", renderEasyPicker);
+    container.querySelector("#btn-easy-off")?.addEventListener("click", () => {
+      easy = saveEasyState(email, { ...easy, enabled: false, lastPromptAt: Date.now() }, allowedIds);
+      render(container, ctx);
+    });
+    return;
+  }
+  const showEasyPrompt = shouldPromptEasy(easy);
+  if (showEasyPrompt) {
+    easy = saveEasyState(email, { ...easy, lastPromptAt: Date.now() }, allowedIds);
+  }
 
   container.innerHTML = `
     <div class="glass-card section-card">
@@ -110,8 +195,17 @@ export async function render(container, ctx) {
       .pin-btn{position:absolute;top:6px;inset-inline-end:6px;width:30px;height:30px;border-radius:50%;border:0;display:grid;place-items:center;background:transparent;color:inherit;opacity:.45;cursor:pointer}
       .pin-btn svg{width:16px;height:16px}
       .pin-btn[aria-pressed="true"]{opacity:1;color:var(--brand-600,#9e1b32)}
+      .easy-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+      .easy-banner p{flex:1 1 220px;margin:0;min-width:0}
       .quick-tile.is-primary .pin-btn[aria-pressed="true"],.quick-tile.is-dark .pin-btn[aria-pressed="true"]{color:#fff}
     </style>
+
+    ${showEasyPrompt ? `
+    <section class="glass-card section-card easy-banner" aria-label="تنبيه الوضع السهل">
+      <p><strong>فعّل الوضع السهل</strong> لتسهيل الأمور: أدواتك التي تختارها وحدها، أزرار كبيرة واضحة.</p>
+      <button type="button" class="btn btn-primary" id="btn-easy-activate"><i data-lucide="sparkles"></i><span>فعّله الآن</span></button>
+      <button type="button" class="btn btn-ghost" id="btn-easy-dismiss" aria-label="إغلاق التنبيه"><i data-lucide="x"></i></button>
+    </section>` : ""}
 
     <section class="glass-card section-card">
       <div class="section-header">
@@ -211,12 +305,18 @@ export async function render(container, ctx) {
         <div class="quick-rail" aria-label="أدواتي المثبتة">${pinned.map(tileHtml).join("")}</div>` : ""}
       <div class="section-header"><h3 class="section-title"><i data-lucide="zap"></i><span>وصول سريع</span></h3></div>
       <div class="quick-rail" aria-label="وصول سريع">${tools.map(tileHtml).join("")}</div>
-      <p style="margin:2px 4px 0;opacity:.65;font-size:.85rem;">مرّر يمينًا ويسارًا، واضغط الدبوس لتثبيت أداة في رئيسيتك.</p>`;
+      <p style="margin:2px 4px 0;opacity:.65;font-size:.85rem;">مرّر يمينًا ويسارًا، واضغط الدبوس لتثبيت أداة في رئيسيتك.</p>
+      <button type="button" class="btn btn-ghost" id="btn-easy-open" style="margin-top:10px;"><i data-lucide="sparkles"></i><span>الوضع السهل: أدواتي أزرارًا كبيرة</span></button>`;
+    box.querySelector("#btn-easy-open")?.addEventListener("click", renderEasyPicker);
     box.querySelectorAll("[data-pin]").forEach((btn) => btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       btn.disabled = true;
       try { pins = await ctx.togglePin(btn.getAttribute("data-pin")); } catch (_) {}
       renderQuick();
+  container.querySelector("#btn-easy-activate")?.addEventListener("click", renderEasyPicker);
+  container.querySelector("#btn-easy-dismiss")?.addEventListener("click", (e) => {
+    e.currentTarget.closest(".easy-banner")?.remove();
+  });
       refreshIcons(box);
     }));
     box.querySelectorAll(".quick-tile[data-go]").forEach((el) => {
