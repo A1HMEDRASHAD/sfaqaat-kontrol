@@ -138,6 +138,7 @@ export async function render(container, ctx = {}) {
   }
 
   renderCurrent(container, ctx);
+  if (ctx.openAdd && can("books.create")) openBookWizardModal(null, container, ctx);
 }
 
 async function loadInitialData(force = false) {

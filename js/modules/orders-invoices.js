@@ -59,6 +59,7 @@ function getStatusMeta(key) {
 
 export async function render(container, ctx = {}) {
   await loadOrders(Boolean(ctx.forceReload));
+  if (ctx.statusFilter) state.statusFilter = ctx.statusFilter;
   if (ctx.focusId) state.selectedId = ctx.focusId;
 
   if (state.selectedId) {

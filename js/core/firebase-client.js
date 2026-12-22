@@ -14,6 +14,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getCountFromServer,
   onSnapshot,
   setDoc,
   addDoc,
@@ -76,6 +77,7 @@ export async function getFreshIdToken(forceRefresh = false) {
 }
 
 export {
+  getCountFromServer,
   onAuthStateChanged,
   onSnapshot,
   collection,

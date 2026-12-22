@@ -58,6 +58,7 @@ export async function render(container, ctx = {}) {
     refreshIcons(container);
     return;
   }
+  if (ctx.initialTab && allowed.includes(ctx.initialTab)) state.tab = ctx.initialTab;
   if (!allowed.includes(state.tab)) state.tab = allowed[0];
   await loadTab();
   renderCurrent(container, ctx);
