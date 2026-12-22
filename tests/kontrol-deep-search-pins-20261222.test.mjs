@@ -40,3 +40,21 @@ test("وصول سريع: أيقونات كبيرة على سكة تمرير", ()
   assert.ok(dash.includes("width:56px;height:56px") && dash.includes("width:30px;height:30px"));
   assert.ok(dash.includes("مرّر يمينًا ويسارًا"));
 });
+
+import { TOOL_KEYWORDS, SETTING_ENTRIES, stripFillerWords } from "../js/core/kontrol-tools.js";
+import { rankSearchItems, buildSmartSuggestions } from "../js/core/search-logic.js";
+
+test("كل قسم وأداة لها كلمات مفتاحية ومرادفات وعامية", () => {
+  for (const id of ["books","orders","subscriptions","shipping","coupons","team","internal","access","dev-studio","distribution"]) {
+    assert.ok((TOOL_KEYWORDS[id] || "").split(" ").length >= 12, id);
+  }
+  assert.ok(SETTING_ENTRIES.length >= 30);
+  assert.ok(SETTING_ENTRIES.every((e) => e.keywords.split(" ").length >= 5 && e.route && e.label));
+  assert.equal(stripFillerWords("عايز أشوف الطلبات"), "الطلبات");
+  assert.equal(stripFillerWords("اشتي الكتب"), "الكتب");
+  // كلمة عامية تقريبية تصل للأداة الصحيحة، ومقترحات عدة مرتبة
+  const pool = SETTING_ENTRIES.map((e) => ({ type: "section", title: e.label, suggestions: [e.label], fields: [["الأداة", e.label, 98], ["كلمات", e.keywords, 78]] }));
+  assert.equal(rankSearchItems(pool, "رواتب", 5)[0].item.title, "الرواتب والحضور");
+  assert.equal(rankSearchItems(pool, "كوبون", 5)[0].item.title, "إنشاء كوبون خصم");
+  assert.ok(buildSmartSuggestions(pool, "اشترا", { limit: 10 }).length >= 2);
+});

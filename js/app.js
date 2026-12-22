@@ -23,7 +23,7 @@ import {
   getAccessState,
   savePinnedTools
 } from "./core/permissions.js";
-import { parseKontrolIntent, matchesIntentStatus, mergePinnedTools, sanitizePinIds } from "./core/kontrol-tools.js";
+import { parseKontrolIntent, matchesIntentStatus, mergePinnedTools, sanitizePinIds, TOOL_KEYWORDS, SETTING_ENTRIES, stripFillerWords } from "./core/kontrol-tools.js";
 import {
   AppStore,
   hydrateFromLocalCache,
@@ -1029,14 +1029,26 @@ function renderSmartSearchResults() {
         type: "section", route: st.id, id: st.id, title: st.label,
         subtitle: `${group.label} • ${st.subtitle || ""}`,
         icon: st.icon,
-        suggestions: [st.label],
-        fields: [["القسم", st.label, 95], ["الوصف", `${group.label} ${st.subtitle || ""}`, 45]]
+        suggestions: [st.label, ...(TOOL_KEYWORDS[st.id] || "").split(" ").slice(0, 6)],
+        fields: [["القسم", st.label, 95], ["الوصف", `${group.label} ${st.subtitle || ""}`, 45], ["كلمات مفتاحية", TOOL_KEYWORDS[st.id] || "", 70]]
       });
     }
   }
 
+  // كل إعداد وأداة منفردة بكلماتها ومرادفاتها وعاميتها، ضمن صلاحية قسمها فقط
+  const allowedRoutes = new Set(pool.filter((x) => x.type === "section").map((x) => x.route));
+  for (const entry of SETTING_ENTRIES) {
+    if (!allowedRoutes.has(entry.route)) continue;
+    pool.push({
+      type: "section", route: entry.route, id: entry.id, ctx: entry.ctx || {},
+      title: entry.label, subtitle: "إعداد / أداة في الكنترول", icon: entry.icon,
+      suggestions: [entry.label, ...entry.keywords.split(" ").slice(0, 5)],
+      fields: [["الأداة", entry.label, 98], ["كلمات مفتاحية", entry.keywords, 78]]
+    });
+  }
+
   // فهم القصد كنظام SAAD: «طلبات معلقة» نوع وحالة، وباقي الكلام بحث.
-  const intent = parseKontrolIntent(rawQ);
+  const intent = parseKontrolIntent(stripFillerWords(rawQ) || rawQ);
   const intentQuery = intent.query || rawQ;
   let rankedAll = intent.query
     ? rankSearchItems(pool, intentQuery, Math.max(pool.length, 500))
@@ -1076,7 +1088,7 @@ function renderSmartSearchResults() {
     loadMoreBtn.innerHTML = `<span>عرض المزيد (${Math.min(KONTROL_SEARCH_STEP, rem)} من ${rem})</span>`;
   }
 
-  const smartSuggestions = buildSmartSuggestions(pool, intentQuery, { limit: 7 });
+  const smartSuggestions = buildSmartSuggestions(pool, intentQuery, { limit: 10 });
   const isMod = searchState.filter !== "all" || searchState.sort !== "relevance";
 
   if (matches.length === 0 && (smartSuggestions.length === 0 || isMod)) {
