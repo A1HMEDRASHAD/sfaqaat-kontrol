@@ -1,0 +1,56 @@
+/* كبسولة الموقع + اختيار APK/ويب + إشعار تحديث نظيف + قفل بصمة + صفحة أمان كاملة */
+.btn-go-store-site{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--sfq-border,rgba(33,20,23,.14));background:var(--sfq-surface,#fff);color:var(--sfq-brand-strong,#A3243A);font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
+.kontrol-apk-choice{position:fixed;inset:0;z-index:100000;display:grid;place-items:end center;padding:16px;background:rgba(20,14,16,.5);backdrop-filter:blur(8px)}
+.kac-card{width:min(460px,100%);background:var(--sfq-surface,#fff);color:var(--sfq-ink,#211417);border-radius:26px;padding:24px;box-shadow:0 24px 60px rgba(20,14,16,.3)}
+.kac-card h3{margin:0 0 8px;font-size:1.25rem}
+.kac-card p{margin:0 0 18px;line-height:1.85;color:var(--sfq-text-secondary,#5E4A4F)}
+.kac-apk{display:block;text-align:center;background:#A3243A;color:#FFF8F4;text-decoration:none;font-weight:800;border-radius:999px;padding:15px 20px;min-height:44px}
+.kac-web{width:100%;margin-top:10px;min-height:44px;border-radius:999px;border:1.5px solid var(--sfq-border,#d8c8cc);background:transparent;color:inherit;font:inherit;font-weight:800;cursor:pointer}
+.kontrol-update-notice{position:fixed;inset-inline:14px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:100001;display:flex;align-items:center;gap:12px;max-width:520px;margin-inline:auto;padding:14px 16px;border-radius:22px;background:rgba(255,252,248,.92);color:#211417;border:1px solid rgba(163,36,58,.22);box-shadow:0 18px 44px rgba(20,14,16,.24);backdrop-filter:blur(14px);transform:translateY(16px);opacity:0;transition:transform .35s ease,opacity .35s ease}
+.kontrol-update-notice.show{transform:none;opacity:1}
+.kun-icon{flex:0 0 42px;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#A3243A;color:#FFF8F4;font-size:22px;font-weight:800}
+.kun-text{flex:1;display:grid;gap:2px;min-width:0}
+.kun-text span{color:#5E4A4F;font-size:.88rem;line-height:1.6}
+.kun-action{min-height:44px;border:0;border-radius:999px;padding:10px 18px;background:#A3243A;color:#FFF8F4;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
+.kun-close{width:44px;height:44px;border:0;border-radius:50%;background:transparent;font-size:22px;cursor:pointer;color:inherit}
+.kontrol-lock-veil{position:fixed;inset:0;z-index:100002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--sfq-bg,#FBF7F2);color:var(--sfq-ink,#211417);text-align:center;padding:24px}
+.klv-btn{width:118px;height:118px;border-radius:50%;border:0;background:rgba(163,36,58,.1);color:#A3243A;display:grid;place-items:center;cursor:pointer;animation:klvPulse 2.2s ease-in-out infinite}
+@keyframes klvPulse{0%,100%{box-shadow:0 0 0 0 rgba(163,36,58,.22)}50%{box-shadow:0 0 0 22px rgba(163,36,58,0)}}
+@media (prefers-reduced-motion:reduce){.klv-btn{animation:none}.kontrol-update-notice{transition:none}}
+
+/* صفحة الأمان والمصادقة — صفحة كاملة لا نافذة منبثقة */
+.kontrol-security-page{position:fixed;inset:0;z-index:99990;overflow-y:auto;background:var(--sfq-bg,#FBF7F2);color:var(--sfq-ink,#211417)}
+.ksp-wrap{max-width:680px;margin-inline:auto;padding:calc(18px + env(safe-area-inset-top,0px)) 18px calc(40px + env(safe-area-inset-bottom,0px))}
+.ksp-head{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.ksp-back{width:48px;height:48px;flex:0 0 48px;border-radius:50%;border:1px solid var(--sfq-border,rgba(33,20,23,.14));background:var(--sfq-surface,#fff);font-size:22px;cursor:pointer;color:inherit}
+.ksp-head h2{margin:0;font-size:1.7rem}
+.ksp-sub{color:var(--sfq-text-secondary,#5E4A4F);line-height:1.85;margin:4px 0 22px}
+.ksp-hero{display:flex;gap:16px;align-items:center;padding:22px;border-radius:26px;background:linear-gradient(135deg,#7A1C2E,#A3243A);color:#FFF8F4;margin-bottom:18px}
+.ksp-hero .ksp-shield{flex:0 0 64px;width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:rgba(255,248,244,.16);font-size:30px}
+.ksp-hero strong{font-size:1.15rem}
+.ksp-hero span{display:block;opacity:.88;line-height:1.7;margin-top:4px}
+.ksp-group{margin:22px 0 10px;font-weight:800;color:var(--sfq-brand-strong,#A3243A)}
+.ksp-card{background:var(--sfq-surface,#fff);border:1px solid var(--sfq-border,rgba(33,20,23,.1));border-radius:22px;overflow:hidden}
+.ksp-row{display:flex;align-items:center;gap:14px;padding:18px;border-bottom:1px solid var(--sfq-border,rgba(33,20,23,.08))}
+.ksp-row:last-child{border-bottom:0}
+.ksp-ic{flex:0 0 48px;width:48px;height:48px;border-radius:16px;display:grid;place-items:center;background:rgba(163,36,58,.09);color:#A3243A;font-size:21px}
+.ksp-row .ksp-meta{flex:1;min-width:0}
+.ksp-row b{display:block}
+.ksp-row small{display:block;color:var(--sfq-text-secondary,#5E4A4F);line-height:1.65;margin-top:3px;overflow-wrap:anywhere}
+.ksp-btn{min-height:44px;border-radius:999px;border:1.5px solid var(--sfq-border,#d8c8cc);background:transparent;color:inherit;font:inherit;font-weight:800;padding:10px 18px;cursor:pointer;white-space:nowrap}
+.ksp-btn.primary{background:#A3243A;border-color:#A3243A;color:#FFF8F4}
+.ksp-btn:disabled{opacity:.45;cursor:not-allowed}
+.ksp-switch{position:relative;width:58px;height:34px;flex:0 0 58px;border-radius:999px;border:0;background:#d8c8cc;cursor:pointer;transition:background .25s}
+.ksp-switch::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .25s}
+.ksp-switch[aria-checked="true"]{background:#A3243A}
+.ksp-switch[aria-checked="true"]::after{transform:translateX(-24px)}
+[dir="ltr"] .ksp-switch[aria-checked="true"]::after{transform:translateX(24px)}
+.ksp-input{width:100%;box-sizing:border-box;padding:15px;border-radius:16px;border:1.5px solid var(--sfq-border,#d8c8cc);text-align:center;font-size:20px;letter-spacing:4px;margin:14px 0;background:var(--sfq-surface,#fff);color:inherit}
+.ksp-err{color:#B42318;min-height:1.4em;line-height:1.7}
+.ksp-ok{color:#166534}
+.ksp-codes{dir:ltr;background:rgba(163,36,58,.06);padding:16px;border-radius:16px;line-height:2;text-align:center;font-weight:700}
+.ksp-qr{text-align:center;padding:10px}
+.ksp-secret{dir:ltr;word-break:break-all;background:rgba(163,36,58,.06);padding:14px;border-radius:14px;font-weight:700;text-align:center}
+.ksp-apps{display:grid;gap:8px;margin:12px 0}
+.ksp-apps a{display:block;padding:13px;border:1.5px solid var(--sfq-border,#d8c8cc);border-radius:999px;text-align:center;color:inherit;text-decoration:none;font-weight:700;min-height:44px}
+@media (max-width:560px){.btn-go-store-site span{display:none}.btn-go-store-site{padding:8px 12px}}

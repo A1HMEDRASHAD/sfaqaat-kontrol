@@ -5,7 +5,7 @@
    - خطوط وأيقونات CDN المثبّتة: cache-first حتى تعمل الواجهة offline كاملة.
    - لا يُخزّن أبداً: غير GET، أو طلبات API/Firebase/Google، أو أي طلب بترويسة Authorization.
    - التحديث لا يفرض نفسه: ينتظر رسالة SKIP_WAITING من زر «تحديث» في الصفحة. */
-const VERSION = "20261223p06";
+const VERSION = "20261223p07";
 const SHELL_CACHE = `safaqat-kontrol-shell-${VERSION}`;
 const RUNTIME_CACHE = `safaqat-kontrol-runtime-${VERSION}`;
 const SHELL_ASSETS = [
@@ -22,6 +22,7 @@ const SHELL_ASSETS = [
   "./css/kontrol-redesign.css",
   "./css/smart-banner.css",
   "./css/kontrol-search.css",
+  "./css/kontrol-native.css",
   "./assets/author-default-avatar.svg",
   "./assets/author-default-banner.svg",
   "./js/app.js",
@@ -52,6 +53,7 @@ const SHELL_ASSETS = [
   "./js/quotes-settings.js",
   "./js/smart-banner.js",
   "./js/totp-ui.js",
+  "./js/kontrol-native.js",
   "./js/modules/access-manager.js",
   "./js/modules/app-notifications.js",
   "./js/modules/authors-manager.js",

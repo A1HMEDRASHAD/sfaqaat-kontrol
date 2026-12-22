@@ -61,6 +61,15 @@ getRedirectResult(auth).catch((err) => {
 });
 
 export async function loginWithGoogle() {
+  const nativeAuth = window.Capacitor?.Plugins?.FirebaseAuthentication;
+  if (window.Capacitor?.isNativePlatform?.() && nativeAuth?.signInWithGoogle) {
+    const result = await nativeAuth.signInWithGoogle();
+    const idToken = result?.credential?.idToken;
+    if (!idToken) throw new Error("تعذر إتمام دخول Google في التطبيق.");
+    const { signInWithCredential } = await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js");
+    const cred = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    return cred.user;
+  }
   try {
     const cred = await signInWithPopup(auth, googleProvider);
     return cred.user;
@@ -74,7 +83,13 @@ export async function loginWithGoogle() {
 }
 
 export async function logoutUser() {
+  try { await window.Capacitor?.Plugins?.FirebaseAuthentication?.signOut?.(); } catch {}
   await signOut(auth);
+  // الخروج ينهي البصمة وكل البيانات المحلية — حساب جديد يبدأ نظيفًا
+  try {
+    const { wipeLocalOnLogout } = await import("../kontrol-native.js");
+    await wipeLocalOnLogout();
+  } catch {}
 }
 
 export async function getFreshIdToken(forceRefresh = false) {
