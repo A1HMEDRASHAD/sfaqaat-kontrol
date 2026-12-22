@@ -62,6 +62,7 @@ import { kontrolFeatureVisible } from "./core/features.js";
 import { uploadToBridge, deleteFromBridge, fetchFeaturesViaBridge } from "./core/bridge-client.js";
 import { normalizeFeatureFlags } from "./core/catalog.js";
 import { normalizeSearchText, rankSearchItems, buildSmartSuggestions } from "./core/search-logic.js";
+import { extractPasteSignals, toLatinDigits } from "./core/paste-recognize.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
 hydrateFromLocalCache();
@@ -843,6 +844,7 @@ function renderSmartSearchResults() {
         <div class="search-discover-intro">
           <h2 class="search-discover-title">البحث السريع في الكنترول</h2>
           <p class="search-hint-line">اكتب حرفين للوصول الفوري إلى كل شيء ضمن صلاحيتك: كتب حتى داخل الوصف، مؤلفون، طلبات، عملاء، اشتراكات، نقاط توزيع، أقسام وإعدادات.</p>
+          <p class="search-paste-hint"><i data-lucide="clipboard-paste"></i><span>انسخ رسالة العميل والصقها هنا مباشرة — أو رقم فاتورة أو معرف كتاب أو رابط — وسيتعرف النظام عليها ويفتح بياناتها فورًا.</span></p>
         </div>
         ${quickSections.length ? `
           <section class="search-discover-section" aria-label="انتقال سريع للأقسام">
@@ -924,7 +926,7 @@ function renderSmartSearchResults() {
 
   (AppStore.cache.books || []).forEach((b) => {
     pool.push({
-      type: "book", route: "books", id: b.id,
+      type: "book", route: "books", id: b.id, copyValue: b.isbn || b.id,
       title: b.title || "كتاب",
       subtitle: `كتاب • ${b.authorName || ""} • ${b.category || ""}`,
       image: b.coverUrl || "",
@@ -949,7 +951,7 @@ function renderSmartSearchResults() {
   (AppStore.cache.orders || []).forEach((o) => {
     const code = String(o.orderNumber || o.id.slice(0, 10)).replace(/^#/, "");
     pool.push({
-      type: "order", route: "orders", id: o.id, title: code,
+      type: "order", route: "orders", id: o.id, title: code, copyValue: code,
       subtitle: `طلب متجر • ${o.customer?.name || o.userEmail || ""}`,
       icon: "shopping-bag",
       suggestions: [code, o.customer?.name],
@@ -961,7 +963,7 @@ function renderSmartSearchResults() {
   (AppStore.cache.subOrders || []).forEach((so) => {
     const code = String(so.ticketCode || so.id.slice(0, 10)).replace(/^#/, "");
     pool.push({
-      type: "suborder", route: "subscriptions", id: so.id, title: code,
+      type: "suborder", route: "subscriptions", id: so.id, title: code, copyValue: code,
       subtitle: `طلب اشتراك • ${so.targetEmail || ""}`,
       icon: "crown",
       suggestions: [code, so.customerName],
@@ -990,7 +992,7 @@ function renderSmartSearchResults() {
   });
   (AppStore.cache.customers || []).forEach((u) => {
     pool.push({
-      type: "customer", route: can("orders") ? "orders" : "subscriptions", id: u.id,
+      type: "customer", route: can("orders") ? "orders" : "subscriptions", id: u.id, copyValue: u.email || u.id,
       ctx: { customerQuery: u.email || u.displayName || u.name || "" },
       title: u.displayName || u.name || u.email || "عميل",
       subtitle: `عميل • ${u.email || ""}`,
@@ -1121,6 +1123,7 @@ function renderSmartSearchResults() {
       <div class="smart-item-info">
         <strong>${escapeHtml(item.title)}</strong>
         <small>${escapeHtml(item.subtitle)}${reasons?.length ? ` • طابق: ${escapeHtml(reasons.join("، "))}` : ""}</small>
+        ${item.copyValue ? `<button type="button" class="copy-chip" data-copy-value="${escapeHtml(item.copyValue)}" title="نسخ"><i data-lucide="copy"></i><span dir="ltr">${escapeHtml(item.copyValue)}</span></button>` : ""}
       </div>
       <i data-lucide="arrow-left" class="smart-item-chevron" aria-hidden="true"></i>
     </div>`;
@@ -1280,6 +1283,86 @@ document.getElementById("btn-kontrol-search-share")?.addEventListener("click", a
     }, 350);
   }
 });
+
+/* التعرف على الملصق: رسالة واتساب كاملة / رقم فاتورة / معرف / رابط.
+ * ضمن صلاحية المستخدم فقط لأن الفهرس نفسه لا يُحمّل إلا المسموح. */
+async function recognizePastedText(raw) {
+  const sig = extractPasteSignals(raw);
+  if (!sig.isLongPaste && !sig.codes.length && !sig.urlIds.length) return false;
+  await ensureSearchIndex();
+  const c = AppStore.cache;
+  const norm = (v) => normalizeSearchText(toLatinDigits(String(v || ""))).replace(/\s/g, "");
+  const codeSet = new Set(sig.codes.map(norm));
+  const hits = [];
+  const add = (score, route, id, label, ctx = {}) => hits.push({ score, route, id, label, ctx });
+  for (const o of c.orders || []) {
+    const code = String(o.orderNumber || `SFQ-${o.id.slice(0, 10)}`).replace(/^#/, "");
+    if (codeSet.has(norm(code)) || codeSet.has(norm(o.id)) || sig.urlIds.some((u) => u.id === o.id)) add(100, "orders", o.id, `طلب ${code}`);
+    else if (sig.emails.includes(String(o.userEmail || o.customer?.email || "").toLowerCase())) add(60, "orders", o.id, `طلب ${code}`);
+    else if (sig.phones.some((p) => norm(o.customer?.phone).endsWith(norm(p).slice(-9)) && norm(p).length >= 9)) add(55, "orders", o.id, `طلب ${code}`);
+  }
+  for (const so of c.subOrders || []) {
+    const code = String(so.ticketCode || so.id.slice(0, 12)).replace(/^#/, "");
+    if (codeSet.has(norm(code)) || codeSet.has(norm(so.id))) add(100, "subscriptions", so.id, `فاتورة اشتراك ${code}`);
+    else if (sig.emails.includes(String(so.targetEmail || "").toLowerCase())) add(60, "subscriptions", so.id, `فاتورة اشتراك ${code}`);
+  }
+  for (const b of c.books || []) {
+    if (sig.urlIds.some((u) => u.id === b.id) || codeSet.has(norm(b.id))) add(95, "books", b.id, `كتاب «${b.title}»`);
+    else if (b.isbn && sig.isbns.includes(String(b.isbn).replace(/-/g, ""))) add(95, "books", b.id, `كتاب «${b.title}»`);
+    else if (sig.itemTitles.some((t) => norm(t) === norm(b.title))) add(80, "books", b.id, `كتاب «${b.title}»`);
+    else if (b.title && sig.text.includes(b.title) && sig.isWhatsAppMessage) add(70, "books", b.id, `كتاب «${b.title}»`);
+  }
+  for (const a of c.authors || []) {
+    if (sig.urlIds.some((u) => u.id === a.id) || codeSet.has(norm(a.id))) add(90, "authors", a.id, `المؤلف ${a.name}`);
+    else if (a.name && sig.text.trim() === a.name) add(85, "authors", a.id, `المؤلف ${a.name}`);
+  }
+  for (const u of c.customers || []) {
+    if (sig.emails.includes(String(u.email || "").toLowerCase())) add(65, can("orders") ? "orders" : "subscriptions", u.id, `العميل ${u.displayName || u.name || u.email}`, { customerQuery: u.email || "" });
+  }
+  for (const pkg of c.packages || []) {
+    if (sig.urlIds.some((u) => u.id === pkg.id)) add(90, "subscriptions", pkg.id, `باقة ${pkg.name}`, { initialTab: "packages" });
+  }
+  hits.sort((a, b) => b.score - a.score);
+  const top = hits[0];
+  // تختفي من الخانة دائمًا: إما تفتح السجل، أو تتحول لأقوى إشارة بحثًا
+  els.searchInput.value = "";
+  if (top && (hits.length === 1 || top.score >= 90 || top.score - (hits[1]?.score || 0) >= 20)) {
+    showToast(`تعرّف النظام على الملصق: ${top.label}`, "success");
+    navigateTo(top.route, { focusId: top.id, ...top.ctx });
+    return true;
+  }
+  const fallback = sig.codes[0] || sig.emails[0] || sig.itemTitles[0] || sig.customerName || sig.phones[0] || "";
+  els.searchInput.value = fallback;
+  searchState.limit = KONTROL_SEARCH_STEP;
+  syncKontrolSearchUrl();
+  renderSmartSearchResults();
+  if (hits.length) showToast(`وجد النظام ${hits.length} احتمالًا للملصق، اختر منها.`, "info");
+  else if (fallback) showToast("لم يطابق الملصق سجلًا بعينه، فبحثت بأقوى ما فيه.", "info");
+  return true;
+}
+els.searchInput?.addEventListener("paste", (e) => {
+  const raw = e.clipboardData?.getData("text") || "";
+  const sig = extractPasteSignals(raw);
+  if (!sig.isLongPaste) return; // لصق قصير عادي يبقى بحثًا كما هو
+  e.preventDefault();
+  recognizePastedText(raw);
+});
+
+/* كل رقم/معرف قابل للنسخ بضغطة: أي عنصر data-copy-value في الكنترول كله */
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest?.("[data-copy-value]");
+  if (!el) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const value = el.getAttribute("data-copy-value") || "";
+  try {
+    await navigator.clipboard.writeText(value);
+    showToast(`نُسخ: ${value}`, "success", 2000);
+  } catch (_) {
+    showToast(value, "info", 4000);
+  }
+}, true);
+
 let searchDebounceTimer = null;
 els.searchInput?.addEventListener("input", () => {
   clearTimeout(searchDebounceTimer);

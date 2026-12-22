@@ -167,7 +167,7 @@ function renderOrdersList(container, ctx) {
                 : `<div class="slim-thumb square"><i data-lucide="receipt"></i></div>`
               }
               <div class="slim-body">
-                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(cleanInvoiceCode(o))}</div>
+                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(cleanInvoiceCode(o))} <button type="button" class="copy-chip" data-copy-value="${escapeHtml(cleanInvoiceCode(o))}" title="نسخ رقم الفاتورة"><i data-lucide="copy"></i><span>نسخ</span></button></div>
                 <div class="slim-sub">${escapeHtml(o.customer?.name || "عميل")} • ${itemsCount} منتج • ${formatDateArabic(o.createdAt)}</div>
                 <div class="slim-meta">
                   <span class="badge ${st.cls}">${st.label}</span>

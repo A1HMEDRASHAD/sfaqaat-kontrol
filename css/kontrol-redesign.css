@@ -2416,3 +2416,39 @@ button.is-loading {
   .main-canvas{padding-inline-start:244px;max-width:1420px}
   .subtabs-strip{flex-wrap:wrap;overflow:visible}
 }
+
+/* بطاقات محتوى زجاجية بغلاف كبير — أمر أحمد 2026-12-22 */
+.entity-cards-list{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+@media (max-width:720px){.entity-cards-list{grid-template-columns:1fr}}
+.slim-card{
+  align-items:stretch!important;gap:16px!important;padding:14px!important;min-height:148px;
+  background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(251,247,242,.58))!important;
+  -webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);
+  border:1px solid rgba(196,50,75,.18)!important;border-radius:22px!important;
+  box-shadow:0 10px 30px rgba(122,28,46,.10),inset 0 1px 0 rgba(255,255,255,.75)!important;
+  overflow:hidden;
+}
+:root[data-sfq-theme="dark"] .slim-card{
+  background:linear-gradient(145deg,rgba(43,30,35,.86),rgba(31,22,25,.66))!important;
+  border-color:rgba(236,107,126,.22)!important;
+  box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)!important;
+}
+.slim-card:hover{border-color:rgba(196,50,75,.38)!important;box-shadow:0 14px 36px rgba(122,28,46,.16),inset 0 1px 0 rgba(255,255,255,.8)!important}
+.slim-thumb{width:88px!important;height:126px!important;border-radius:14px!important;object-fit:cover;flex:0 0 88px;box-shadow:0 6px 18px rgba(33,20,23,.22)}
+.slim-thumb.square{width:104px!important;height:104px!important;flex-basis:104px;border-radius:18px!important}
+.slim-thumb.circle{width:84px!important;height:84px!important;flex-basis:84px;align-self:center;font-size:1.6rem}
+.slim-body{justify-content:center;gap:6px!important;min-width:0}
+.slim-title{font-size:1.08rem!important;line-height:1.45;white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.slim-sub{font-size:.88rem!important;line-height:1.55;white-space:normal!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.slim-meta{gap:7px!important;margin-top:5px!important;min-width:0}
+.slim-meta .badge,.slim-card .badge{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 12px;border-radius:999px;font-size:.8rem;line-height:1.5}
+.slim-chevron{align-self:center}
+.book-select-box{width:24px;height:24px;flex:0 0 24px;align-self:flex-start;margin-top:4px;accent-color:var(--brand-500,#C4324B)}
+.copy-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;overflow:hidden;padding:4px 10px;border-radius:999px;border:1px solid rgba(196,50,75,.28);background:rgba(196,50,75,.07);color:var(--brand-600,#A3243A);font:inherit;font-size:.76rem;font-weight:700;cursor:pointer;vertical-align:middle}
+.copy-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.copy-chip svg,.copy-chip i{width:13px;height:13px;flex:0 0 13px}
+.copy-chip:hover{background:rgba(196,50,75,.14)}
+.search-paste-hint{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 14px;border-radius:14px;border:1px dashed rgba(196,50,75,.4);background:rgba(196,50,75,.06);color:var(--brand-600,#A3243A);font-size:.88rem;font-weight:600;line-height:1.7}
+.search-paste-hint svg,.search-paste-hint i{flex:0 0 18px;width:18px;height:18px}
+.search-paste-hint-bar{margin:8px 12px 0}
+@media (max-width:480px){.slim-thumb{width:76px!important;height:110px!important;flex-basis:76px}.slim-thumb.square{width:88px!important;height:88px!important;flex-basis:88px}.slim-card{gap:12px!important;padding:12px!important;min-height:132px}}

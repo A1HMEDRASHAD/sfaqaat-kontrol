@@ -246,7 +246,7 @@ function renderSubOrdersList() {
                 : `<div class="slim-thumb square"><i data-lucide="crown"></i></div>`
               }
               <div class="slim-body">
-                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(String(o.ticketCode || o.id.slice(0, 12)).replace(/^#/, ""))}</div>
+                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(String(o.ticketCode || o.id.slice(0, 12)).replace(/^#/, ""))} <button type="button" class="copy-chip" data-copy-value="${escapeHtml(String(o.ticketCode || o.id.slice(0, 12)).replace(/^#/, ""))}" title="نسخ رقم فاتورة الاشتراك"><i data-lucide="copy"></i><span>نسخ</span></button></div>
                 <div class="slim-sub">${escapeHtml(o.customerName || "عميل")} ← <span class="ltr-text">${escapeHtml(o.targetEmail || "")}</span></div>
                 <div class="slim-meta">
                   <span class="badge ${st.cls}">${st.label}</span>

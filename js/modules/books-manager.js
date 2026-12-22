@@ -275,7 +275,7 @@ function renderBooksList(container, ctx) {
           return `
             <article class="glass-card slim-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}">
               <input type="checkbox" data-select-book="${escapeHtml(b.id)}" ${state.selectedIds.has(b.id) ? "checked" : ""} aria-label="تحديد الكتاب" class="book-select-box" />
-              ${safeUrl(b.coverUrl) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" width="48" height="64" loading="lazy" decoding="async" />`
+              ${safeUrl(b.coverUrl) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.coverUrl))}" alt="" width="96" height="144" loading="lazy" decoding="async" />`
                 : `<div class="slim-thumb"><i data-lucide="book"></i></div>`
               }
               <div class="slim-body">
@@ -287,6 +287,7 @@ function renderBooksList(container, ctx) {
                   </span>
                   <span class="badge ${av.cls}">${av.label}</span>
                   <span class="badge badge-neutral">${formatCurrency(b.paperPrice || 0, currency)}</span>
+                  <button type="button" class="copy-chip" data-copy-value="${escapeHtml(b.isbn || b.id)}" title="نسخ معرف الكتاب"><i data-lucide="copy"></i><span dir="ltr">${escapeHtml(b.isbn || b.id)}</span></button>
                 </div>
               </div>
               <i data-lucide="chevron-left" class="slim-chevron"></i>
