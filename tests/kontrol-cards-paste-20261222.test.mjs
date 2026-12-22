@@ -36,9 +36,10 @@ const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
 assert.ok(app.includes("recognizePastedText"));
 assert.ok(app.includes('addEventListener("paste"'));
 assert.ok(app.includes("data-copy-value"));
-assert.ok(app.includes("انسخ رسالة العميل والصقها هنا مباشرة"));
+// التعليمات خلف أيقونة تعريف لا دائمة — أمر أحمد 2026-12-22
+assert.ok(app.includes("انسخ رسالة العميل من واتساب والصقها"));
 const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-assert.ok(index.includes("انسخ رسالة العميل والصقها هنا مباشرة"));
+assert.ok(index.includes('id="btn-kontrol-help"')); assert.ok(!index.includes("search-paste-hint"));
 const css = readFileSync(new URL("../css/kontrol-redesign.css", import.meta.url), "utf8");
 assert.ok(css.includes("width:88px!important;height:126px!important"));
 assert.ok(css.includes("backdrop-filter:blur(14px)"));

@@ -2448,9 +2448,6 @@ button.is-loading {
 .copy-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .copy-chip svg,.copy-chip i{width:13px;height:13px;flex:0 0 13px}
 .copy-chip:hover{background:rgba(196,50,75,.14)}
-.search-paste-hint{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 14px;border-radius:14px;border:1px dashed rgba(196,50,75,.4);background:rgba(196,50,75,.06);color:var(--brand-600,#A3243A);font-size:.88rem;font-weight:600;line-height:1.7}
-.search-paste-hint svg,.search-paste-hint i{flex:0 0 18px;width:18px;height:18px}
-.search-paste-hint-bar{margin:8px 12px 0}
 @media (max-width:480px){.slim-thumb{width:76px!important;height:110px!important;flex-basis:76px}.slim-thumb.square{width:88px!important;height:88px!important;flex-basis:88px}.slim-card{gap:12px!important;padding:12px!important;min-height:132px}}
 
 /* نافذة الحساب وكل النوافذ المشابهة: لا تداخل نصوص — أمر أحمد 2026-12-22
@@ -2482,8 +2479,7 @@ body.is-search-page .search-page-card{min-height:0}
 .search-page.is-typing .search-filters-toggle{display:inline-flex;position:relative}
 .search-filters-toggle.has-active-filters::after{content:"";position:absolute;top:7px;inset-inline-end:9px;width:8px;height:8px;border-radius:50%;background:#C4324B}
 .search-page.is-typing:not(.tools-open) .search-tools{display:none!important}
-.search-page .search-paste-hint-bar{margin:8px max(16px,calc((100% - 1040px)/2)) 0}
-.search-page .search-results{padding-top:8px;padding-bottom:16px}
+.search-page .search-page .search-results{padding-top:8px;padding-bottom:16px}
 .search-page .search-tools{background:transparent;border-bottom:none;padding-top:8px;padding-bottom:14px;margin-top:4px}
 .search-filter-card{display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:24px;background:#fff;border:1px solid rgba(33,20,23,.08);box-shadow:0 2px 14px rgba(33,20,23,.05)}
 :root[data-sfq-theme="dark"] .search-filter-card{background:#1F1619;border-color:rgba(245,236,230,.10);box-shadow:none}
@@ -2538,3 +2534,17 @@ body.is-search-page .search-page .search-bar-row.search-bottom-bar::before,body.
 .search-page .search-mini-btn{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding-inline:15px;border-radius:9999px;font:inherit;font-size:.86rem;font-weight:700;color:#211417;cursor:pointer;white-space:nowrap}
 :root[data-sfq-theme="dark"] .search-page .search-mini-btn{color:#F5ECE6}
 .search-page .search-meta-row{flex-wrap:wrap;gap:10px}
+
+/* التعليمات خلف أيقونة تعريف فقط — أمر أحمد 2026-12-22: مكان نظيف واسع،
+   والضغط على الأيقونة يفتح دليلًا تعليميًا بروابط مباشرة للميزات */
+.kontrol-help-sheet{margin:8px max(16px,calc((100% - 1040px)/2)) 14px;padding:18px;border-radius:24px;background:rgba(255,255,255,.78);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:1px solid rgba(255,255,255,.72);box-shadow:0 14px 38px rgba(33,20,23,.14);line-height:1.7}
+:root[data-sfq-theme="dark"] .kontrol-help-sheet{background:rgba(31,22,25,.82);border-color:rgba(245,236,230,.12)}
+.kontrol-help-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.kontrol-help-head strong{font-size:1.05rem}
+.kontrol-help-group{margin-top:14px}
+.kontrol-help-group h3{margin:0 0 8px;font-size:.85rem;color:var(--brand-600,#A3243A)}
+.kontrol-help-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.kontrol-help-list li{display:flex;flex-direction:column;gap:2px}
+.kontrol-help-link{align-self:flex-start;padding:2px 0;border:0;background:none;color:var(--brand-600,#A3243A);font:inherit;font-weight:800;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.kontrol-help-name{font-weight:800}
+.kontrol-help-list span{color:inherit;opacity:.85;font-size:.92rem}

@@ -850,11 +850,6 @@ function renderSmartSearchResults() {
     }
     els.searchResults.innerHTML = `
       <div class="search-empty-panel">
-        <div class="search-discover-intro">
-          <h2 class="search-discover-title">البحث السريع في الكنترول</h2>
-          <p class="search-hint-line">اكتب حرفين للوصول الفوري إلى كل شيء ضمن صلاحيتك: كتب حتى داخل الوصف، مؤلفون، طلبات، عملاء، اشتراكات، نقاط توزيع، أقسام وإعدادات.</p>
-          <p class="search-paste-hint"><i data-lucide="clipboard-paste"></i><span>انسخ رسالة العميل والصقها هنا مباشرة — أو رقم فاتورة أو معرف كتاب أو رابط — وسيتعرف النظام عليها ويفتح بياناتها فورًا.</span></p>
-        </div>
         ${quickSections.length ? `
           <section class="search-discover-section" aria-label="انتقال سريع للأقسام">
             <div class="search-section-head">
@@ -1265,6 +1260,85 @@ document.getElementById("btn-kontrol-search-filters-toggle")?.addEventListener("
   e.currentTarget.setAttribute("aria-expanded", String(open));
   e.currentTarget.setAttribute("aria-label", open ? "إخفاء الفلاتر" : "إظهار الفلاتر");
 });
+
+/* التعليمات خلف أيقونة تعريف: لا تظهر دائمًا، والضغط يفتح دليلًا يشرح كل ميزة
+   ضمن صلاحية المستخدم، واسم الميزة قابل للنقر للذهاب إليها مباشرة — أمر أحمد 2026-12-22 */
+const KONTROL_HELP_GUIDES = {
+  home: "روح «نظرة عامة» وشوف مؤشرات اليوم وآخر العمليات، واضغط أي رقم يفتح لك مكانه.",
+  books: "روح «الكتب» واضغط «إضافة كتاب» لرفع كتاب جديد بغلافه وسعره وملفه، أو اضغط أي كتاب لتعديله.",
+  categories: "روح «الأقسام والفروع» وأنشئ قسمًا أو فرعًا ورتّب الكتب تحته.",
+  authors: "روح «المؤلفون» واضغط «إضافة مؤلف» لعمل ملفه وصورته ونبذته، واربط كتبه به.",
+  accessories: "روح «الإكسسوارات» وأضف فواصل ومنتجات أدبية بسعرها وصورتها.",
+  contracts: "روح «التعاقدات» وأنشئ تعاقدًا مرتبطًا بكتابه وكاتبه.",
+  orders: "روح «الطلبات» وافتح الطلب، غيّر حالته، وحمّل فاتورته PDF أو أرسلها للعميل.",
+  subscriptions: "روح «الاشتراكات» وراجع طلبات الإيصالات واعتمدها، وعدّل الباقات والبنوك من هناك.",
+  "customer-updates": "روح «تحديثات العملاء» وأرسل للعميل حالة طلبه وفاتورته بريدًا وواتساب معًا.",
+  shipping: "روح «إعدادات الشحن» وفعّل المناطق وضع سعر كل منطقة أو امنعها.",
+  coupons: "روح «العروض والكوبونات» وأنشئ كوبونًا تلقائيًا أو مخصصًا وباكجات روايات.",
+  events: "روح «الفعاليات» وأضف معرضًا أو ندوة أو مسابقة بموعدها ومكانها.",
+  distribution: "روح «نقاط التوزيع» وأضف مكتبة معتمدة بعنوانها على الخريطة.",
+  settings: "روح «الإعدادات» لضبط الواتساب والأقسام والصفحات الرسمية.",
+  "settings-center": "روح «الإعدادات والعبارات» لضبط المظهر والأمان والعبارات وبند خدمة توقيع الدار في الفاتورة.",
+  team: "روح «الفريق والدعم» لمتابعة الموظفين وتذاكر الدعم والتقييمات.",
+  internal: "روح «النظام الداخلي» للمخزون والمحاسبة والرواتب والحضور.",
+  "app-notifications": "روح «إشعارات SAAD» واكتب الإشعار وأرفق صورته ورابطه ثم أرسله لمستخدمي التطبيق.",
+  features: "روح «الميزات» وأخفِ أو أظهر أي ميزة كبيرة بضغطة زر.",
+  access: "روح «الصلاحيات» وامنح موظفًا بالبريد صلاحية كل فعل، وأوقفه فورًا متى شئت، وثبّت له أدواته.",
+  "dev-studio": "روح «استوديو المطور» لضبط الهوية والألوان والفهرسة وخزنة الملفات."
+};
+function renderKontrolHelp() {
+  const sheet = document.getElementById("kontrol-help-sheet");
+  if (!sheet) return;
+  const sections = [];
+  for (const group of DOCK_GROUPS) {
+    const items = group.subtabs.filter((st) => { try { return st.allowed(); } catch (_) { return false; } });
+    if (items.length) sections.push({ label: group.label, items });
+  }
+  sheet.innerHTML = `
+    <div class="kontrol-help-head">
+      <strong>كيف تشتغل في الكنترول؟</strong>
+      <button type="button" class="search-icon-btn" id="btn-kontrol-help-close" aria-label="إغلاق الشرح"><i data-lucide="x"></i></button>
+    </div>
+    <section class="kontrol-help-group" aria-label="البحث">
+      <h3>البحث العميق</h3>
+      <ul class="kontrol-help-list">
+        <li><button type="button" class="kontrol-help-link" data-help-action="paste">اللصق الذكي</button><span>انسخ رسالة العميل من واتساب والصقها في خانة البحث هنا مباشرة، أو الصق رقم فاتورة أو معرف كتاب أو رابطًا، وسيتعرف النظام عليها ويفتح بياناتها فورًا.</span></li>
+        <li><button type="button" class="kontrol-help-link" data-help-action="search">البحث بالكلمات</button><span>اكتب حرفين فقط وستظهر اقتراحات من كل شيء ضمن صلاحيتك: كتب حتى داخل الوصف، مؤلفون، طلبات، عملاء، اشتراكات، نقاط توزيع، أقسام وإعدادات، حتى لو كتبت بالعامية أو نسيت الاسم الرسمي.</span></li>
+        <li><button type="button" class="kontrol-help-link" data-help-action="filters">الفلاتر</button><span>اضغط «فلاتر» أعلى الصفحة واختر نوع المحتوى وترتيب النتائج.</span></li>
+        <li><span class="kontrol-help-name">النسخ بضغطة</span><span>أي رقم فاتورة أو معرف تراه قابل للنسخ بضغطة على رقاقة النسخ بجانبه.</span></li>
+        <li><span class="kontrol-help-name">تثبيت الأدوات</span><span>ثبّت أدواتك كثيرة الاستعمال بالدبوس في الرئيسية فتظهر لك أولًا دائمًا.</span></li>
+      </ul>
+    </section>
+    ${sections.map((g) => `
+    <section class="kontrol-help-group" aria-label="${escapeHtml(g.label)}">
+      <h3>${escapeHtml(g.label)}</h3>
+      <ul class="kontrol-help-list">
+        ${g.items.map((st) => `<li><button type="button" class="kontrol-help-link" data-help-go="${escapeHtml(st.id)}">${escapeHtml(st.label)}</button><span>${escapeHtml(KONTROL_HELP_GUIDES[st.id] || st.subtitle || "")}</span></li>`).join("")}
+      </ul>
+    </section>`).join("")}`;
+  refreshIcons(sheet);
+  sheet.querySelector("#btn-kontrol-help-close")?.addEventListener("click", () => toggleKontrolHelp(false));
+  sheet.querySelectorAll("[data-help-go]").forEach((b) => b.addEventListener("click", () => {
+    toggleKontrolHelp(false);
+    navigateTo(b.getAttribute("data-help-go"));
+  }));
+  sheet.querySelectorAll("[data-help-action]").forEach((b) => b.addEventListener("click", () => {
+    const act = b.getAttribute("data-help-action");
+    toggleKontrolHelp(false);
+    if (act === "filters") document.getElementById("btn-kontrol-search-filters-toggle")?.click();
+    else els.searchInput.focus();
+  }));
+}
+function toggleKontrolHelp(force) {
+  const sheet = document.getElementById("kontrol-help-sheet");
+  const btn = document.getElementById("btn-kontrol-help");
+  if (!sheet) return;
+  const open = typeof force === "boolean" ? force : sheet.classList.contains("hidden");
+  if (open) renderKontrolHelp();
+  sheet.classList.toggle("hidden", !open);
+  btn?.setAttribute("aria-expanded", String(open));
+}
+document.getElementById("btn-kontrol-help")?.addEventListener("click", (e) => { e.stopPropagation(); toggleKontrolHelp(); });
 /* ميكروفون SAAD نفسه: دائرة بيضاء وميكروفون أحمر وذبذبات حية، يظهر فقط حيث يدعمه المتصفح */
 (() => {
   const voiceBtn = document.getElementById("btn-kontrol-search-voice");
