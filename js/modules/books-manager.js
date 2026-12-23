@@ -14,8 +14,8 @@ import {
   where,
   serverTimestamp
 } from "../core/firebase-client.js";
-import { authorAvatarSrc } from "../core/author-avatar.js";
-import { buildAuthorCapsuleHtml, normalizeBookAuthors, allAuthorNames } from "../core/book-authors.js";
+import { authorAvatarSrc, authorBannerSrc } from "../core/author-avatar.js";
+import { buildAuthorCapsuleHtml, normalizeBookAuthors, allAuthorNames, isVerifiedBookAuthor } from "../core/book-authors.js";
 import {
   uploadToBridge,
   deleteFromBridge,
@@ -198,6 +198,7 @@ async function loadMoreBooks(container, ctx) {
 }
 
 function renderCurrent(container, ctx) {
+  closeBookSheet();
   if (state.mode === "books" && state.selectedId) {
     const book = state.books.find((b) => b.id === state.selectedId);
     if (book) {
@@ -277,7 +278,7 @@ function renderBooksList(container, ctx) {
           const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
           const pst = PUBLISH_STATES[bookPublishState(b)];
           return `
-            <article class="kontrol-book-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}">
+            <article class="kontrol-book-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}" tabindex="0" role="button" aria-label="فتح بطاقة ${escapeHtml(b.title)}">
               <div class="kontrol-book-cover">
                 ${safeUrl(b.coverUrl) ? `<img src="${escapeHtml(safeUrl(b.coverUrl))}" alt="${escapeHtml(b.title)}" loading="lazy" decoding="async" />`
                   : `<div class="kontrol-book-cover-empty"><i data-lucide="book-open"></i></div>`
@@ -336,9 +337,13 @@ function renderBooksList(container, ctx) {
   });
 
   container.querySelectorAll("[data-open-book]").forEach((card) => {
-    card.addEventListener("click", () => {
-      state.selectedId = card.getAttribute("data-open-book");
-      renderCurrent(container, ctx);
+    const open = () => {
+      const book = state.books.find((b) => b.id === card.getAttribute("data-open-book"));
+      if (book) openBookSheet(book, container, ctx);
+    };
+    card.addEventListener("click", open);
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
     });
   });
 
@@ -367,6 +372,138 @@ function renderBooksList(container, ctx) {
 
   container.querySelector("#btn-load-more-books")?.addEventListener("click", () => loadMoreBooks(container, ctx));
   refreshIcons(container);
+}
+
+/* ============================================================================
+ * بطاقة الكتاب المنسدلة (أمر أحمد 2026-12-23): الضغط على كتاب في
+ * المحتوى يفتح بطاقة أنيقة تنسدل لأعلى تظهر فيها المؤلفون كاملًا،
+ * الرئيسي أولًا بوسمه وخلفيته، ومنها تُفتح صفحة الكتاب أو تعديله.
+ * تُغلق بالسحب لأسفل أو الخلفية أو زر الإغلاق أو Escape.
+ * ========================================================================== */
+
+let bookSheetEl = null;
+
+function closeBookSheet() {
+  const backdrop = bookSheetEl;
+  if (!backdrop) return;
+  bookSheetEl = null;
+  backdrop.classList.remove("is-open");
+  document.removeEventListener("keydown", onBookSheetKeydown, true);
+  setTimeout(() => backdrop.remove(), 400);
+}
+
+function onBookSheetKeydown(e) {
+  if (e.key === "Escape") { e.preventDefault(); closeBookSheet(); }
+}
+
+function openBookSheet(book, container, ctx) {
+  closeBookSheet();
+  const currency = AppStore.publicSettings.currency || "ج.م";
+  const av = AVAILABILITY_MODES[book.availability] || AVAILABILITY_MODES.both;
+  const pst = PUBLISH_STATES[bookPublishState(book)];
+  const authors = normalizeBookAuthors(book, state.authors);
+  const priceLabel = bookPublishState(book) === "coming_soon" ? "قريبًا"
+    : bookPublishState(book) === "preview_only" ? "للاطلاع فقط"
+    : formatCurrency(book.paperPrice || 0, currency);
+
+  const backdrop = document.createElement("div");
+  backdrop.className = "book-sheet-backdrop";
+  backdrop.innerHTML = `
+    <section class="book-sheet" role="dialog" aria-modal="true" aria-label="بطاقة ${escapeHtml(book.title)}">
+      <div class="book-sheet-handle" data-sheet-handle aria-hidden="true"></div>
+      <div class="book-sheet-scroll">
+        <div class="book-sheet-head">
+          ${safeUrl(book.coverUrl)
+            ? `<img class="book-sheet-cover" src="${escapeHtml(safeUrl(book.coverUrl))}" alt="غلاف ${escapeHtml(book.title)}" />`
+            : `<div class="book-sheet-cover book-sheet-cover-empty"><i data-lucide="book-open"></i></div>`}
+          <div class="book-sheet-head-main">
+            <div class="book-sheet-badges">
+              <span class="badge ${pst.cls}">${pst.label}</span>
+              <span class="badge ${av.cls}">${av.label}</span>
+              ${book.isFeatured ? `<span class="badge badge-brand">اختيار الإدارة</span>` : ""}
+            </div>
+            <h3 class="book-sheet-title">${escapeHtml(book.title)}</h3>
+            <div class="book-sheet-meta">${escapeHtml(book.category || "غير مصنف")}${book.branchName ? ` ← ${escapeHtml(book.branchName)}` : ""}</div>
+            <div class="book-sheet-price">${escapeHtml(priceLabel)}</div>
+          </div>
+          <button type="button" class="book-sheet-close" data-sheet-close aria-label="إغلاق البطاقة"><i data-lucide="x"></i></button>
+        </div>
+
+        <h4 class="book-sheet-authors-title">
+          <i data-lucide="users"></i><span>المؤلفون</span>
+          <span class="book-sheet-authors-count tabular-nums">${authors.length}</span>
+        </h4>
+        ${authors.length ? authors.map((a, i) => `
+          <div class="book-sheet-author${i === 0 ? " is-primary" : ""}" style="background-image:url(&quot;${escapeHtml(authorBannerSrc(a))}&quot;)">
+            <img class="book-sheet-author-avatar" src="${escapeHtml(authorAvatarSrc(a))}" alt="" loading="lazy" />
+            <div class="book-sheet-author-main">
+              <div class="book-sheet-author-name">
+                <span>${escapeHtml(a.name)}</span>
+                ${isVerifiedBookAuthor(a) ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
+              </div>
+              <div class="book-sheet-author-role">${i === 0 ? "المؤلف الرئيسي" : "مؤلف مشارك"}</div>
+            </div>
+            ${i === 0 && authors.length > 1 ? `<span class="book-sheet-author-tag">الرئيسي</span>` : ""}
+          </div>`).join("")
+        : `<p class="text-muted">بدون مؤلف</p>`}
+
+        ${book.description ? `<p class="book-sheet-desc">${escapeHtml(book.description)}</p>` : ""}
+      </div>
+      <div class="book-sheet-actions">
+        <button type="button" class="btn btn-primary" data-sheet-open-page>
+          <i data-lucide="book-open"></i><span>فتح صفحة الكتاب</span>
+        </button>
+        ${can("books.edit") ? `
+        <button type="button" class="btn btn-ghost" data-sheet-edit>
+          <i data-lucide="pencil"></i><span>تعديل</span>
+        </button>` : ""}
+      </div>
+    </section>`;
+
+  document.body.appendChild(backdrop);
+  bookSheetEl = backdrop;
+  refreshIcons(backdrop);
+  requestAnimationFrame(() => requestAnimationFrame(() => backdrop.classList.add("is-open")));
+  document.addEventListener("keydown", onBookSheetKeydown, true);
+
+  backdrop.addEventListener("click", (e) => { if (e.target === backdrop) closeBookSheet(); });
+  backdrop.querySelector("[data-sheet-close]")?.addEventListener("click", closeBookSheet);
+  backdrop.querySelector("[data-sheet-open-page]")?.addEventListener("click", () => {
+    closeBookSheet();
+    state.selectedId = book.id;
+    renderCurrent(container, ctx);
+  });
+  backdrop.querySelector("[data-sheet-edit]")?.addEventListener("click", () => {
+    closeBookSheet();
+    openBookWizardModal(book, container, ctx);
+  });
+
+  // سحب المقبض لأسفل للإغلاق (تنسدل للأعلى وللأسفل كما طلب أحمد)
+  const sheet = backdrop.querySelector(".book-sheet");
+  const handle = backdrop.querySelector("[data-sheet-handle]");
+  let startY = null, deltaY = 0;
+  handle?.addEventListener("pointerdown", (e) => {
+    startY = e.clientY; deltaY = 0;
+    sheet.classList.add("is-dragging");
+    handle.setPointerCapture?.(e.pointerId);
+  });
+  handle?.addEventListener("pointermove", (e) => {
+    if (startY === null) return;
+    deltaY = Math.max(0, e.clientY - startY);
+    sheet.style.transform = `translateY(${deltaY}px)`;
+  });
+  const endDrag = () => {
+    if (startY === null) return;
+    startY = null;
+    sheet.classList.remove("is-dragging");
+    sheet.style.transform = "";
+    if (deltaY > 90) closeBookSheet();
+    deltaY = 0;
+  };
+  handle?.addEventListener("pointerup", endDrag);
+  handle?.addEventListener("pointercancel", endDrag);
+
+  backdrop.querySelector("[data-sheet-close]")?.focus?.();
 }
 
 /* ============================================================================

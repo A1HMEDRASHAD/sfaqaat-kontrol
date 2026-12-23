@@ -221,3 +221,116 @@ a.author-capsule:focus-visible { outline: 2px solid var(--brand-500); outline-of
   .author-capsule-lg .author-capsule-avatar.is-primary { width: 36px; height: 36px; }
   .author-capsule-lg .author-capsule-name { font-size: .92rem; }
 }
+
+/* بطاقة الكتاب المنسدلة (أمر أحمد 2026-12-23): الضغط على كتاب في
+   المحتوى يفتح بطاقة أنيقة تنسدل لأعلى (وتُسحب لأسفل للإغلاق) تظهر
+   فيها المؤلفون كاملًا، الرئيسي أولًا. متغيرات الهوية فقط فالليلي آمن. */
+.book-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 1200;
+  background: rgba(24, 7, 13, .48);
+  backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  opacity: 0; transition: opacity .28s ease;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.book-sheet-backdrop.is-open { opacity: 1; }
+.book-sheet {
+  width: min(560px, 100%); max-height: min(88dvh, 760px);
+  display: flex; flex-direction: column;
+  background: var(--card-solid, var(--glass-bg-strong));
+  color: var(--text-primary);
+  border: 1px solid var(--glass-border);
+  border-bottom: 0;
+  border-radius: 28px 28px 0 0;
+  box-shadow: var(--glass-shadow-lg);
+  transform: translateY(105%);
+  transition: transform .38s var(--spring, cubic-bezier(.22,1,.36,1));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overflow: hidden;
+}
+.book-sheet-backdrop.is-open .book-sheet { transform: translateY(0); }
+.book-sheet.is-dragging { transition: none; }
+.book-sheet-handle {
+  flex: none; padding: 10px 0 4px; cursor: grab; touch-action: none;
+  display: flex; justify-content: center;
+}
+.book-sheet-handle::before {
+  content: ""; width: 46px; height: 5px; border-radius: 9999px;
+  background: var(--text-muted); opacity: .45;
+}
+.book-sheet-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 6px 20px 18px; }
+.book-sheet-head { display: flex; gap: 16px; align-items: flex-start; }
+.book-sheet-cover {
+  flex: none; width: 92px; aspect-ratio: 2 / 3; object-fit: cover;
+  border-radius: 14px; border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.book-sheet-cover-empty {
+  display: flex; align-items: center; justify-content: center;
+  color: var(--brand-text, var(--brand-500)); background: var(--brand-soft);
+}
+.book-sheet-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; padding-top: 2px; }
+.book-sheet-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.book-sheet-title { font-size: 1.28rem; line-height: 1.35; margin: 0; }
+.book-sheet-meta { color: var(--text-secondary); font-size: .92rem; }
+.book-sheet-price { color: var(--brand-text, var(--brand-500)); font-weight: 800; font-size: 1.05rem; }
+.book-sheet-close {
+  flex: none; width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid var(--glass-border); background: var(--surface-subtle, var(--bg-paper-alt));
+  color: var(--text-primary); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.book-sheet-close:hover { background: var(--surface-hover, var(--bg-paper-alt)); }
+.book-sheet-authors-title {
+  display: flex; align-items: center; gap: 8px;
+  margin: 20px 0 10px; font-size: 1rem;
+}
+.book-sheet-authors-title .book-sheet-authors-count {
+  color: rgb(255 255 255); background: var(--brand-500); border-radius: 9999px;
+  padding: 0 9px; font-size: .78rem; font-weight: 800; line-height: 1.7;
+}
+.book-sheet-author {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; margin-bottom: 9px; border-radius: 18px; overflow: hidden;
+  border: 1px solid var(--glass-border); isolation: isolate;
+  background-size: cover; background-position: center;
+}
+.book-sheet-author::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(to left, rgba(24,7,13,.84), rgba(24,7,13,.60) 58%, rgba(24,7,13,.38));
+}
+.book-sheet-author-avatar {
+  flex: none; width: 48px; height: 48px; border-radius: 50%; object-fit: cover;
+  border: 2px solid rgba(255,255,255,.85); box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
+.book-sheet-author.is-primary .book-sheet-author-avatar { width: 56px; height: 56px; }
+.book-sheet-author-main { flex: 1; min-width: 0; }
+.book-sheet-author-name {
+  display: flex; align-items: center; gap: 6px;
+  color: rgb(255 255 255); font-weight: 800; font-size: 1rem; line-height: 1.4;
+  text-shadow: 0 1px 6px rgba(0,0,0,.55);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.book-sheet-author-role { color: rgba(255,255,255,.82); font-size: .82rem; }
+.book-sheet-author-tag {
+  flex: none; color: rgb(255 255 255); background: var(--brand-500);
+  border-radius: 9999px; padding: 2px 11px; font-size: .76rem; font-weight: 800;
+}
+.book-sheet-desc {
+  margin-top: 14px; color: var(--text-secondary); line-height: 1.75;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.book-sheet-actions {
+  flex: none; display: flex; gap: 10px;
+  padding: 12px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--glass-border);
+  background: var(--card-solid, var(--glass-bg-strong));
+}
+.book-sheet-actions .btn { flex: 1; min-height: 50px; justify-content: center; }
+@media (min-width: 768px) {
+  .book-sheet-backdrop { align-items: center; padding: 24px; }
+  .book-sheet { border-radius: 28px; border-bottom: 1px solid var(--glass-border); transform: translateY(46px) scale(.98); opacity: 0; transition: transform .38s var(--spring, cubic-bezier(.22,1,.36,1)), opacity .3s ease; }
+  .book-sheet-backdrop.is-open .book-sheet { transform: translateY(0) scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-sheet, .book-sheet-backdrop { transition: none; }
+}
