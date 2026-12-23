@@ -73,7 +73,44 @@ if (!manifest.includes("kontrol.safaqatkitabiya.com")) {
             </intent-filter>
         </activity>`);
 }
+// قناة الإشعارات الافتراضية: إشعار يصل قبل إنشاء القناة لا يسقط لقناة صامتة.
+for (const [name, value] of [
+  ["com.google.firebase.messaging.default_notification_channel_id", "kontrol_alerts_v2"],
+  ["com.google.firebase.messaging.default_notification_color", "@color/kontrol_notification_color"]
+]) {
+  const re = new RegExp(`<meta-data android:name="${name.replace(/\./g, "\\.")}"[^/]*/>`);
+  const tag = `<meta-data android:name="${name}" android:value="${value}" />`;
+  manifest = re.test(manifest) ? manifest.replace(re, tag)
+    : manifest.replace(/<\/application>/, `        ${tag}\n    </application>`);
+}
 writeFileSync(manifestPath, manifest);
+
+// صوت إشعار مميز للدار (نغمتان قصيرتان) + لون الإشعار، يُولَّدان وقت البناء.
+{
+  const rawDir = join(appDir, "src", "main", "res", "raw");
+  const valuesDir = join(appDir, "src", "main", "res", "values");
+  mkdirSync(rawDir, { recursive: true });
+  mkdirSync(valuesDir, { recursive: true });
+  writeFileSync(join(valuesDir, "kontrol_notification_color.xml"),
+    `<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="kontrol_notification_color">#A3243A</color></resources>\n`);
+  const rate = 22050, notes = [[880, 0.16], [1318.5, 0.28]];
+  const total = Math.floor(rate * notes.reduce((a, [, d]) => a + d, 0));
+  const data = Buffer.alloc(44 + total * 2);
+  data.write("RIFF", 0); data.writeUInt32LE(36 + total * 2, 4); data.write("WAVEfmt ", 8);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22);
+  data.writeUInt32LE(rate, 24); data.writeUInt32LE(rate * 2, 28);
+  data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
+  data.write("data", 36); data.writeUInt32LE(total * 2, 40);
+  let offset = 0;
+  for (const [freq, dur] of notes) {
+    const count = Math.floor(rate * dur);
+    for (let i = 0; i < count && offset < total; i++, offset++) {
+      const env = Math.sin(Math.PI * i / count);
+      data.writeInt16LE(Math.round(12000 * env * Math.sin(2 * Math.PI * freq * i / rate)), 44 + offset * 2);
+    }
+  }
+  writeFileSync(join(rawDir, "kontrol_chime.wav"), data);
+}
 
 // --- Native plugin: biometric lock, info, external open, share, wipe ---
 const pkgDir = join(appDir, "src", "main", "java", "com", "safaqatkitabiya", "kontrol");

@@ -14,7 +14,7 @@ const DISMISSED_KEY = "kontrol_alerts_dismissed_v1";
 const PANEL_LIMIT = 10;
 let pushToken = "";
 // حالة تسجيل جهاز الإشعارات ظاهرة للموظف دائماً — لا فشل صامت أبداً.
-let deviceState = { status: "idle", reason: "", email: "", at: "" };
+let deviceState = { status: "idle", reason: "", email: "", at: "", alertPermissions: null };
 let pollTimer = null;
 let knownIds = null;
 
@@ -35,7 +35,7 @@ async function bridge(path, method = "GET", body = null) {
 export async function unregisterKontrolDevice() {
   try { await bridge("/kontrol/devices", "DELETE", pushToken ? { token: pushToken } : {}); } catch {}
   pushToken = "";
-  deviceState = { status: "idle", reason: "", email: "", at: "" };
+  deviceState = { status: "idle", reason: "", email: "", at: "", alertPermissions: null };
   try { await plugin("PushNotifications")?.unregister?.(); } catch {}
 }
 
@@ -55,11 +55,13 @@ async function registerNativePush() {
   }
   deviceState = { status: "registering", reason: "", email: "", at: "" };
   try {
+    // قناة جديدة بصوت مميز: صوت القناة في أندرويد لا يتغير بعد إنشائها.
     await push.createChannel?.({
-      id: "kontrol_alerts", name: "تنبيهات الكنترول",
+      id: "kontrol_alerts_v2", name: "تنبيهات الكنترول",
       description: "طلب جديد واشتراك ودفع ودعم — حسب صلاحيتك",
-      importance: 5, visibility: 1, vibration: true
+      importance: 5, visibility: 1, vibration: true, sound: "kontrol_chime.wav"
     });
+    await push.deleteChannel?.({ id: "kontrol_alerts" }).catch(() => {});
   } catch {}
   try {
     let perm = await push.checkPermissions?.().catch(() => null);
@@ -76,8 +78,8 @@ async function registerNativePush() {
         return;
       }
       try {
-        const d = await bridge("/kontrol/devices", "POST", { token: pushToken, platform: "android" });
-        deviceState = { status: "registered", reason: "", email: d.email || "", at: new Date().toISOString() };
+        const d = await bridge("/kontrol/devices", "POST", { token: pushToken, platform: "android", channelId: "kontrol_alerts_v2" });
+        deviceState = { status: "registered", reason: "", email: d.email || "", at: new Date().toISOString(), alertPermissions: d.alertPermissions || null };
       } catch (e) {
         deviceState = { status: "error", reason: `وصل توكن الجهاز لكن الجسر رفض التسجيل: ${e?.message || e}`, email: "", at: "" };
       }
@@ -101,13 +103,31 @@ async function registerNativePush() {
   }
 }
 
+// تحديث صلاحيات الجهاز عند كل فتح/عودة للتطبيق وفتح اللوحة:
+// صلاحية تُمنح بعد التسجيل لا تبقى محجوبة بلقطة قديمة.
+async function refreshDeviceRegistration() {
+  if (!isNative() || !pushToken || !auth.currentUser) return;
+  try {
+    const d = await bridge("/kontrol/devices", "POST", { token: pushToken, platform: "android", channelId: "kontrol_alerts_v2" });
+    deviceState = { status: "registered", reason: "", email: d.email || deviceState.email, at: new Date().toISOString(), alertPermissions: d.alertPermissions || null };
+    refreshDeviceLine();
+  } catch (e) {
+    deviceState = { ...deviceState, status: "error", reason: `تعذر تحديث تسجيل الجهاز: ${e?.message || e}` };
+    refreshDeviceLine();
+  }
+}
+
 function deviceLineHtml() {
   if (!isNative()) {
     return `<p class="kap-device">إشعارات الهاتف الفورية تعمل من تطبيق صفقات كنترول؛ هنا تصلك التنبيهات أثناء فتح الكنترول فقط.</p>`;
   }
   const st = deviceState;
   if (st.status === "registered") {
-    return `<div class="kap-device ok"><span>إشعارات هذا الجهاز مسجلة وتعمل${st.email ? ` (${st.email})` : ""}.</span>
+    const ap = st.alertPermissions || {};
+    const permLine = st.alertPermissions
+      ? ` تصلك: الطلبات ${ap.orders ? "✓" : "✗"} · الاشتراكات ${ap.subscriptions ? "✓" : "✗"} · الدعم ${ap.support ? "✓" : "✗"}.${ap.orders ? "" : " بلا صلاحية الطلبات لن يصلك إشعار طلب جديد."}`
+      : "";
+    return `<div class="kap-device ok"><span>إشعارات هذا الجهاز مسجلة وتعمل${st.email ? ` (${st.email})` : ""}.${permLine}</span>
       <button type="button" class="kap-test">أرسل إشعار اختبار لجهازي</button></div>`;
   }
   if (st.status === "registering") return `<p class="kap-device">جارٍ تسجيل إشعارات هذا الجهاز…</p>`;
@@ -203,6 +223,7 @@ function bellButton() {
 
 let lastAlerts = [];
 function toggleAlertsPanel() {
+  refreshDeviceRegistration();
   document.getElementById("kontrol-alerts-panel")?.remove();
   const panel = document.createElement("div");
   panel.id = "kontrol-alerts-panel";
@@ -288,6 +309,10 @@ async function refreshAlerts() {
     knownIds = new Set(lastAlerts.map((a) => a.id));
   } catch {}
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshDeviceRegistration();
+});
 
 onAuthStateChanged(auth, (user) => {
   clearInterval(pollTimer); pollTimer = null;
