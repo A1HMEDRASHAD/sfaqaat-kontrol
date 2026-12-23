@@ -11,6 +11,7 @@ import {
   orderBy,
   limit,
   startAfter,
+  where,
   serverTimestamp
 } from "../core/firebase-client.js";
 import { authorAvatarSrc } from "../core/author-avatar.js";
@@ -146,9 +147,11 @@ async function loadInitialData(force = false) {
   if (!force && state.books.length > 0 && state.authors.length > 0 && state.accessoriesLoaded) return;
 
   const [booksSnap, authorsSnap, accSnap, privateEmails] = await Promise.all([
-    getDocs(query(collection(db, "books"), orderBy("createdAt", "desc"), limit(PAGE_SIZE))).catch(() =>
-      getDocs(query(collection(db, "books"), limit(PAGE_SIZE)))
-    ),
+    // من عنده تعديل/إنشاء بلا اطلاع: القواعد ترفض قائمة فيها مخفي،
+    // فيُقرأ المنشور فقط بدل أن ينهار القسم كله (أمر أحمد 2026-12-23).
+    getDocs(query(collection(db, "books"), orderBy("createdAt", "desc"), limit(PAGE_SIZE)))
+      .catch(() => getDocs(query(collection(db, "books"), limit(PAGE_SIZE))))
+      .catch(() => getDocs(query(collection(db, "books"), where("published", "==", true), limit(PAGE_SIZE)))),
     getDocs(query(collection(db, "authors"), limit(300))).catch((e) => warnLoadFailure(e)),
     getDocs(query(collection(db, "accessories"), limit(200))).catch((e) => warnLoadFailure(e)),
     fetchAuthorsPrivateViaBridge().catch(() => ({}))

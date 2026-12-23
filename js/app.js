@@ -186,7 +186,7 @@ const DOCK_GROUPS = [
         label: "الأقسام والفروع",
         subtitle: "إنشاء وتنظيم أقسام وفروع المكتبة بحرية",
         icon: "folder-tree",
-        allowed: () => can("books"),
+        allowed: () => can("categories") || can("books"),
         module: CategoriesManager
       },
       {
@@ -194,7 +194,7 @@ const DOCK_GROUPS = [
         label: "المؤلفون",
         subtitle: "ملفات المؤلفين، الشارة القرمزية، والمقتطفات",
         icon: "feather",
-        allowed: () => can("authors") || can("books"),
+        allowed: () => can("authors"),
         module: AuthorsManager
       },
       {
@@ -613,7 +613,9 @@ export async function navigateTo(targetId, ctx = {}) {
     console.error("Module render error:", err);
     els.viewContainer.innerHTML = `
       <div class="glass-card section-card">
-        <div class="alert-box alert-danger">تعذر تحميل هذا القسم: ${escapeHtml(err?.message || "خطأ غير متوقع")}</div>
+        <div class="alert-box alert-danger">${/permission|insufficient/i.test(String(err?.code || err?.message || ""))
+          ? "ليس لديك صلاحية الاطلاع على هذا القسم. اطلب منحها من إدارة الدار إن احتجتها لعملك."
+          : `تعذر تحميل هذا القسم: ${escapeHtml(err?.message || "خطأ غير متوقع")}`}</div>
       </div>
     `;
   }

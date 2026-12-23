@@ -186,7 +186,11 @@ export function can(permissionKey) {
   if (!permissionKey) return false;
   if (currentAccess.permissions?.[permissionKey] === true) return true;
   if (!permissionKey.includes(".")) {
-    const granular = LEGACY_PERMISSION_MAP[permissionKey] || [];
+    // بوابة القسم بصلاحيات وحدته نفسها فقط (أمر أحمد 2026-12-23):
+    // من لم يُمنح صلاحية القسم لا يظهر له خياره أصلاً، فلا تُفتح
+    // الكتب بصلاحية أقسام/رفع ملفات، ولا الطلبات بإشعارات/شحن.
+    const granular = (LEGACY_PERMISSION_MAP[permissionKey] || [])
+      .filter((k) => k.startsWith(`${permissionKey}.`));
     if (granular.some((k) => currentAccess.permissions?.[k] === true)) return true;
     // أي فعل آخر مُفعّل صراحةً في الوحدة نفسها يفتح تبويبتها للعرض (تجاهل المسحوب بـ false)
     return Object.entries(currentAccess.permissions || {}).some(
