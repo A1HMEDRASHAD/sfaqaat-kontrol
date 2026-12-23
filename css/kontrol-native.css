@@ -63,7 +63,7 @@ body.is-kontrol-native .ksp-wrap{padding-block-start:calc(18px + max(env(safe-ar
 .need-grid .need-card span,.need-card .need-label{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
 
 /* مركز تنبيهات الكنترول — حد عرض وتمرير وحذف سريع حتى لا تشوّه الواجهة */
-.btn-kontrol-alerts{position:relative}
+.btn-kontrol-alerts{position:relative;overflow:visible;flex-shrink:0}
 .kba-count{position:absolute;top:-4px;inset-inline-end:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#A3243A;color:#FFF8F4;font-size:.72rem;font-weight:800;display:grid;place-items:center}
 .kba-count.hidden{display:none}
 .kontrol-alerts-panel{position:fixed;top:calc(76px + env(safe-area-inset-top,0px));inset-inline:14px;z-index:100002;max-width:460px;margin-inline:auto;padding:16px;border-radius:22px;background:rgba(255,252,248,.97);color:#211417;border:1px solid rgba(163,36,58,.22);box-shadow:0 18px 44px rgba(20,14,16,.24);backdrop-filter:blur(14px)}
