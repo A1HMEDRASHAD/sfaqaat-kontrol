@@ -116,11 +116,19 @@ export function seedZones() {
 
 /** دمج المحفوظ عند الجسر فوق البذرة: المحفوظ يكسب بمعرّفه، والبذرة تكمل الناقص. */
 export function mergeSeedZones(saved) {
+  // المحفوظ/الجسر يكسب، والبذرة تكمل الناقص فقط دون تكرار نفس المكان
+  // بمعرّفين مختلفين (بذرة الكنترول مقابل بذرة الجسر).
+  const keyOf = (z) => [z.country, z.region, z.city]
+    .map((v) => String(v || "").trim().replace(/^المنطقة\s+/, "").replace(/ة/g, "ه")).join("|");
   const byId = new Map();
-  for (const z of seedZones()) byId.set(z.id, z);
+  const places = new Set();
   for (const raw of Array.isArray(saved) ? saved : []) {
     const z = normalizeZone(raw);
     byId.set(z.id, z);
+    places.add(keyOf(z));
+  }
+  for (const z of seedZones()) {
+    if (!byId.has(z.id) && !places.has(keyOf(z))) byId.set(z.id, z);
   }
   return [...byId.values()];
 }
