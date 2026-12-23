@@ -33,8 +33,7 @@ let state = {
 
 export async function render(container, ctx = {}) {
   if (!can("app.notify") || !kontrolFeatureVisible(APP_NOTIFICATIONS_FLAG)) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i>
-      <p>إشعارات تطبيق SAAD لمن مُنح صلاحية app.notify صراحةً أو المطور فقط.</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

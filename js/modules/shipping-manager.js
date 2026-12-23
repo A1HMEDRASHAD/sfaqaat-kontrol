@@ -29,7 +29,7 @@ const canTest = () => can("settings.shipping");
 
 export async function render(container, ctx = {}) {
   if (!canView()) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>مناطق الشحن تحتاج صلاحية «عرض مناطق وأسعار الشحن» (settings.shipping_view).</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

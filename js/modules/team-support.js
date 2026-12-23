@@ -45,7 +45,7 @@ let state = {
 
 function getAllowedTabs() {
   const tabs = [];
-  if (isAdminOrDev()) tabs.push("staff");
+  if (can("employees.view")) tabs.push("staff");
   if (can("support")) tabs.push("support");
   if (can("reviews")) tabs.push("reviews");
   if (isDeveloper() || can("audit.view")) tabs.push("audit");
@@ -55,7 +55,7 @@ function getAllowedTabs() {
 export async function render(container, ctx = {}) {
   const allowed = getAllowedTabs();
   if (!allowed.length) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>لا توجد صلاحية لعرض أقسام الفريق والدعم.</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }
@@ -66,7 +66,7 @@ export async function render(container, ctx = {}) {
 }
 
 async function loadTab() {
-  if (state.tab === "staff" && isAdminOrDev()) {
+  if (state.tab === "staff" && can("employees.view")) {
     const snap = await getDocs(query(collection(db, "staff_accounts"), limit(200))).catch((e) => warnLoadFailure(e));
     state.staff = snap.docs.map((d) => ({ email: d.id, ...d.data() }));
   } else if (state.tab === "support" && can("support")) {
@@ -350,7 +350,7 @@ async function renderTicketDetail(container, ticket, ctx) {
         <button type="button" id="btn-tk-send-inline" class="btn btn-primary btn-sm" style="width:fit-content;">
           <i data-lucide="send"></i><span>إرسال الرد</span>
         </button>
-      </div>` : `<p class="form-hint">عرض فقط: الرد على التذاكر يحتاج صلاحية support.reply.</p>`}
+      </div>` : `<p class="form-hint">عرض فقط.</p>`}
     </section>
   `;
 

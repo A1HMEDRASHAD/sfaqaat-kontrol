@@ -34,8 +34,8 @@ let selectedCatId = null;
 let searchText = "";
 
 export async function render(container, ctx) {
-  if (!can("categories.view") && !can("books.view") && !can("categories")) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض الأقسام والفروع يحتاج صلاحية categories.view.</p></div>`;
+  if (!can("categories.view") && !can("categories")) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

@@ -37,7 +37,7 @@ test("الشحن وتحديثات العملاء داخل الطلبات لا أ
 });
 
 test("التنسيق مسجل ومتكيف وليلي آمن", () => {
-  assert.match(index, /orders-page\.css\?v=20261223p26/);
+  assert.match(index, /orders-page\.css\?v=20261223p27/);
   assert.match(sw, /orders-page\.css/);
   assert.match(css, /@media \(min-width:1100px\)/);
   assert.match(css, /@media \(min-width:760px\)/);

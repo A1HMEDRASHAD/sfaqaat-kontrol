@@ -42,7 +42,7 @@ let state = {
 
 export async function render(container, ctx = {}) {
   if (!can("coupons.view") && !can("coupons")) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض الكوبونات والعروض يحتاج صلاحية coupons.view.</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

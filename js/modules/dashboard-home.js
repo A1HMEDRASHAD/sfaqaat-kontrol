@@ -148,7 +148,7 @@ export async function render(container, ctx) {
 
   const [booksC, authorsC, pendingOrdersC, pendingSubsC, activeSubsC, ticketsC, ordersSnap] = await Promise.all([
     can("books") ? honestCount(query(collection(db, "books"))) : Promise.resolve(NO_COUNT),
-    (can("authors") || can("books")) ? honestCount(query(collection(db, "authors"))) : Promise.resolve(NO_COUNT),
+    can("authors") ? honestCount(query(collection(db, "authors"))) : Promise.resolve(NO_COUNT),
     can("orders") ? honestCount(query(collection(db, "orders"), where("status", "in", ["pending_whatsapp", "confirmed"]))) : Promise.resolve(NO_COUNT),
     can("subscriptions") ? honestCount(query(collection(db, "subscription_orders"), where("status", "in", ["pending_verification", "pending_whatsapp"]))) : Promise.resolve(NO_COUNT),
     can("subscriptions") ? honestCount(query(collection(db, "subscriptions"), where("status", "==", "active"))) : Promise.resolve(NO_COUNT),
@@ -271,10 +271,11 @@ export async function render(container, ctx) {
       ${smallAction(can("subscriptions"), "subscriptions", '{"initialTab":"orders"}', "crown", "الاشتراكات", pendingSubsC)}
       ${smallAction(can("support"), "team", '{"initialTab":"support"}', "life-buoy", "تذاكر الدعم", ticketsC)}
       ${smallAction(can("app.notify"), "app-notifications", "{}", "bell-ring", "أرسل إشعارًا", null)}
+      ${(can("books") || can("authors") || can("orders") || can("subscriptions")) ? `
       <button type="button" class="small-action" data-scroll-to="home-analytics">
         <span class="small-icon"><i data-lucide="chart-column"></i></span>
         <span class="small-label">التحليلات</span>
-      </button>
+      </button>` : ""}
     </section>
 
     <div class="kpi-grid" id="home-analytics">
@@ -282,7 +283,7 @@ export async function render(container, ctx) {
         <div class="kpi-icon navy"><i data-lucide="book-open"></i></div>
         <div class="kpi-info"><span>الكتب والإصدارات</span><strong>${countText(booksC)}</strong></div>
       </div>` : ""}
-      ${(can("authors") || can("books")) ? `<div class="glass-card kpi-card" style="cursor:pointer;" data-go="authors">
+      ${can("authors") ? `<div class="glass-card kpi-card" style="cursor:pointer;" data-go="authors">
         <div class="kpi-icon"><i data-lucide="feather"></i></div>
         <div class="kpi-info"><span>المؤلفون</span><strong>${countText(authorsC)}</strong></div>
       </div>` : ""}

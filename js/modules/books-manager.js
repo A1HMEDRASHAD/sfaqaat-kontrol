@@ -123,7 +123,7 @@ let state = {
 
 export async function render(container, ctx = {}) {
   if (!can("books.view") && !can("books")) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض الكتب والإكسسوارات يحتاج صلاحية books.view.</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

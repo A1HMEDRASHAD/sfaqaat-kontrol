@@ -4,6 +4,22 @@
    إشعار الويب لا يصل والمتصفح مغلق، والتطبيق هو الطريق الكامل).
    الخروج يلغي تسجيل الجهاز قبل مسح البيانات المحلية. */
 import { auth, onAuthStateChanged, getFreshIdToken } from "./core/firebase-client.js";
+import { can, getAccessState } from "./core/permissions.js";
+
+/* حوكمة أحمد: الجرس لا يظهر إلا لمن تصله تنبيهات فعلًا بصلاحيته. */
+function alertsAllowed() {
+  const a = getAccessState();
+  if (!a.authenticated || a.role === "denied" || a.role === "guest") return false;
+  return a.role === "developer" || a.role === "admin" ||
+    can("orders.view") || can("subscriptions.view") || can("support.reply");
+}
+async function waitAlertsAllowed() {
+  for (let i = 0; i < 40; i++) {
+    if (getAccessState().authenticated) return alertsAllowed();
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
 
 const API = "https://api.safaqatkitabiya.com";
 const cap = () => window.Capacitor || null;
@@ -314,10 +330,15 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshDeviceRegistration();
 });
 
-onAuthStateChanged(auth, (user) => {
+onAuthStateChanged(auth, async (user) => {
   clearInterval(pollTimer); pollTimer = null;
   knownIds = null;
   if (!user) { updateBadge(0); return; }
+  if (!(await waitAlertsAllowed())) {
+    document.getElementById("btn-kontrol-alerts")?.remove();
+    document.getElementById("kontrol-alerts-panel")?.remove();
+    return;
+  }
   bellButton();
   if (isNative()) registerNativePush();
   refreshAlerts();

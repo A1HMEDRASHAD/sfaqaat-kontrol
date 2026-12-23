@@ -26,7 +26,7 @@ const STATUS_BADGE = { draft: "badge-warning", published: "badge-success", archi
 
 export async function render(container, ctx = {}) {
   if (!kontrolFeatureVisible("kontrol.contracts") || !can("contracts.view")) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="file-signature"></i><p>قسم التعاقدات غير مفعّل أو بلا صلاحية عرض.</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

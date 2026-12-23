@@ -54,8 +54,8 @@ let selectedAuthorId = null;
 let searchText = "";
 
 export async function render(container, ctx = {}) {
-  if (!can("authors.view") && !can("authors") && !can("books.view")) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض المؤلفين يحتاج صلاحية authors.view.</p></div>`;
+  if (!can("authors.view") && !can("authors")) {
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

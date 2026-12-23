@@ -84,7 +84,7 @@ let state = {
 
 export async function render(container, ctx = {}) {
   if (!can("subscriptions.view") && !can("subscriptions")) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>عرض الاشتراكات يحتاج صلاحية subscriptions.view.</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

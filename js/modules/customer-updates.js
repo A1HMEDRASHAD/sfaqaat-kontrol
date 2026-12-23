@@ -656,7 +656,7 @@ async function copyText(text, successMsg) {
 export async function render(container, ctx = {}) {
   ctx.restoreMainDock?.();
   if (!can("notifications.view")) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>مركز تحديثات العملاء يحتاج صلاحية «عرض المركز والعملاء».</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

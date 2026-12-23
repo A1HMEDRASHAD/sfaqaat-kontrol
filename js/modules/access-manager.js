@@ -22,7 +22,7 @@ let state = { accounts: [] };
 
 export async function render(container, ctx = {}) {
   if (!isDeveloper()) {
-    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="lock"></i><p>منح الصلاحيات للمطور وحده.</p></div>`;
+    container.innerHTML = `<div class="glass-card empty-state"><i data-lucide="inbox"></i><p>لا شيء هنا بعد.</p></div>`;
     refreshIcons(container);
     return;
   }

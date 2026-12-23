@@ -310,6 +310,11 @@ export function showToast(message, type = "info", duration = 3600) {
    ويعيد لقطة فارغة بنفس هيئة Firestore ليكمل العرض بما وصل. */
 let lastLoadWarnAt = 0;
 export function warnLoadFailure(err) {
+  /* رفض صلاحية ليس خطأً يراه الموظف (أمر أحمد): ما لا صلاحية له
+   * لا يظهر ولا يُحمَّل ولا يُنبَّه عنه. */
+  if (/permission|insufficient/i.test(String(err?.code || err?.message || ""))) {
+    return { docs: [], __loadError: err?.message || String(err || "") };
+  }
   const now = Date.now();
   if (now - lastLoadWarnAt > 10000) {
     lastLoadWarnAt = now;

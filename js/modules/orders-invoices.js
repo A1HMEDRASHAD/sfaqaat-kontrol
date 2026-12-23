@@ -66,11 +66,11 @@ let state = {
  * داخلية لا منبثقات، وما لا صلاحية له لا يظهر أصلًا. */
 function hubPages() {
   const pages = [
-    { id: "orders", label: "الطلبات", icon: "receipt", show: true },
+    { id: "orders", label: "الطلبات", icon: "receipt", show: can("orders") },
     { id: "sales", label: "المبيعات", icon: "chart-column", show: can("orders") },
     { id: "shipping", label: "الشحن", icon: "truck", show: isDeveloper() || (flag("kontrol.shipping") && (can("settings.shipping_view") || can("settings.shipping"))) },
-    { id: "payments", label: "الدفع", icon: "banknote", show: isAdminOrDev() },
-    { id: "invoices", label: "الفواتير", icon: "file-text", show: isAdminOrDev() || can("orders.view") },
+    { id: "payments", label: "الدفع", icon: "banknote", show: can("subscriptions.edit_packages") },
+    { id: "invoices", label: "الفواتير", icon: "file-text", show: can("orders.view") },
     { id: "updates", label: "تحديثات العملاء", icon: "messages-square", show: isDeveloper() || (flag("kontrol.customer_updates") && can("notifications.view")) }
   ];
   return pages.filter((x) => x.show);
@@ -86,7 +86,7 @@ function getStatusMeta(key) {
 }
 
 export async function render(container, ctx = {}) {
-  await loadOrders(Boolean(ctx.forceReload));
+  if (can("orders")) await loadOrders(Boolean(ctx.forceReload)); else { state.orders = []; state.selectedId = null; }
   if (ctx.statusFilter) state.statusFilter = ctx.statusFilter;
   if (ctx.initialPage || ctx.page) state.page = ctx.initialPage || ctx.page;
   if (ctx.customerQuery) state.search = ctx.customerQuery;
@@ -113,7 +113,7 @@ export async function render(container, ctx = {}) {
 function renderHub(container, ctx) {
   ctx.restoreMainDock?.();
   const pages = hubPages();
-  if (!pages.some((x) => x.id === state.page)) state.page = "orders";
+  if (!pages.some((x) => x.id === state.page)) state.page = pages[0]?.id || "orders";
   container.innerHTML = `
     <div class="orders-hub">
       <nav class="orders-nav" aria-label="صفحات الطلبات">
@@ -600,7 +600,7 @@ function renderOrderDetailPage(container, order, ctx) {
       return showToast("إلغاء الطلب يحتاج صلاحيتي orders.edit_status وorders.cancel معاً.", "warning");
     }
     if (newStatus === "refunded" && !can("orders.refund")) {
-      return showToast("الاسترداد يحتاج صلاحية orders.refund.", "warning");
+      return;
     }
     const adminNote = container.querySelector("#ord-note-inp").value.trim();
     if (btn.dataset.armed !== newStatus) {
@@ -661,7 +661,7 @@ function renderOrderDetailPage(container, order, ctx) {
   const addrBtn = container.querySelector("#btn-load-customer-addresses");
   addrBtn?.addEventListener("click", () => {
     if (!(can("orders.view") || isAdminOrDev())) {
-      return showToast("عرض عناوين العميل يحتاج صلاحية orders.view.", "warning");
+      return;
     }
     runButtonAction(addrBtn, async () => {
       const host = container.querySelector("#customer-addresses-host");

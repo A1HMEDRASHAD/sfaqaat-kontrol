@@ -187,7 +187,7 @@ const DOCK_GROUPS = [
         label: "الأقسام والفروع",
         subtitle: "إنشاء وتنظيم أقسام وفروع المكتبة بحرية",
         icon: "folder-tree",
-        allowed: () => can("categories") || can("books"),
+        allowed: () => can("categories"),
         module: CategoriesManager
       },
       {
@@ -227,7 +227,7 @@ const DOCK_GROUPS = [
         label: "الطلبات",
         subtitle: "الطلبات والمبيعات والشحن والدفع والفواتير في مكان واحد",
         icon: "receipt",
-        allowed: () => can("orders"),
+        allowed: () => can("orders") || can("settings.shipping_view") || can("settings.shipping") || can("notifications.view"),
         module: OrdersInvoices
       },
       {
@@ -311,7 +311,7 @@ const DOCK_GROUPS = [
         label: "الفريق والدعم",
         subtitle: "الموظفون، تذاكر الدعم، التقييمات، والرقابة",
         icon: "users",
-        allowed: () => isAdminOrDev() || can("audit.view") || can("support") || can("reviews"),
+        allowed: () => can("employees.view") || can("audit.view") || can("support") || can("reviews"),
         module: TeamSupport
       },
       {
@@ -605,7 +605,7 @@ export async function navigateTo(targetId, ctx = {}) {
       ...ctx,
       navigateTo,
       pinnableTools: allTools().filter((t) => t.allowed),
-      pinnableToolsAll: allTools().filter((t) => !DEV_ONLY_TOOLS.has(t.id)),
+      pinnableToolsAll: isDeveloper() ? allTools().filter((t) => !DEV_ONLY_TOOLS.has(t.id)) : allTools().filter((t) => t.allowed),
       myPins: myPins(),
       togglePin,
       setHeadingActions,
@@ -614,11 +614,15 @@ export async function navigateTo(targetId, ctx = {}) {
     });
   } catch (err) {
     console.error("Module render error:", err);
+    /* أمر أحمد 2026-12-23: ما لا صلاحية له لا يظهر ولا يُفتح ولا خطأ —
+     * رفض صلاحية من القاعدة يعني رجوعًا هادئًا للرئيسية. */
+    if (/permission|insufficient/i.test(String(err?.code || err?.message || "")) && targetSubtab.id !== "home") {
+      navigateTo("home");
+      return;
+    }
     els.viewContainer.innerHTML = `
       <div class="glass-card section-card">
-        <div class="alert-box alert-danger">${/permission|insufficient/i.test(String(err?.code || err?.message || ""))
-          ? "ليس لديك صلاحية الاطلاع على هذا القسم. اطلب منحها من إدارة الدار إن احتجتها لعملك."
-          : `تعذر تحميل هذا القسم: ${escapeHtml(err?.message || "خطأ غير متوقع")}`}</div>
+        <div class="alert-box alert-danger">تعذر تحميل هذا القسم: ${escapeHtml(err?.message || "خطأ غير متوقع")}</div>
       </div>
     `;
   }
@@ -725,9 +729,9 @@ function syncKontrolSearchControlsUI(counts = null) {
   const allowedByType = {
     all: true,
     book: can("books") && inFocus("books"),
-    author: (can("authors") || can("books")) && inFocus("authors"),
+    author: can("authors") && inFocus("authors"),
     order: can("orders") && inFocus("orders"),
-    customer: (can("orders") || can("subscriptions") || isAdminOrDev()) && inFocus("orders", "subscriptions"),
+    customer: (can("orders") || can("subscriptions")) && inFocus("orders", "subscriptions"),
     suborder: can("subscriptions") && inFocus("subscriptions"),
     distribution: can("events") && inFocus("distribution"),
     section: true,
@@ -795,7 +799,7 @@ const SEARCH_RECORD_SOURCES = [
   { key: "accountingEntries", collection: "accounting_entries", gate: () => can("accounting.view"), route: "internal", icon: "calculator", label: "قيد محاسبي", titleKeys: ["title", "description", "category", "name"] },
   { key: "paymentMethods", collection: "payment_methods", gate: () => can("subscriptions"), route: "subscriptions", ctx: { initialTab: "banks" }, icon: "landmark", label: "طريقة دفع / حساب بنكي", titleKeys: ["name", "bankName", "title"] },
   { key: "staffAccounts", collection: "staff_accounts", gate: () => isDeveloper(), route: "access", icon: "shield-check", label: "حساب صلاحية موظف", titleKeys: ["name", "email", "jobTitle"] },
-  { key: "auditLogs", collection: "audit_logs", gate: () => isAdminOrDev() || can("audit.view"), route: "team", icon: "scroll-text", label: "سجل رقابة", titleKeys: ["action", "actorEmail", "email", "summary"] }
+  { key: "auditLogs", collection: "audit_logs", gate: () => can("audit.view"), route: "team", icon: "scroll-text", label: "سجل رقابة", titleKeys: ["action", "actorEmail", "email", "summary"] }
 ];
 
 async function ensureSearchIndex({ force = false } = {}) {
@@ -811,14 +815,14 @@ async function ensureSearchIndex({ force = false } = {}) {
     const inFocus = (route) => !focus.ids.length || focus.set.has(route);
     const base = [
       ["books", can("books") && inFocus("books"), "books"],
-      ["authors", (can("authors") || can("books")) && inFocus("authors"), "authors"],
+      ["authors", can("authors") && inFocus("authors"), "authors"],
       ["orders", can("orders") && inFocus("orders"), "orders"],
       ["subOrders", can("subscriptions") && inFocus("subscriptions"), "subscription_orders"],
       ["subscriptions", can("subscriptions") && inFocus("subscriptions"), "subscriptions"],
       ["packages", can("subscriptions") && inFocus("subscriptions"), "packages"],
-      ["customers", (can("orders") || can("subscriptions") || isAdminOrDev()) && (inFocus("orders") || inFocus("subscriptions")), "users"],
+      ["customers", (can("orders") || can("subscriptions")) && (inFocus("orders") || inFocus("subscriptions")), "users"],
       ["distributionPoints", can("events") && inFocus("distribution"), "distribution_points"],
-      ["categories", can("books") && inFocus("categories"), "categories"]
+      ["categories", can("categories") && inFocus("categories"), "categories"]
     ];
     const extra = SEARCH_RECORD_SOURCES.map((src) => [src.key, src.gate() && inFocus(src.route), src.collection]);
     const snaps = await Promise.all([...base, ...extra].map(([, ok, name]) => load(ok, name)));
@@ -1158,6 +1162,7 @@ function renderSmartSearchResults() {
   const allowedRoutes = new Set(pool.filter((x) => x.type === "section").map((x) => x.route));
   for (const entry of SETTING_ENTRIES) {
     if (!allowedRoutes.has(entry.route)) continue;
+    if (entry.perm && !can(entry.perm)) continue;
     pool.push({
       type: "section", route: entry.route, id: entry.id, ctx: entry.ctx || {},
       title: entry.label, subtitle: "إعداد / أداة في الكنترول", icon: entry.icon,
