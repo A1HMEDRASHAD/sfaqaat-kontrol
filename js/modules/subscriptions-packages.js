@@ -286,7 +286,7 @@ function renderSubOrderDetail(container, ord, ctx) {
     id: "pdf",
     label: "فاتورة PDF",
     icon: "printer",
-    onClick: () => printInvoiceDocument(buildSubOrderInvoicePdf(ord))
+    onClick: () => printInvoiceDocument(buildSubOrderInvoicePdf(ord), { id: ord.id, kind: "subscription", filename: ord.invoiceNumber || ord.id })
   });
   if (can("subscriptions.reject")) {
     dock.push({

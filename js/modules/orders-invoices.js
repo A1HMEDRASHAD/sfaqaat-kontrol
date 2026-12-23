@@ -293,7 +293,7 @@ function renderOrderDetailPage(container, order, ctx) {
   const dockActions = [
     { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderOrdersList(container, ctx); } },
     { id: "save", label: "حفظ الحالة", icon: "check-circle", variant: "primary", onClick: () => document.getElementById("btn-save-order-status")?.click() },
-    { id: "pdf", label: "تصدير PDF", icon: "printer", onClick: () => printInvoiceDocument(buildInstitutionalInvoicePdf(order)) }
+    { id: "pdf", label: "تصدير PDF", icon: "printer", onClick: () => printInvoiceDocument(buildInstitutionalInvoicePdf(order), { id: order.id, kind: "order", filename: invCode }) }
   ];
   if (waDigits) {
     dockActions.push({

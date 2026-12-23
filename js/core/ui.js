@@ -576,7 +576,40 @@ export function formatCurrency(amount, currency = "ج.م") {
   return `${safeNumber(amount, 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
 }
 
-export function printInvoiceDocument(html) {
+/* فاتورة PDF: داخل التطبيق window.print لا تعمل في WebView، فنجلب PDF الحقيقي
+   من الجسر (بشعار وختم) ونحفظه/نشاركه أصليًا؛ وفي الويب ننزّله، والطباعة احتياط. */
+export async function printInvoiceDocument(html, opts = {}) {
+  const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
+  if (opts.id) {
+    try {
+      const { getFreshIdToken } = await import("./firebase-client.js");
+      const token = await getFreshIdToken();
+      const r = await fetch(`https://api.safaqatkitabiya.com/invoices/${encodeURIComponent(opts.id)}.pdf?kind=${encodeURIComponent(opts.kind || "order")}`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!r.ok || !(r.headers.get("content-type") || "").includes("application/pdf")) throw new Error("pdf");
+      const blob = await r.blob();
+      const filename = `${opts.filename || opts.id}.pdf`;
+      if (isNative) {
+        const fs = window.Capacitor?.Plugins?.Filesystem;
+        const share = window.Capacitor?.Plugins?.Share;
+        if (fs?.writeFile && share?.share) {
+          const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(blob); });
+          const written = await fs.writeFile({ path: filename, data, directory: "CACHE" });
+          await share.share({ title: filename, files: [written.uri] });
+          showToast("فاتورة PDF جاهزة للعرض أو الحفظ أو المشاركة.", "success");
+          return;
+        }
+        throw new Error("native-share");
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast("بدأ تنزيل فاتورة PDF.", "success");
+      return;
+    } catch {
+      if (isNative) { showToast("تعذر جلب فاتورة PDF من الجسر، حاول مجددًا.", "warning"); return; }
+    }
+  }
   const area = document.getElementById("print-invoice-area");
   if (!area) return;
   area.innerHTML = html;
