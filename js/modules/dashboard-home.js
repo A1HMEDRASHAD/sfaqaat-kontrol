@@ -165,23 +165,55 @@ export async function render(container, ctx) {
     .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
   const currency = AppStore.publicSettings.currency || "ج.م";
 
-  const needCard = (show, go, ctxJson, icon, label, count) => show ? `
-      <button type="button" class="glass-card need-card" data-go="${go}" data-ctx='${ctxJson}'>
-        <span class="need-icon"><i data-lucide="${icon}"></i></span>
-        <span class="need-label">${label}</span>
-        <strong class="need-count${count.error ? " is-error" : ""}">${countText(count)}</strong>
+  /* واجهة أحمد 2026-12-23: زران كبيران أفقيان أول ما يراه الموظف —
+   * الطلبات ثم أضف كتاب — وتحتهما أزرار صغيرة لباقي الروتين اليومي.
+   * ما لا صلاحية له لا يظهر أصلًا (قاعدة أحمد). */
+  const heroCount = (can("orders") ? 1 : 0) + (can("books.create") ? 1 : 0);
+  const smallAction = (show, go, ctxJson, icon, label, count) => show ? `
+      <button type="button" class="small-action" data-go="${go}" data-ctx='${ctxJson}'>
+        <span class="small-icon"><i data-lucide="${icon}"></i></span>
+        <span class="small-label">${label}</span>
+        ${count ? `<strong class="small-count${count.error ? " is-error" : ""}">${countText(count)}</strong>` : ""}
       </button>` : "";
 
   container.innerHTML = `
     <style>
-      .need-grid{display:grid;grid-template-columns:1fr;gap:10px}
-      @media (min-width:760px){.need-grid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}}
-      .need-card{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:14px 16px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:inherit;border-radius:20px}
-      .need-icon{flex:0 0 44px;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
-      .need-label{flex:1 1 auto;min-width:0;white-space:normal;word-break:normal;overflow-wrap:break-word;line-height:1.55;font-size:1rem;font-weight:700}
-      .need-count{flex:0 0 auto;min-width:44px;text-align:center;padding:6px 12px;border-radius:999px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32);font-size:1.25rem;line-height:1.3;white-space:normal;overflow-wrap:break-word}
-      .need-count.is-error{font-size:.82rem;font-weight:800;max-width:110px}
-      .big-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+      /* الزرّان الكبيران: جوالًا جنبًا إلى جنب، وتابلت/كمبيوتر أكبر وأوسع تنفسًا */
+      .hero-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+      .hero-actions.is-single{grid-template-columns:1fr}
+      .hero-btn{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;min-height:122px;padding:18px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:#fff;border:0;border-radius:26px;box-shadow:0 14px 30px rgba(36,26,29,.16)}
+      .hero-btn:active{transform:scale(.985)}
+      .hero-btn.is-orders{background:var(--brand-600,#9e1b32)}
+      .hero-btn.is-book{background:#241a1d}
+      .hero-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:18px;background:rgba(255,255,255,.18);color:#fff}
+      .hero-icon svg{width:30px;height:30px}
+      .hero-label{font-size:1.4rem;font-weight:800;line-height:1.35;min-width:0;overflow-wrap:break-word}
+      .hero-sub{font-size:.92rem;font-weight:600;opacity:.85;line-height:1.5;min-width:0;overflow-wrap:break-word}
+      .small-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+      .small-action{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:64px;padding:12px 14px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:inherit;background:var(--surface,#fff);border:1px solid var(--border,rgba(0,0,0,.08));border-radius:20px}
+      .small-action:active{transform:scale(.985)}
+      .small-icon{flex:0 0 42px;display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
+      /* النص بسطر كامل تحت الأيقونة والعدد: لا ينكسر حرفًا حرفًا أبدًا */
+      .small-label{order:3;flex:1 1 100%;min-width:0;font-size:.98rem;font-weight:700;line-height:1.5}
+      .small-count{flex:0 0 auto;margin-inline-start:auto;min-width:38px;text-align:center;padding:4px 10px;border-radius:999px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32);font-size:1.1rem;line-height:1.35}
+      .small-count.is-error{font-size:.78rem;font-weight:800;max-width:96px;overflow-wrap:break-word}
+      @media (max-width:359px){.hero-label{font-size:1.18rem}.hero-btn{min-height:112px;padding:14px}.small-label{font-size:.9rem}}
+      @media (min-width:760px){
+        .hero-actions{gap:16px;margin-bottom:16px}
+        .hero-btn{min-height:150px;padding:24px;border-radius:30px}
+        .hero-icon{width:64px;height:64px;border-radius:20px}.hero-icon svg{width:36px;height:36px}
+        .hero-label{font-size:1.7rem}.hero-sub{font-size:1rem}
+        .small-actions{grid-template-columns:repeat(4,1fr);gap:12px}
+        .small-action{min-height:72px}
+      }
+      @media (min-width:1100px){
+        .hero-actions{gap:20px}
+        .hero-btn{min-height:168px;padding:28px}
+        .hero-label{font-size:1.9rem}
+        .small-action{flex-wrap:nowrap;min-height:78px;padding:14px 16px}
+        .small-label{order:initial;flex:1 1 auto;font-size:1.05rem}
+        .small-count{margin-inline-start:0}
+      }
       .big-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:12px;min-width:0;overflow:hidden;font-size:1.05rem}
       .big-action span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .kpi-info{min-width:0;overflow:hidden}
@@ -215,23 +247,33 @@ export async function render(container, ctx) {
       <button type="button" class="btn btn-ghost" id="btn-easy-dismiss" aria-label="إغلاق التنبيه"><i data-lucide="x"></i></button>
     </section>` : ""}
 
-    <section class="glass-card section-card">
-      <div class="section-header">
-        <h3 class="section-title"><i data-lucide="sun"></i><span>اليوم يحتاجك</span></h3>
-      </div>
-      <div class="need-grid">
-        ${needCard(can("orders"), "orders", '{"statusFilter":"pending_whatsapp"}', "receipt", "طلبات بانتظار تأكيد", pendingOrdersC)}
-        ${needCard(can("subscriptions"), "subscriptions", '{"initialTab":"orders"}', "crown", "اشتراكات بانتظار اعتماد", pendingSubsC)}
-        ${needCard(can("support"), "team", '{"initialTab":"support"}', "life-buoy", "تذاكر دعم مفتوحة", ticketsC)}
-      </div>
-      <div class="big-actions" style="margin-top:12px;">
-        ${can("books.create") ? `<button type="button" class="btn btn-primary big-action" data-go="books" data-ctx='{"openAdd":true}'><i data-lucide="book-plus"></i><span>أضف كتابًا</span></button>` : ""}
-        ${can("orders") ? `<button type="button" class="btn btn-ghost big-action" data-go="orders"><i data-lucide="receipt"></i><span>راجع الطلبات</span></button>` : ""}
-        ${can("app.notify") ? `<button type="button" class="btn btn-ghost big-action" data-go="app-notifications"><i data-lucide="bell-ring"></i><span>أرسل إشعارًا</span></button>` : ""}
-      </div>
+    ${heroCount ? `
+    <section class="hero-actions${heroCount === 1 ? " is-single" : ""}" aria-label="الأهم اليوم">
+      ${can("orders") ? `
+      <button type="button" class="hero-btn is-orders" data-go="orders">
+        <span class="hero-icon"><i data-lucide="receipt"></i></span>
+        <span class="hero-label">الطلبات</span>
+        <span class="hero-sub">${pendingOrdersC.error ? "تعذّرت قراءة العدد" : `${pendingOrdersC.value} بانتظار التأكيد والتنفيذ`}</span>
+      </button>` : ""}
+      ${can("books.create") ? `
+      <button type="button" class="hero-btn is-book" data-go="books" data-ctx='{"openAdd":true}'>
+        <span class="hero-icon"><i data-lucide="book-plus"></i></span>
+        <span class="hero-label">أضف كتابًا</span>
+        <span class="hero-sub">كتاب جديد بكل بياناته وملفاته</span>
+      </button>` : ""}
+    </section>` : ""}
+
+    <section class="small-actions" aria-label="روتين اليوم">
+      ${smallAction(can("subscriptions"), "subscriptions", '{"initialTab":"orders"}', "crown", "الاشتراكات", pendingSubsC)}
+      ${smallAction(can("support"), "team", '{"initialTab":"support"}', "life-buoy", "تذاكر الدعم", ticketsC)}
+      ${smallAction(can("app.notify"), "app-notifications", "{}", "bell-ring", "أرسل إشعارًا", null)}
+      <button type="button" class="small-action" data-scroll-to="home-analytics">
+        <span class="small-icon"><i data-lucide="chart-column"></i></span>
+        <span class="small-label">التحليلات</span>
+      </button>
     </section>
 
-    <div class="kpi-grid">
+    <div class="kpi-grid" id="home-analytics">
       ${can("books") ? `<div class="glass-card kpi-card" style="cursor:pointer;" data-go="books">
         <div class="kpi-icon navy"><i data-lucide="book-open"></i></div>
         <div class="kpi-info"><span>الكتب والإصدارات</span><strong>${countText(booksC)}</strong></div>
@@ -340,6 +382,13 @@ export async function render(container, ctx) {
       let extra = {};
       try { extra = JSON.parse(el.getAttribute("data-ctx") || "{}"); } catch { extra = {}; }
       navigateTo(el.getAttribute("data-go"), extra);
+    });
+  });
+
+  container.querySelectorAll("[data-scroll-to]").forEach((el) => {
+    el.addEventListener("click", () => {
+      container.querySelector(`#${el.getAttribute("data-scroll-to")}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   });
 

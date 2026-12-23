@@ -11,10 +11,10 @@ test("المرحلة 0: عدّ صادق بلا limit(200) وخطأ ظاهر", ()
   assert.ok(!index.includes("v=20261221"));
 });
 
-test("المرحلة 1: اليوم يحتاجك وثلاثة أزرار حسب الصلاحية", () => {
-  assert.ok(dash.includes("اليوم يحتاجك"));
+test("المرحلة 1: زران كبيران الطلبات وأضف كتاب حسب الصلاحية (أمر أحمد 2026-12-23)", () => {
+  assert.ok(dash.includes("hero-btn is-orders") && dash.includes("hero-btn is-book"));
   assert.ok(dash.includes("أضف كتابًا") && dash.includes('can("books.create")'));
-  assert.ok(dash.includes("راجع الطلبات") && dash.includes('can("orders")'));
+  assert.ok(dash.includes("الطلبات") && dash.includes('can("orders")'));
   assert.ok(dash.includes("أرسل إشعارًا") && dash.includes('can("app.notify")'));
   assert.ok(dash.includes('can("support")'));
   // استوديو المطور للمطور وحده: الأدوات تأتي مصفاة بالصلاحية من app.js
