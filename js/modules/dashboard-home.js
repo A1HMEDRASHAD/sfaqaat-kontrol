@@ -176,7 +176,7 @@ export async function render(container, ctx) {
       .need-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
       .need-card{display:flex;align-items:center;gap:10px;padding:14px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:inherit}
       .need-icon{flex:0 0 auto;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
-      .need-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .need-label{flex:1 1 auto;min-width:0;white-space:normal;line-height:1.5;font-size:.95rem}
       .need-count{flex:0 0 auto;font-size:1.35rem}
       .big-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
       .big-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:12px;min-width:0;overflow:hidden;font-size:1.05rem}

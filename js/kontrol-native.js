@@ -167,6 +167,7 @@ function wireCapsules() {
 }
 
 function boot() {
+  if (isNative()) document.body.classList.add('is-kontrol-native');
   wireCapsules();
   maybeBiometricLock();
   checkNativeUpdate();
