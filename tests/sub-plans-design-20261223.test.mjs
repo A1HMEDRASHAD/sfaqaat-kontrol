@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert";import {readFileSync} from "node:fs";
+test("kontrol packages as plan cards",()=>{const s=readFileSync(new URL("../js/modules/subscriptions-packages.js",import.meta.url),"utf8");const c=readFileSync(new URL("../css/components.css",import.meta.url),"utf8");assert.ok(s.includes("sub-plan-card")&&s.includes("data-open-item"));assert.ok(c.includes(".sub-plan-radio"));});

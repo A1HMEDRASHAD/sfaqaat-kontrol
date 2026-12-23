@@ -798,31 +798,34 @@ function openSubGrantModal(sub, container, ctx) {
 
 function renderPackagesList() {
   const currency = AppStore.publicSettings.currency || "ج.م";
-  return state.packages.length === 0 ? `
-    <div class="glass-card empty-state"><i data-lucide="layers"></i><p>لا توجد باقات منشأة بعد. اضغط «باقة جديدة» لإنشاء باقاتك الشهرية أو السنوية.</p></div>
-  ` : `
-    <div class="entity-cards-list">
+  if (state.packages.length === 0) return `
+    <div class="glass-card empty-state"><i data-lucide="layers"></i><p>لا توجد باقات منشأة بعد. اضغط «باقة جديدة» لإنشاء باقاتك الشهرية أو السنوية.</p></div>`;
+  const selectedId = (state.packages.find((p) => p.isPopular) || state.packages[0]).id;
+  return `
+    <div class="sub-plans-row">
       ${state.packages.map((p) => {
         const hasDisc = safeNumber(p.oldPrice) > safeNumber(p.price);
+        const selected = p.id === selectedId;
         return `
-          <article class="glass-card slim-card" data-open-item="${escapeHtml(p.id)}">
-            <div class="slim-thumb square"><i data-lucide="layers"></i></div>
-            <div class="slim-body">
-              <div class="slim-title">${escapeHtml(p.name)}</div>
-              <div class="slim-sub">${safeNumber(p.durationDays)} يوم • ${packageDeviceLimit(p)} أجهزة</div>
-              <div class="slim-meta">
-                <span class="badge ${p.active !== false ? "badge-success" : "badge-danger"}">${p.active !== false ? "ظاهرة" : "مخفية"}</span>
-                <span class="badge badge-brand">${formatCurrency(p.price || 0, currency)}</span>
-                ${hasDisc ? `<span class="badge badge-warning">بدلاً من ${formatCurrency(p.oldPrice, currency)}</span>` : ""}
-                ${p.isPopular ? `<span class="badge badge-info">الأكثر طلباً</span>` : ""}
-              </div>
+          <article class="glass-card sub-plan-card ${selected ? "is-selected" : ""}" data-open-item="${escapeHtml(p.id)}" role="button" tabindex="0" aria-label="فتح باقة ${escapeHtml(p.name)}">
+            <div class="sub-plan-head"><span class="sub-plan-radio" aria-hidden="true"></span><span>${escapeHtml(p.name)}</span>
+              <span class="badge ${p.active !== false ? "badge-success" : "badge-danger"}" style="margin-inline-start:auto;">${p.active !== false ? "ظاهرة" : "مخفية"}</span>
             </div>
-            <i data-lucide="chevron-left" class="slim-chevron"></i>
-          </article>
-        `;
+            ${p.description ? `<p class="text-muted" style="font-size:0.88rem;line-height:1.6;">${escapeHtml(p.description)}</p>` : ""}
+            <div class="sub-plan-price tabular-nums">${formatCurrency(p.price || 0, currency)} <small>/ ${safeNumber(p.durationDays)} يوم</small>
+              ${hasDisc ? `<span class="price-old" style="font-size:0.95rem;">${formatCurrency(p.oldPrice, currency)}</span>` : ""}
+            </div>
+            <hr class="sub-plan-divider" />
+            <div class="sub-plan-features">
+              <div class="sub-plan-feature"><i data-lucide="check"></i><span>صلاحية <strong>${safeNumber(p.durationDays)} يوماً</strong> على حتى <strong>${packageDeviceLimit(p)} أجهزة</strong></span></div>
+              <div class="sub-plan-feature"><i data-lucide="check"></i><span>حتى <strong>${safeNumber(p.maxProfiles, 5)} ملفات عائلية</strong></span></div>
+              ${safeNumber(p.trialDays) > 0 ? `<div class="sub-plan-feature"><i data-lucide="check"></i><span>تجربة مجانية <strong>${safeNumber(p.trialDays)} يوماً</strong></span></div>` : ""}
+              ${p.isPopular ? `<div class="sub-plan-feature"><i data-lucide="check"></i><span>الأكثر طلباً</span></div>` : ""}
+              ${(p.features || []).map((f) => `<div class="sub-plan-feature"><i data-lucide="check"></i><span>${escapeHtml(f)}</span></div>`).join("")}
+            </div>
+          </article>`;
       }).join("")}
-    </div>
-  `;
+    </div>`;
 }
 
 function renderPackageDetail(container, pkg, ctx) {

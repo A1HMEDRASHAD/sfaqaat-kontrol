@@ -990,3 +990,21 @@ textarea.form-control { min-height: 88px; resize: vertical; }
   .sfq-invoice-table thead{display:table-header-group}
   .sfq-invoice-table tr{break-inside:avoid}
 }
+
+/* بطاقات خطط الاشتراك بأسلوب AW Player بهوية الدار — أمر أحمد 2026-12-23 */
+.sub-plans-row{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 14px;-webkit-overflow-scrolling:touch}
+.sub-plan-card{flex:0 0 min(86vw,380px);scroll-snap-align:start;cursor:pointer;border:1.5px solid var(--glass-border,#e5ddd5);border-radius:22px;padding:22px;background:var(--card-bg,#fff);display:flex;flex-direction:column;gap:14px;transition:border-color .2s,box-shadow .2s;text-align:start}
+@media(min-width:900px){.sub-plans-row{overflow:visible;flex-wrap:wrap}.sub-plan-card{flex:1 1 300px;max-width:420px}}
+.sub-plan-card.is-selected{border:2.5px solid var(--brand-500,#b91c1c);box-shadow:0 14px 34px rgba(185,28,28,.14)}
+.sub-plan-head{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.12rem}
+.sub-plan-radio{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--brand-500,#b91c1c);flex-shrink:0;display:grid;place-items:center}
+.sub-plan-radio::after{content:"";width:14px;height:14px;border-radius:50%;background:transparent}
+.sub-plan-card.is-selected .sub-plan-radio::after{background:var(--brand-500,#b91c1c)}
+.sub-plan-price{background:none;border:none;padding:0;font-size:2.15rem;font-weight:900;line-height:1.15;color:var(--text-primary)}
+.sub-plan-price small{font-size:.85rem;font-weight:600;color:var(--text-muted,#777)}
+.sub-plan-divider{border:none;border-top:1px solid var(--glass-border,#e8e0d8);margin:0}
+.sub-plan-features{display:flex;flex-direction:column;gap:13px;font-size:.95rem;color:var(--text-secondary,#444)}
+.sub-plan-feature{display:flex;align-items:flex-start;gap:9px}
+.sub-plan-feature svg,.sub-plan-feature i{width:19px;height:19px;flex-shrink:0;color:var(--brand-600,#991b1b);margin-top:2px}
+.sub-plan-cta{width:100%;padding:17px;border-radius:16px;font-size:1.12rem;font-weight:800;background:var(--brand-600,#991b1b);color:#fff;border:none;cursor:pointer}
+.sub-plan-cta:active{transform:scale(.99)}
