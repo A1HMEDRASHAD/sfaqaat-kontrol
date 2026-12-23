@@ -15,7 +15,11 @@ import {
 } from "../core/firebase-client.js";
 import { orderCurrencySymbol } from "../core/currency.js";
 import { invoiceNumberOf, invoiceCodesOf } from "../core/invoice-number.js";
-import { isAdminOrDev, can, logAudit } from "../core/permissions.js";
+import { isAdminOrDev, isDeveloper, can, logAudit } from "../core/permissions.js";
+import { flag } from "../core/features.js";
+import * as ShippingManager from "./shipping-manager.js";
+import * as CustomerUpdates from "./customer-updates.js";
+import { paymentsTabHtml, bindPaymentsTab } from "./payments-manager.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -24,7 +28,6 @@ import {
   safeNumber,
   safeColor,
   showToast,
-  confirmAction,
   runButtonAction,
   normalizeWhatsAppNumber,
   formatDateArabic,
@@ -53,8 +56,25 @@ let state = {
   hasMore: false,
   selectedId: null,
   statusFilter: "all",
-  search: ""
+  search: "",
+  page: "orders",
+  salesOrders: null
 };
+
+/* مركز الطلبات — أمر أحمد 2026-12-23: كل أدوات الطلبات والمبيعات
+ * والشحن والدفع والفواتير وتحديثات العملاء في مكان واحد، صفحات
+ * داخلية لا منبثقات، وما لا صلاحية له لا يظهر أصلًا. */
+function hubPages() {
+  const pages = [
+    { id: "orders", label: "الطلبات", icon: "receipt", show: true },
+    { id: "sales", label: "المبيعات", icon: "chart-column", show: can("orders") },
+    { id: "shipping", label: "الشحن", icon: "truck", show: isDeveloper() || (flag("kontrol.shipping") && (can("settings.shipping_view") || can("settings.shipping"))) },
+    { id: "payments", label: "الدفع", icon: "banknote", show: isAdminOrDev() },
+    { id: "invoices", label: "الفواتير", icon: "file-text", show: isAdminOrDev() || can("orders.view") },
+    { id: "updates", label: "تحديثات العملاء", icon: "messages-square", show: isDeveloper() || (flag("kontrol.customer_updates") && can("notifications.view")) }
+  ];
+  return pages.filter((x) => x.show);
+}
 
 function cleanInvoiceCode(order) {
   // رقم الفاتورة الموحد نفسه الذي في بريد العميل، لا رقم الطلب
@@ -68,6 +88,7 @@ function getStatusMeta(key) {
 export async function render(container, ctx = {}) {
   await loadOrders(Boolean(ctx.forceReload));
   if (ctx.statusFilter) state.statusFilter = ctx.statusFilter;
+  if (ctx.initialPage || ctx.page) state.page = ctx.initialPage || ctx.page;
   if (ctx.customerQuery) state.search = ctx.customerQuery;
   if (ctx.focusId) {
     state.selectedId = ctx.focusId;
@@ -86,7 +107,152 @@ export async function render(container, ctx = {}) {
     state.selectedId = null;
   }
 
-  renderOrdersList(container, ctx);
+  renderHub(container, ctx);
+}
+
+function renderHub(container, ctx) {
+  ctx.restoreMainDock?.();
+  const pages = hubPages();
+  if (!pages.some((x) => x.id === state.page)) state.page = "orders";
+  container.innerHTML = `
+    <div class="orders-hub">
+      <nav class="orders-nav" aria-label="صفحات الطلبات">
+        ${pages.map((x) => `
+          <button type="button" class="orders-nav-btn ${state.page === x.id ? "is-active" : ""}" data-orders-page="${x.id}" aria-current="${state.page === x.id ? "page" : "false"}">
+            <i data-lucide="${x.icon}"></i><span>${x.label}</span>
+          </button>`).join("")}
+      </nav>
+      <div class="orders-host" id="orders-host"></div>
+    </div>`;
+  container.querySelectorAll("[data-orders-page]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.page = btn.getAttribute("data-orders-page");
+      state.selectedId = null;
+      renderHub(container, ctx);
+    }));
+  const host = container.querySelector("#orders-host");
+  if (state.page === "sales") renderSalesPage(host, container, ctx);
+  else if (state.page === "shipping") ShippingManager.render(host, ctx);
+  else if (state.page === "payments") renderPaymentsPage(host, container, ctx);
+  else if (state.page === "invoices") renderInvoicesPage(host, container, ctx);
+  else if (state.page === "updates") CustomerUpdates.render(host, ctx);
+  else renderOrdersList(host, ctx, container);
+  refreshIcons(container);
+}
+
+function ordersStats(orders) {
+  const active = orders.filter((o) => !["cancelled", "canceled"].includes(o.status));
+  const revenue = active.reduce((sum, o) => sum + safeNumber(o.total), 0);
+  const pending = orders.filter((o) => o.status === "pending_whatsapp").length;
+  const inFlight = orders.filter((o) => ["confirmed", "preparing", "shipped"].includes(o.status)).length;
+  const delivered = orders.filter((o) => o.status === "delivered").length;
+  return { revenue, pending, inFlight, delivered, count: active.length,
+    aov: active.length ? revenue / active.length : 0 };
+}
+
+async function loadSalesOrders() {
+  if (state.salesOrders) return state.salesOrders;
+  const snap = await getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(200)))
+    .catch(() => getDocs(query(collection(db, "orders"), limit(200))).catch((e) => warnLoadFailure(e)));
+  state.salesOrders = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  return state.salesOrders;
+}
+
+async function renderSalesPage(host, container, ctx) {
+  host.innerHTML = `<div class="glass-card empty-state"><p>جارٍ حساب المبيعات…</p></div>`;
+  const orders = await loadSalesOrders();
+  if (state.page !== "sales") return;
+  const currency = AppStore.publicSettings.currency || "ج.م";
+  const st = ordersStats(orders);
+  const now = Date.now() / 1000;
+  const inDays = (d) => orders.filter((o) => !["cancelled","canceled"].includes(o.status) && (o.createdAt?.seconds || 0) >= now - d * 86400);
+  const rev = (list) => list.reduce((s, o) => s + safeNumber(o.total), 0);
+  const top = new Map();
+  orders.forEach((o) => (o.items || []).forEach((it) => {
+    const key = it.title || "كتاب";
+    const cur = top.get(key) || { title: key, qty: 0, sum: 0, image: it.image || "" };
+    cur.qty += safeNumber(it.qty, 1); cur.sum += safeNumber(it.unitPrice) * safeNumber(it.qty, 1);
+    top.set(key, cur);
+  }));
+  const topBooks = [...top.values()].sort((a, b) => b.qty - a.qty).slice(0, 8);
+  const maxStatus = Math.max(1, ...STATUS_OPTIONS.map((x) => orders.filter((o) => o.status === x.key).length));
+  host.innerHTML = `
+    <div class="orders-stats">
+      <div class="orders-stat"><small>إيراد آخر ٢٠٠ طلب</small><strong>${formatCurrency(st.revenue, currency)}</strong></div>
+      <div class="orders-stat"><small>اليوم</small><strong>${formatCurrency(rev(inDays(1)), currency)}</strong></div>
+      <div class="orders-stat"><small>آخر ٧ أيام</small><strong>${formatCurrency(rev(inDays(7)), currency)}</strong></div>
+      <div class="orders-stat"><small>متوسط الطلب</small><strong>${formatCurrency(st.aov, currency)}</strong></div>
+      <div class="orders-stat is-alert"><small>بانتظار التأكيد</small><strong>${st.pending}</strong></div>
+      <div class="orders-stat"><small>قيد التنفيذ والتوصيل</small><strong>${st.inFlight}</strong></div>
+      <div class="orders-stat"><small>تم تسليمها</small><strong>${st.delivered}</strong></div>
+      <div class="orders-stat"><small>طلبات محسوبة</small><strong>${st.count}</strong></div>
+    </div>
+    <section class="glass-card section-card">
+      <h4 class="section-title"><i data-lucide="chart-column"></i><span>الطلبات بحسب الحالة</span></h4>
+      <div class="orders-funnel">
+        ${STATUS_OPTIONS.map((x) => { const n = orders.filter((o) => o.status === x.key).length; return `
+          <div class="orders-funnel-row"><span>${x.label}</span>
+          <div class="orders-funnel-bar"><i style="width:${Math.round(n / maxStatus * 100)}%"></i></div>
+          <strong>${n}</strong></div>`; }).join("")}
+      </div>
+    </section>
+    <section class="glass-card section-card">
+      <h4 class="section-title"><i data-lucide="trophy"></i><span>الأكثر مبيعًا</span></h4>
+      ${topBooks.length ? `<div class="orders-top-list">${topBooks.map((b) => `
+        <div class="orders-top-row">
+          ${safeUrl(b.image) ? `<img class="slim-thumb" src="${escapeHtml(safeUrl(b.image))}" alt="" width="48" height="64" loading="lazy" />` : `<div class="slim-thumb square"><i data-lucide="book"></i></div>`}
+          <div class="grow"><strong>${escapeHtml(b.title)}</strong><small>${b.qty} نسخة</small></div>
+          <strong>${formatCurrency(b.sum, currency)}</strong>
+        </div>`).join("")}</div>` : `<p class="text-muted">لا مبيعات بعد.</p>`}
+    </section>
+    <button type="button" class="btn btn-primary orders-next-btn" id="btn-export-sales">
+      <i data-lucide="download"></i><span>تصدير الطلبات ملفًا (CSV)</span>
+    </button>`;
+  host.querySelector("#btn-export-sales")?.addEventListener("click", () => {
+    const rows = [["رقم الفاتورة","العميل","الهاتف","البريد","الحالة","الإجمالي","التاريخ"],
+      ...orders.map((o) => [cleanInvoiceCode(o), o.customer?.name || "", o.customer?.phone || "",
+        o.userEmail || "", getStatusMeta(o.status).label, safeNumber(o.total),
+        o.createdAt?.seconds ? new Date(o.createdAt.seconds * 1000).toISOString() : ""])];
+    const csv = "\uFEFF" + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "safaqat-orders.csv"; a.click();
+    URL.revokeObjectURL(a.href);
+    showToast("صُدّرت الطلبات ملفًا.", "success");
+  });
+  refreshIcons(host);
+}
+
+function renderPaymentsPage(host, container, ctx) {
+  host.innerHTML = paymentsTabHtml();
+  bindPaymentsTab(host, ctx, () => renderHub(container, ctx));
+  refreshIcons(host);
+}
+
+function renderInvoicesPage(host, container, ctx) {
+  const currency = AppStore.publicSettings.currency || "ج.م";
+  host.innerHTML = `
+    <section class="glass-card section-card">
+      <h4 class="section-title"><i data-lucide="file-text"></i><span>فواتير الطلبات المحمّلة</span></h4>
+      <p class="text-muted">كل فاتورة برقمها الموحد وختم الدار وحمايتها ضد التزوير، تُصدَّر PDF من هنا أو من صفحة طلبها.</p>
+      <div class="orders-top-list">
+        ${state.orders.map((o) => `
+          <div class="orders-top-row">
+            <div class="grow"><strong class="ltr-text" style="text-align:right;">${escapeHtml(cleanInvoiceCode(o))}</strong>
+            <small>${escapeHtml(o.customer?.name || "عميل")} • ${formatDateArabic(o.createdAt)}</small></div>
+            <strong>${formatCurrency(o.total || 0, orderCurrencySymbol(o, currency))}</strong>
+            <button type="button" class="btn btn-primary btn-sm" data-invoice-pdf="${escapeHtml(o.id)}">
+              <i data-lucide="printer"></i><span>PDF</span></button>
+          </div>`).join("") || `<p class="text-muted">لا فواتير بعد.</p>`}
+      </div>
+    </section>`;
+  host.querySelectorAll("[data-invoice-pdf]").forEach((btn) => btn.addEventListener("click", () => {
+    const o = state.orders.find((x) => x.id === btn.getAttribute("data-invoice-pdf"));
+    if (o) printInvoiceDocument(buildInstitutionalInvoicePdf(o), { id: o.id, kind: "order", filename: cleanInvoiceCode(o) });
+  }));
+  wireSignatureCard(host);
+  refreshIcons(host);
 }
 
 async function loadOrders(force = false) {
@@ -103,7 +269,7 @@ async function loadOrders(force = false) {
   AppStore.cache.orders = state.orders;
 }
 
-async function loadMoreOrders(container, ctx) {
+async function loadMoreOrders(container, ctx, hubContainer = container) {
   if (!state.lastDoc) return;
   const snap = await getDocs(
     query(collection(db, "orders"), orderBy("createdAt", "desc"), startAfter(state.lastDoc), limit(PAGE_SIZE))
@@ -113,10 +279,10 @@ async function loadMoreOrders(container, ctx) {
   state.lastDoc = snap.docs[snap.docs.length - 1] || null;
   state.hasMore = snap.docs.length === PAGE_SIZE;
   AppStore.cache.orders = state.orders;
-  renderOrdersList(container, ctx);
+  renderHub(hubContainer, ctx);
 }
 
-function renderOrdersList(container, ctx) {
+function renderOrdersList(container, ctx, hubContainer = container) {
   ctx.restoreMainDock?.();
   ctx.setHeadingActions?.(`
     <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-orders-top">
@@ -136,14 +302,14 @@ function renderOrdersList(container, ctx) {
       .includes(q);
   });
 
+  const stats = ordersStats(state.orders);
   container.innerHTML = `
-    ${isAdminOrDev() ? `<div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-      <strong>ختم وتوقيع الدار على الفاتورة</strong>
-      <span class="text-muted" id="sig-status">الختم الرقمي من الشعار يُطبع تلقائيًا؛ ارفع صورة توقيع/ختم لتظهر أيضًا وتُحدَّث أي وقت.</span>
-      <label class="btn btn-primary btn-sm" style="cursor:pointer;">رفع / تحديث التوقيع
-        <input type="file" id="sig-file" accept="image/*" hidden></label>
-      <button type="button" class="btn btn-ghost btn-sm" id="sig-delete">حذف التوقيع</button>
-    </div>` : ""}
+    <div class="orders-stats">
+      <div class="orders-stat is-alert"><small>بانتظار التأكيد</small><strong>${stats.pending}</strong></div>
+      <div class="orders-stat"><small>قيد التنفيذ</small><strong>${stats.inFlight}</strong></div>
+      <div class="orders-stat"><small>تم تسليمها</small><strong>${stats.delivered}</strong></div>
+      <div class="orders-stat"><small>إيراد المحمّل</small><strong>${formatCurrency(stats.revenue, currency)}</strong></div>
+    </div>
     <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
       ${state.search ? `<div class="filter-pills-row"><button type="button" class="filter-pill active" id="btn-clear-unified-filter" title="مسح التصفية"><span>من البحث الموحد: ${escapeHtml(state.search)}</span><i data-lucide="x"></i></button></div>` : ""}
       <div class="filter-pills-row">
@@ -199,18 +365,18 @@ function renderOrdersList(container, ctx) {
 
   document.getElementById("btn-refresh-orders-top")?.addEventListener("click", async () => {
     await loadOrders(true);
-    renderOrdersList(container, ctx);
+    renderHub(hubContainer, ctx);
     showToast("تم تحديث قائمة الطلبات.", "info");
   });
 
   container.querySelector("#btn-clear-unified-filter")?.addEventListener("click", () => {
     state.search = "";
-    renderOrdersList(container, ctx);
+    renderOrdersList(container, ctx, hubContainer);
   });
   const searchEl = container.querySelector("#orders-smart-search");
   searchEl?.addEventListener("input", (e) => {
     state.search = e.target.value;
-    renderOrdersList(container, ctx);
+    renderOrdersList(container, ctx, hubContainer);
     const next = container.querySelector("#orders-smart-search");
     if (next) {
       next.focus();
@@ -221,7 +387,7 @@ function renderOrdersList(container, ctx) {
   container.querySelectorAll("[data-st-pill]").forEach((pill) => {
     pill.addEventListener("click", () => {
       state.statusFilter = pill.getAttribute("data-st-pill");
-      renderOrdersList(container, ctx);
+      renderOrdersList(container, ctx, hubContainer);
     });
   });
 
@@ -229,12 +395,11 @@ function renderOrdersList(container, ctx) {
     card.addEventListener("click", () => {
       state.selectedId = card.getAttribute("data-open-order");
       const found = state.orders.find((o) => o.id === state.selectedId);
-      if (found) renderOrderDetailPage(container, found, ctx);
+      if (found) renderOrderDetailPage(hubContainer, found, ctx);
     });
   });
 
-  container.querySelector("#btn-load-more-orders")?.addEventListener("click", () => loadMoreOrders(container, ctx));
-  wireSignatureCard(container);
+  container.querySelector("#btn-load-more-orders")?.addEventListener("click", () => loadMoreOrders(container, ctx, hubContainer));
   refreshIcons(container);
 }
 
@@ -296,7 +461,7 @@ function renderOrderDetailPage(container, order, ctx) {
 
   ctx.setHeadingActions?.("");
   const dockActions = [
-    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderOrdersList(container, ctx); } },
+    { id: "back", label: "رجوع", icon: "arrow-right", onClick: () => { state.selectedId = null; renderHub(container, ctx); } },
     { id: "save", label: "حفظ الحالة", icon: "check-circle", variant: "primary", onClick: () => document.getElementById("btn-save-order-status")?.click() },
     { id: "pdf", label: "تصدير PDF", icon: "printer", onClick: () => printInvoiceDocument(buildInstitutionalInvoicePdf(order), { id: order.id, kind: "order", filename: invCode }) }
   ];
@@ -320,6 +485,19 @@ function renderOrderDetailPage(container, order, ctx) {
         <span class="badge ${st.cls}">${st.label}</span>
       </div>
 
+      <div class="orders-timeline" aria-label="مراحل الطلب">
+        ${STATUS_OPTIONS.filter((x) => x.key !== "cancelled").map((x, i, arr) => {
+          const cur = arr.findIndex((y) => y.key === order.status);
+          return `<div class="orders-step ${cur >= i ? "is-done" : ""}">${x.label}</div>`;
+        }).join("")}
+      </div>
+      ${(() => { const flow = STATUS_OPTIONS.filter((x) => x.key !== "cancelled");
+        const idx = flow.findIndex((x) => x.key === order.status);
+        const next = idx >= 0 ? flow[idx + 1] : null;
+        return next && can("orders.edit_status") ? `
+        <button type="button" class="btn btn-primary orders-next-btn" id="btn-next-status" data-next="${next.key}">
+          <i data-lucide="arrow-left"></i><span>الخطوة التالية: ${next.label}</span>
+        </button>` : ""; })()}
       <div class="two-col-grid">
         <div class="info-tile" style="display:flex;flex-direction:column;gap:6px;">
           <small>بيانات العميل والتوصيل</small>
@@ -337,11 +515,12 @@ function renderOrderDetailPage(container, order, ctx) {
 
         <div class="info-tile" style="display:flex;flex-direction:column;gap:10px;">
           <small>تحديث حالة الطلب (ينعكس لحظياً للعميل)</small>
-          <select id="ord-status-sel" class="form-control">
+          <input type="hidden" id="ord-status-sel" value="${escapeHtml(order.status || "pending_whatsapp")}" />
+          <div class="filter-pills-row" role="radiogroup" aria-label="حالة الطلب">
             ${STATUS_OPTIONS.map((opt) => `
-              <option value="${opt.key}" ${order.status === opt.key ? "selected" : ""}>${opt.label}</option>
+              <button type="button" class="filter-pill ${order.status === opt.key ? "active" : ""}" data-status-pill="${opt.key}" role="radio" aria-checked="${order.status === opt.key}">${opt.label}</button>
             `).join("")}
-          </select>
+          </div>
           <input type="text" id="ord-note-inp" class="form-control" value="${escapeHtml(order.adminNote || "")}" placeholder="ملاحظة للعميل أو رقم التتبع..." />
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" id="btn-save-order-status" class="btn btn-primary btn-sm">
@@ -400,6 +579,19 @@ function renderOrderDetailPage(container, order, ctx) {
     </section>
   `;
 
+  container.querySelectorAll("[data-status-pill]").forEach((pill) => pill.addEventListener("click", () => {
+    container.querySelector("#ord-status-sel").value = pill.getAttribute("data-status-pill");
+    container.querySelectorAll("[data-status-pill]").forEach((x) => {
+      const on = x === pill; x.classList.toggle("active", on); x.setAttribute("aria-checked", String(on));
+    });
+    const saveBtn = container.querySelector("#btn-save-order-status");
+    if (saveBtn) { saveBtn.dataset.armed = ""; saveBtn.querySelector("span").textContent = "اعتماد الحالة"; }
+  }));
+  container.querySelector("#btn-next-status")?.addEventListener("click", (e) => {
+    const pill = container.querySelector(`[data-status-pill="${e.currentTarget.getAttribute("data-next")}"]`);
+    pill?.click();
+    container.querySelector("#btn-save-order-status")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
   container.querySelector("#btn-save-order-status")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     if (!can("orders.edit_status")) return showToast("لا صلاحية تغيير حالة الطلبات.", "warning");
@@ -411,12 +603,11 @@ function renderOrderDetailPage(container, order, ctx) {
       return showToast("الاسترداد يحتاج صلاحية orders.refund.", "warning");
     }
     const adminNote = container.querySelector("#ord-note-inp").value.trim();
-    const ok = await confirmAction({
-      title: "تحديث حالة الطلب",
-      message: `تغيير حالة الفاتورة ${invCode} إلى «${getStatusMeta(newStatus).label}»؟`,
-      danger: ["cancelled", "canceled", "refunded"].includes(newStatus)
-    });
-    if (!ok) return;
+    if (btn.dataset.armed !== newStatus) {
+      btn.dataset.armed = newStatus;
+      btn.querySelector("span").textContent = `اضغط ثانية لتأكيد: ${getStatusMeta(newStatus).label}`;
+      return;
+    }
 
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
@@ -445,12 +636,11 @@ function renderOrderDetailPage(container, order, ctx) {
     if (!(isAdminOrDev() && can("orders.cancel"))) {
       return showToast("حذف الفاتورة يتطلب صلاحية الإدارة مع orders.cancel.", "warning");
     }
-    const ok = await confirmAction({
-      title: "حذف الفاتورة نهائياً",
-      message: `هل أنت متأكد من حذف الفاتورة ${invCode} من السجل؟`,
-      danger: true
-    });
-    if (!ok) return;
+    if (btn.dataset.armed !== "yes") {
+      btn.dataset.armed = "yes";
+      btn.querySelector("span").textContent = "اضغط ثانية لحذفها نهائيًا";
+      return;
+    }
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
     try {
@@ -465,7 +655,7 @@ function renderOrderDetailPage(container, order, ctx) {
     }
     showToast("تم حذف الفاتورة.", "success");
     await loadOrders(true);
-    renderOrdersList(container, ctx);
+    renderHub(container, ctx);
   });
 
   const addrBtn = container.querySelector("#btn-load-customer-addresses");

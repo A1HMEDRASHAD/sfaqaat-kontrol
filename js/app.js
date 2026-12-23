@@ -225,7 +225,7 @@ const DOCK_GROUPS = [
       {
         id: "orders",
         label: "الطلبات",
-        subtitle: "فواتير المتجر وحالات التوصيل وPDF",
+        subtitle: "الطلبات والمبيعات والشحن والدفع والفواتير في مكان واحد",
         icon: "receipt",
         allowed: () => can("orders"),
         module: OrdersInvoices
@@ -240,6 +240,7 @@ const DOCK_GROUPS = [
       },
       {
         id: "customer-updates",
+        hidden: true,
         label: "تحديثات العملاء",
         subtitle: "بريد وواتساب معاً: حالة الطلب والفاتورة والاشتراك",
         icon: "messages-square",
@@ -248,6 +249,7 @@ const DOCK_GROUPS = [
       },
       {
         id: "shipping",
+        hidden: true,
         label: "إعدادات الشحن",
         subtitle: "مناطق مصر والدول العربية وأسعارها وتفعيلها ومنعها",
         icon: "truck",
@@ -457,7 +459,7 @@ function renderEasyFocusBar() {
 
 const DEV_ONLY_TOOLS = new Set(["settings", "features", "access", "dev-studio"]);
 function allTools() {
-  return DOCK_GROUPS.flatMap((g) => g.subtabs.map((st) => ({
+  return DOCK_GROUPS.flatMap((g) => g.subtabs.filter((st) => !st.hidden).map((st) => ({
     id: st.id, label: st.label, icon: st.icon, groupLabel: g.label,
     allowed: (() => { try { return st.allowed(); } catch (_) { return false; } })()
   })));
@@ -525,7 +527,7 @@ function renderSubtabsStrip(group) {
   }
 
   els.subtabsBarWrap.classList.remove("hidden");
-  els.subtabsStrip.innerHTML = group.subtabs.map((st) => `
+  els.subtabsStrip.innerHTML = group.subtabs.filter((st) => !st.hidden).map((st) => `
     <button
       type="button"
       role="tab"

@@ -1,0 +1,50 @@
+/* صفحة الطلبات الجديدة — أمر أحمد 2026-12-23
+ * مركز واحد بصفحات داخلية (لا منبثقات): الطلبات، المبيعات، الشحن،
+ * الدفع، الفواتير، تحديثات العملاء. متغيرات الهوية فقط: ليلي آمن.
+ * جوال: تنقّل أفقي قابل للتمرير وبطاقات عمود واحد.
+ * تابلت: شبكتان. كمبيوتر: تنقّل جانبي ومحتوى واسع. */
+.orders-hub{display:flex;flex-direction:column;gap:14px;min-width:0}
+.orders-nav{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:4px 2px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.orders-nav::-webkit-scrollbar{display:none}
+.orders-nav-btn{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-height:52px;padding:10px 18px;border-radius:18px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);color:inherit;font:inherit;font-weight:800;font-size:1rem;cursor:pointer;white-space:nowrap}
+.orders-nav-btn svg{width:22px;height:22px;color:var(--brand-text,#9e1b32)}
+.orders-nav-btn.is-active{background:var(--brand-600,#9e1b32);color:#fff;border-color:transparent}
+.orders-nav-btn.is-active svg{color:#fff}
+.orders-nav-btn:active{transform:scale(.98)}
+.orders-host{min-width:0;display:flex;flex-direction:column;gap:14px}
+.orders-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.orders-stat{padding:16px;border-radius:20px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);min-width:0;overflow:hidden}
+.orders-stat small{display:block;opacity:.7;font-weight:700;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orders-stat strong{font-size:1.5rem;line-height:1.25;color:var(--brand-text,#9e1b32);overflow-wrap:break-word}
+.orders-stat.is-alert strong{color:var(--brand-text,#9e1b32)}
+.orders-search{display:flex;align-items:center;gap:10px;padding:6px 14px;border-radius:18px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff)}
+.orders-search svg{flex:0 0 auto;width:22px;height:22px;color:var(--brand-text,#9e1b32)}
+.orders-search input{flex:1;min-width:0;min-height:48px;border:0;background:transparent;color:inherit;font:inherit;font-size:1rem;outline:none}
+.orders-funnel{display:flex;flex-direction:column;gap:10px}
+.orders-funnel-row{display:grid;grid-template-columns:minmax(120px,1.2fr) 2fr auto;align-items:center;gap:10px;min-width:0}
+.orders-funnel-row span{font-weight:700;line-height:1.5;overflow-wrap:break-word}
+.orders-funnel-bar{height:16px;border-radius:999px;background:var(--brand-soft,rgba(158,27,50,.1));overflow:hidden}
+.orders-funnel-bar i{display:block;height:100%;border-radius:999px;background:var(--brand-600,#9e1b32)}
+.orders-top-list{display:flex;flex-direction:column;gap:10px}
+.orders-top-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);min-width:0}
+.orders-top-row .grow{flex:1;min-width:0}
+.orders-top-row .grow strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orders-timeline{display:flex;flex-wrap:nowrap;gap:0;align-items:flex-start;margin-bottom:12px}
+.orders-step{flex:1 1 0;min-width:0;padding-inline:2px;overflow-wrap:break-word;text-align:center;position:relative;padding-top:26px;font-size:.85rem;font-weight:700;opacity:.55}
+.orders-step::before{content:"";position:absolute;top:8px;inset-inline-start:50%;transform:translateX(50%);width:16px;height:16px;border-radius:50%;border:3px solid var(--border,rgba(0,0,0,.15));background:var(--surface,#fff);z-index:1}
+.orders-step::after{content:"";position:absolute;top:15px;inset-inline-start:-50%;width:100%;height:3px;background:var(--border,rgba(0,0,0,.12))}
+.orders-step:first-child::after{display:none}
+.orders-step.is-done{opacity:1;color:var(--brand-text,#9e1b32)}
+.orders-step.is-done::before{background:var(--brand-600,#9e1b32);border-color:var(--brand-600,#9e1b32)}
+.orders-step.is-done::after{background:var(--brand-600,#9e1b32)}
+.orders-next-btn{width:100%;min-height:60px;font-size:1.1rem;border-radius:20px}
+@media (min-width:760px){
+  .orders-stats{grid-template-columns:repeat(4,1fr)}
+  .orders-nav-btn{min-height:56px;padding:12px 22px;font-size:1.05rem}
+}
+@media (min-width:1100px){
+  .orders-hub{flex-direction:row;align-items:flex-start;gap:18px}
+  .orders-nav{flex:0 0 228px;flex-direction:column;overflow:visible;padding:0;position:sticky;top:12px}
+  .orders-nav-btn{width:100%;justify-content:flex-start;min-height:60px;border-radius:20px}
+  .orders-host{flex:1}
+}
