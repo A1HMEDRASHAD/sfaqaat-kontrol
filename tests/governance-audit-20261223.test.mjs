@@ -30,7 +30,7 @@ test("الرئيسية والبحث: لا عدّاد ولا نتيجة بلا ص
   assert.doesNotMatch(home, /can\("authors"\) \|\| can\("books"\)/);
   assert.doesNotMatch(app, /can\("authors"\) \|\| can\("books"\)/);
   assert.doesNotMatch(app, /can\("subscriptions"\) \|\| isAdminOrDev\(\)/);
-  assert.match(home, /can\("books"\) \|\| can\("authors"\) \|\| can\("orders"\) \|\| can\("subscriptions"\)/);
+  assert.match(home, /visibleAnalyticsSections\(can, isDeveloper\(\)\)\.length > 1/);
 });
 
 test("أدوات البحث المنفردة بصلاحية فعلها", () => {

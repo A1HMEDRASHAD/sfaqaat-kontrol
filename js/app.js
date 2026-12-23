@@ -42,6 +42,8 @@ import {
 } from "./core/ui.js";
 
 import * as DashboardHome from "./modules/dashboard-home.js";
+import * as AnalyticsStudio from "./modules/analytics-studio.js";
+import { visibleAnalyticsSections } from "./core/analytics.js";
 import * as BooksManager from "./modules/books-manager.js";
 import * as CategoriesManager from "./modules/categories-manager.js";
 import * as AuthorsManager from "./modules/authors-manager.js";
@@ -165,6 +167,14 @@ const DOCK_GROUPS = [
         icon: "layout-dashboard",
         allowed: () => true,
         module: DashboardHome
+      },
+      {
+        id: "analytics",
+        label: "الاستوديو التحليلي",
+        subtitle: "تحليل المشروع كاملًا كليًا وجزئيًا بحسب صلاحياتك",
+        icon: "chart-column",
+        allowed: () => visibleAnalyticsSections(can, isDeveloper()).length > 1,
+        module: AnalyticsStudio
       }
     ]
   },

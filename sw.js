@@ -5,7 +5,7 @@
    - خطوط وأيقونات CDN المثبّتة: cache-first حتى تعمل الواجهة offline كاملة.
    - لا يُخزّن أبداً: غير GET، أو طلبات API/Firebase/Google، أو أي طلب بترويسة Authorization.
    - التحديث لا يفرض نفسه: ينتظر رسالة SKIP_WAITING من زر «تحديث» في الصفحة. */
-const VERSION = "20261223p27";
+const VERSION = "20261223p28";
 const SHELL_CACHE = `safaqat-kontrol-shell-${VERSION}`;
 const RUNTIME_CACHE = `safaqat-kontrol-runtime-${VERSION}`;
 const SHELL_ASSETS = [
@@ -25,6 +25,7 @@ const SHELL_ASSETS = [
   "./css/kontrol-native.css",
   "./css/book-publish.css",
   "./css/orders-page.css",
+  "./css/analytics-studio.css",
   "./assets/author-default-avatar.svg",
   "./assets/author-default-banner.svg",
   "./js/app.js",
@@ -70,6 +71,8 @@ const SHELL_ASSETS = [
   "./js/modules/currency-manager.js",
   "./js/modules/customer-updates.js",
   "./js/modules/dashboard-home.js",
+  "./js/modules/analytics-studio.js",
+  "./js/core/analytics.js",
   "./js/modules/dev-studio.js",
   "./js/modules/events-distribution.js",
   // ملاحظة: events-socials.js محفوظ على القرص كموروث موثق، لكنه غير مستورد فأُزيل من كاش الهيكل

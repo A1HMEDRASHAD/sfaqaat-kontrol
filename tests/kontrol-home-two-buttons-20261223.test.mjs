@@ -13,14 +13,14 @@ test("الرئيسية: زران كبيران الطلبات ثم أضف كتا�
   assert.match(home, /hero-actions\$\{heroCount === 1 \? " is-single" : ""\}/);
 });
 
-test("تحتهما أزرار صغيرة: اشتراكات، دعم، إشعار، تحليلات", () => {
-  for (const label of ["الاشتراكات", "تذاكر الدعم", "أرسل إشعارًا", "التحليلات"]) {
+test("تحتهما أزرار صغيرة وبطاقة الاستوديو التحليلي", () => {
+  for (const label of ["الاشتراكات", "تذاكر الدعم", "أرسل إشعارًا", "الاستوديو التحليلي"]) {
     assert.ok(home.includes(label), label);
   }
   assert.match(home, /smallAction\(can\("subscriptions"\)/);
   assert.match(home, /smallAction\(can\("support"\)/);
   assert.match(home, /smallAction\(can\("app\.notify"\)/);
-  assert.match(home, /data-scroll-to="home-analytics"/);
+  assert.match(home, /class="analytics-card" data-go="analytics"/);
   assert.match(home, /id="home-analytics"/);
 });
 
