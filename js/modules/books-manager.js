@@ -138,6 +138,11 @@ export async function render(container, ctx = {}) {
   if (ctx.focusId) {
     state.selectedId = ctx.focusId;
     state.mode = "books";
+  } else {
+    // الدخول من «المحتوى» أو أي مدخل خارجي يعرض كل الكتب أولًا دائمًا،
+    // لا آخر كتاب كان مفتوحًا (أمر أحمد 2026-12-23). فتح كتاب بعينه
+    // يكون من القائمة أو بتركيز صريح focusId من البحث/رابط عميق.
+    state.selectedId = null;
   }
 
   renderCurrent(container, ctx);
@@ -158,7 +163,7 @@ async function loadInitialData(force = false) {
     fetchAuthorsPrivateViaBridge().catch(() => ({}))
   ]);
 
-  state.books = booksSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  state.books = booksSnap.docs.map((d) => normalizeBookToPublishTemplate({ id: d.id, ...d.data() }));
   state.lastBookDoc = booksSnap.docs[booksSnap.docs.length - 1] || null;
   state.hasMoreBooks = booksSnap.docs.length === PAGE_SIZE;
 
@@ -184,7 +189,7 @@ async function loadMoreBooks(container, ctx) {
     query(collection(db, "books"), orderBy("createdAt", "desc"), startAfter(state.lastBookDoc), limit(PAGE_SIZE))
   ).catch((e) => warnLoadFailure(e));
 
-  const more = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const more = snap.docs.map((d) => normalizeBookToPublishTemplate({ id: d.id, ...d.data() }));
   state.books = [...state.books, ...more];
   state.lastBookDoc = snap.docs[snap.docs.length - 1] || null;
   state.hasMoreBooks = snap.docs.length === PAGE_SIZE;
@@ -527,6 +532,65 @@ function bookAuthors(book) {
   }
   if (book?.authorId || book?.authorName) return [{ id: book.authorId || "", name: book.authorName || "" }];
   return [];
+}
+
+/**
+ * احتكام تلقائي لقالب النشر الجديد (أمر أحمد 2026-12-23): كل كتاب قائم
+ * يُطبَّع عند التحميل إلى شكل صفحة النشر كاملًا بكل بياناته كأنه نُشر
+ * بهذا القالب — حالة نشر مشتقة، مؤلفون متعددون والرئيسي أولهم،
+ * وحقول ناقصة بقيم القالب الافتراضية. لا يمسّ بيانات حقيقية موجودة،
+ * ولا يكتب في القاعدة؛ نحن نعدّل البيانات فقط، والحفظ يكتب القالب.
+ */
+function normalizeBookToPublishTemplate(book) {
+  if (!book || typeof book !== "object") return book;
+  const authors = bookAuthors(book);
+  const primary = authors[0] || { id: "", name: "" };
+  const publishState = bookPublishState(book);
+  const noPrice = publishState === "coming_soon" || publishState === "preview_only";
+  const num = (v, fallback = 0) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  };
+  const str = (v) => (typeof v === "string" ? v : "");
+  const year = Number(book.publishYear);
+  return {
+    ...book,
+    title: str(book.title),
+    authors,
+    authorId: primary.id || str(book.authorId),
+    authorName: primary.name || str(book.authorName),
+    categoryId: str(book.categoryId),
+    category: str(book.category),
+    branchId: str(book.branchId),
+    branchName: str(book.branchName),
+    tags: Array.isArray(book.tags) ? book.tags.filter((t) => typeof t === "string" && t.trim()) : [],
+    description: str(book.description),
+    availability: AVAILABILITY_MODES[book.availability] ? book.availability : "both",
+    paperPrice: noPrice ? 0 : num(book.paperPrice),
+    oldPaperPrice: noPrice || book.oldPaperPrice == null ? null : (num(book.oldPaperPrice, null) || null),
+    paperStock: Math.floor(num(book.paperStock)),
+    previewPercent: Math.min(100, num(book.previewPercent, 10)),
+    pagesCount: book.pagesCount == null ? null : (Math.floor(num(book.pagesCount)) || null),
+    publishYear: Number.isInteger(year) && year >= 1000 ? year : new Date().getFullYear(),
+    isbn: str(book.isbn),
+    coverUrl: str(book.coverUrl),
+    coverKey: str(book.coverKey),
+    backCoverUrl: str(book.backCoverUrl),
+    backCoverKey: str(book.backCoverKey),
+    publishState,
+    published: publishState !== "draft",
+    isFeatured: book.isFeatured === true,
+    isKids: book.isKids === true,
+    isFree: book.isFree === true,
+    viewsCount: num(book.viewsCount),
+    readsCount: num(book.readsCount),
+    favoritesCount: num(book.favoritesCount),
+    ratingSum: num(book.ratingSum),
+    ratingCount: num(book.ratingCount),
+    ratingAvg: num(book.ratingAvg),
+    createdBy: str(book.createdBy),
+    updatedBy: str(book.updatedBy)
+  };
 }
 
 function authorVerified(author) {
