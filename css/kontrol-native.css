@@ -60,7 +60,10 @@ body.is-kontrol-native .app-banner{padding-block-start:calc(8px + max(env(safe-a
 body.is-kontrol-native .auth-screen{padding-block-start:calc(24px + max(env(safe-area-inset-top,0px),30px))}
 body.is-kontrol-native .auth-theme-toggle{top:calc(16px + max(env(safe-area-inset-top,0px),30px))}
 body.is-kontrol-native .ksp-wrap{padding-block-start:calc(18px + max(env(safe-area-inset-top,0px),30px))}
-.need-grid .need-card span,.need-card .need-label{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
+.need-grid .need-card span,.need-card .need-label{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.55;word-break:normal}
+/* دخول الويب بملء العرض تمامًا بلا شريط جانبي — أمر أحمد 2026-12-23 */
+.auth-screen{width:100%;max-width:none;margin:0;padding:0!important;box-sizing:border-box}
+.auth-card{width:100%!important;max-width:none!important;margin:0;border-radius:0!important;box-sizing:border-box}
 
 /* مركز تنبيهات الكنترول — حد عرض وتمرير وحذف سريع حتى لا تشوّه الواجهة */
 .btn-kontrol-alerts{position:relative;overflow:visible;flex-shrink:0}

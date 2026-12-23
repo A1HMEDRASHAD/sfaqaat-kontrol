@@ -168,16 +168,18 @@ export async function render(container, ctx) {
       <button type="button" class="glass-card need-card" data-go="${go}" data-ctx='${ctxJson}'>
         <span class="need-icon"><i data-lucide="${icon}"></i></span>
         <span class="need-label">${label}</span>
-        <strong class="need-count">${countText(count)}</strong>
+        <strong class="need-count${count.error ? " is-error" : ""}">${countText(count)}</strong>
       </button>` : "";
 
   container.innerHTML = `
     <style>
-      .need-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-      .need-card{display:flex;align-items:center;gap:10px;padding:14px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:inherit}
-      .need-icon{flex:0 0 auto;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
-      .need-label{flex:1 1 auto;min-width:0;white-space:normal;line-height:1.5;font-size:.95rem}
-      .need-count{flex:0 0 auto;font-size:1.35rem}
+      .need-grid{display:grid;grid-template-columns:1fr;gap:10px}
+      @media (min-width:760px){.need-grid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}}
+      .need-card{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:14px 16px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:inherit;border-radius:20px}
+      .need-icon{flex:0 0 44px;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
+      .need-label{flex:1 1 auto;min-width:0;white-space:normal;word-break:normal;overflow-wrap:break-word;line-height:1.55;font-size:1rem;font-weight:700}
+      .need-count{flex:0 0 auto;min-width:44px;text-align:center;padding:6px 12px;border-radius:999px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32);font-size:1.25rem;line-height:1.3;white-space:normal;overflow-wrap:break-word}
+      .need-count.is-error{font-size:.82rem;font-weight:800;max-width:110px}
       .big-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
       .big-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:12px;min-width:0;overflow:hidden;font-size:1.05rem}
       .big-action span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
