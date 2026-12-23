@@ -10,7 +10,8 @@ import {
   orderBy,
   limit,
   startAfter,
-  serverTimestamp
+  serverTimestamp,
+  getFreshIdToken
 } from "../core/firebase-client.js";
 import { orderCurrencySymbol } from "../core/currency.js";
 import { isAdminOrDev, can, logAudit } from "../core/permissions.js";
@@ -131,6 +132,13 @@ function renderOrdersList(container, ctx) {
   });
 
   container.innerHTML = `
+    ${isAdminOrDev() ? `<div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+      <strong>ختم وتوقيع الدار على الفاتورة</strong>
+      <span class="text-muted" id="sig-status">الختم الرقمي من الشعار يُطبع تلقائيًا؛ ارفع صورة توقيع/ختم لتظهر أيضًا وتُحدَّث أي وقت.</span>
+      <label class="btn btn-primary btn-sm" style="cursor:pointer;">رفع / تحديث التوقيع
+        <input type="file" id="sig-file" accept="image/*" hidden></label>
+      <button type="button" class="btn btn-ghost btn-sm" id="sig-delete">حذف التوقيع</button>
+    </div>` : ""}
     <div class="glass-card section-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
       ${state.search ? `<div class="filter-pills-row"><button type="button" class="filter-pill active" id="btn-clear-unified-filter" title="مسح التصفية"><span>من البحث الموحد: ${escapeHtml(state.search)}</span><i data-lucide="x"></i></button></div>` : ""}
       <div class="filter-pills-row">
@@ -221,7 +229,47 @@ function renderOrdersList(container, ctx) {
   });
 
   container.querySelector("#btn-load-more-orders")?.addEventListener("click", () => loadMoreOrders(container, ctx));
+  wireSignatureCard(container);
   refreshIcons(container);
+}
+
+async function sigApi(method, body) {
+  const token = await getFreshIdToken();
+  const r = await fetch("https://api.safaqatkitabiya.com/admin/invoice-signature", {
+    method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.message || "تعذر حفظ التوقيع");
+  return d;
+}
+function wireSignatureCard(container) {
+  const file = container.querySelector("#sig-file");
+  if (!file) return;
+  const status = container.querySelector("#sig-status");
+  sigApi("GET").then((d) => {
+    if (status) status.textContent = d.hasSignature
+      ? `التوقيع مضبوط (آخر تحديث ${d.updatedAt || ""}) ويظهر في الفاتورة مع الختم الرقمي.`
+      : "الختم الرقمي من الشعار يُطبع تلقائيًا؛ ارفع صورة توقيع/ختم لتظهر أيضًا وتُحدَّث أي وقت.";
+  }).catch(() => {});
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0]; if (!f) return;
+    try {
+      const bmp = await createImageBitmap(f);
+      const scale = Math.min(1, 800 / bmp.width);
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(bmp.width * scale); cv.height = Math.round(bmp.height * scale);
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(bmp, 0, 0, cv.width, cv.height);
+      await sigApi("POST", { jpegB64: cv.toDataURL("image/jpeg", 0.9) });
+      showToast("حُفظ توقيع الدار وسيظهر في الفواتير", "success");
+      wireSignatureCard(container);
+    } catch (e) { showToast(e.message || "تعذر رفع التوقيع", "error"); }
+  });
+  container.querySelector("#sig-delete")?.addEventListener("click", async () => {
+    try { await sigApi("DELETE"); showToast("حُذف التوقيع، وبقي الختم الرقمي", "success"); wireSignatureCard(container); }
+    catch (e) { showToast(e.message || "تعذر الحذف", "error"); }
+  });
 }
 
 function renderOrderDetailPage(container, order, ctx) {
