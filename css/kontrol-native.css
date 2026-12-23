@@ -81,3 +81,8 @@ body.is-kontrol-native .ksp-wrap{padding-block-start:calc(18px + max(env(safe-ar
 .kap-open small{color:#5E4A4F}
 .kap-dismiss{flex:0 0 44px;border:1px solid rgba(163,36,58,.16);border-radius:14px;background:transparent;color:#A3243A;font-size:20px;cursor:pointer}
 .kap-empty,.kap-more{margin:6px 0;color:#5E4A4F;text-align:center}
+.kap-device{display:grid;gap:8px;margin:0 0 10px;padding:10px 12px;border-radius:14px;border:1px solid rgba(163,36,58,.16);background:rgba(163,36,58,.05);color:#5E4A4F;font-size:14px;line-height:1.7}
+.kap-device.ok{border-color:rgba(22,128,57,.35);background:rgba(22,128,57,.07)}
+.kap-device.bad{border-color:rgba(163,36,58,.45);background:rgba(163,36,58,.09);color:#7A1F2E}
+.kap-retry,.kap-test{min-height:44px;border:0;border-radius:12px;background:#A3243A;color:#FFF8F4;font:inherit;font-weight:800;cursor:pointer;padding:8px 14px}
+.kap-retry:disabled,.kap-test:disabled{opacity:.65;cursor:wait}

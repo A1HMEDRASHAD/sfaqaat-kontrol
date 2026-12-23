@@ -13,6 +13,8 @@ const SEEN_KEY = "kontrol_alerts_seen_v1";
 const DISMISSED_KEY = "kontrol_alerts_dismissed_v1";
 const PANEL_LIMIT = 10;
 let pushToken = "";
+// حالة تسجيل جهاز الإشعارات ظاهرة للموظف دائماً — لا فشل صامت أبداً.
+let deviceState = { status: "idle", reason: "", email: "", at: "" };
 let pollTimer = null;
 let knownIds = null;
 
@@ -33,6 +35,7 @@ async function bridge(path, method = "GET", body = null) {
 export async function unregisterKontrolDevice() {
   try { await bridge("/kontrol/devices", "DELETE", pushToken ? { token: pushToken } : {}); } catch {}
   pushToken = "";
+  deviceState = { status: "idle", reason: "", email: "", at: "" };
   try { await plugin("PushNotifications")?.unregister?.(); } catch {}
 }
 
@@ -46,7 +49,11 @@ function openAlertUrl(url) {
 
 async function registerNativePush() {
   const push = plugin("PushNotifications");
-  if (!push) return;
+  if (!push) {
+    deviceState = { status: "error", reason: "إضافة الإشعارات غير موجودة في هذه النسخة — حدّث التطبيق.", email: "", at: "" };
+    return;
+  }
+  deviceState = { status: "registering", reason: "", email: "", at: "" };
   try {
     await push.createChannel?.({
       id: "kontrol_alerts", name: "تنبيهات الكنترول",
@@ -55,13 +62,30 @@ async function registerNativePush() {
     });
   } catch {}
   try {
-    const perm = await push.requestPermissions();
-    if (perm.receive !== "granted") return;
+    let perm = await push.checkPermissions?.().catch(() => null);
+    if (!perm || perm.receive !== "granted") perm = await push.requestPermissions();
+    if (perm.receive !== "granted") {
+      deviceState = { status: "denied", reason: "إذن الإشعارات مرفوض من إعدادات الهاتف — فعّله لتطبيق صفقات كنترول ثم أعد المحاولة.", email: "", at: "" };
+      return;
+    }
     await push.removeAllListeners?.();
     await push.addListener("registration", async ({ value }) => {
       pushToken = value || "";
-      if (!pushToken) return;
-      try { await bridge("/kontrol/devices", "POST", { token: pushToken, platform: "android" }); } catch {}
+      if (!pushToken) {
+        deviceState = { status: "error", reason: "لم يصل توكن الجهاز من خدمة الإشعارات.", email: "", at: "" };
+        return;
+      }
+      try {
+        const d = await bridge("/kontrol/devices", "POST", { token: pushToken, platform: "android" });
+        deviceState = { status: "registered", reason: "", email: d.email || "", at: new Date().toISOString() };
+      } catch (e) {
+        deviceState = { status: "error", reason: `وصل توكن الجهاز لكن الجسر رفض التسجيل: ${e?.message || e}`, email: "", at: "" };
+      }
+      refreshDeviceLine();
+    });
+    await push.addListener("registrationError", (err) => {
+      deviceState = { status: "error", reason: `فشل تسجيل الجهاز في خدمة الإشعارات: ${err?.error || err?.message || "خطأ غير معروف"}`, email: "", at: "" };
+      refreshDeviceLine();
     });
     await push.addListener("pushNotificationActionPerformed", (action) => {
       const url = action?.notification?.data?.url;
@@ -72,7 +96,54 @@ async function registerNativePush() {
       refreshAlerts();
     });
     await push.register();
-  } catch {}
+  } catch (e) {
+    deviceState = { status: "error", reason: `تعذر بدء تسجيل الإشعارات: ${e?.message || e}`, email: "", at: "" };
+  }
+}
+
+function deviceLineHtml() {
+  if (!isNative()) {
+    return `<p class="kap-device">إشعارات الهاتف الفورية تعمل من تطبيق صفقات كنترول؛ هنا تصلك التنبيهات أثناء فتح الكنترول فقط.</p>`;
+  }
+  const st = deviceState;
+  if (st.status === "registered") {
+    return `<div class="kap-device ok"><span>إشعارات هذا الجهاز مسجلة وتعمل${st.email ? ` (${st.email})` : ""}.</span>
+      <button type="button" class="kap-test">أرسل إشعار اختبار لجهازي</button></div>`;
+  }
+  if (st.status === "registering") return `<p class="kap-device">جارٍ تسجيل إشعارات هذا الجهاز…</p>`;
+  return `<div class="kap-device bad"><span>إشعارات هذا الجهاز غير مسجلة${st.reason ? `: ${st.reason}` : "."}</span>
+    <button type="button" class="kap-retry">إعادة محاولة التسجيل</button></div>`;
+}
+
+function wireDeviceLine(panel) {
+  panel.querySelector(".kap-retry")?.addEventListener("click", async (ev) => {
+    ev.target.disabled = true; ev.target.textContent = "جارٍ التسجيل…";
+    await registerNativePush();
+    setTimeout(() => { panel.remove(); toggleAlertsPanel(); }, 2500);
+  });
+  panel.querySelector(".kap-test")?.addEventListener("click", async (ev) => {
+    ev.target.disabled = true; ev.target.textContent = "جارٍ إرسال الاختبار…";
+    try {
+      const d = await bridge("/kontrol/devices/test", "POST", {});
+      const ps = d.pushSummary || {};
+      ev.target.textContent = ps.sent > 0
+        ? "أُرسل الاختبار — إن لم يظهر خلال دقيقة فالمشكلة في إعدادات إشعارات الهاتف"
+        : `لم يُرسل الاختبار (أجهزة: ${ps.devices || 0}، فشل: ${ps.failed || 0})`;
+    } catch (e) {
+      ev.target.textContent = `تعذر الاختبار: ${e?.message || e}`;
+    }
+  });
+}
+
+function refreshDeviceLine() {
+  const panel = document.getElementById("kontrol-alerts-panel");
+  if (!panel) return;
+  const line = panel.querySelector(".kap-device");
+  if (!line) return;
+  const tmp = document.createElement("div");
+  tmp.innerHTML = deviceLineHtml();
+  line.replaceWith(tmp.firstElementChild);
+  wireDeviceLine(panel);
 }
 
 function seenIds() {
@@ -147,6 +218,7 @@ function toggleAlertsPanel() {
         <button type="button" class="kun-close" aria-label="إغلاق">×</button>
       </span></div>
     ${enableWeb}
+    ${deviceLineHtml()}
     <div class="kap-list">${shown.length ? shown.map(() => `
       <div class="kap-item">
         <button type="button" class="kap-open"><strong></strong><small></small></button>
@@ -158,6 +230,7 @@ function toggleAlertsPanel() {
     await dismissAlerts(lastAlerts.map((a) => a.id));
     panel.remove(); toggleAlertsPanel();
   });
+  wireDeviceLine(panel);
   panel.querySelector(".kap-enable")?.addEventListener("click", async () => {
     try { await Notification.requestPermission(); } catch {}
     panel.remove();

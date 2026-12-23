@@ -31,6 +31,25 @@ if (!gradle.includes("kontrolRelease")) {
   gradle = gradle.replace(/(release\s*\{[^}]*?)(\n\s*\})/s, (m, a, b) =>
     a.includes("signingConfig") ? m : `${a}\n            if (System.getenv("KONTROL_KEYSTORE_PATH")) signingConfig signingConfigs.kontrolRelease${b}`);
 }
+
+// --- google-services: إلزامي للإشعارات ودخول Google — يُفرض صراحة لا اعتماداً على القالب ---
+{
+  const rootGradlePath = join(root, "android", "build.gradle");
+  if (existsSync(rootGradlePath)) {
+    let rootGradle = readFileSync(rootGradlePath, "utf8");
+    if (!rootGradle.includes("com.google.gms:google-services")) {
+      rootGradle = rootGradle.replace(/dependencies\s*\{/, `dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'`);
+      writeFileSync(rootGradlePath, rootGradle);
+    }
+  }
+  const hasGoogleServices = existsSync(join(appDir, "google-services.json"));
+  if (hasGoogleServices && !gradle.includes("com.google.gms.google-services")) {
+    gradle += "\napply plugin: 'com.google.gms.google-services'\n";
+  }
+  if (!hasGoogleServices) {
+    console.warn("تحذير: google-services.json غير موجود — إشعارات FCM ودخول Google لن يعملا في هذه النسخة");
+  }
+}
 writeFileSync(gradlePath, gradle);
 
 // --- AndroidManifest: permissions + deep links ---
