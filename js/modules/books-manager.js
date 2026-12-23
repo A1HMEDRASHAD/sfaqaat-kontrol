@@ -15,6 +15,7 @@ import {
   serverTimestamp
 } from "../core/firebase-client.js";
 import { authorAvatarSrc } from "../core/author-avatar.js";
+import { buildAuthorCapsuleHtml, normalizeBookAuthors, allAuthorNames } from "../core/book-authors.js";
 import {
   uploadToBridge,
   deleteFromBridge,
@@ -234,7 +235,7 @@ function renderBooksList(container, ctx) {
       return false;
     }
     if (!q) return true;
-    return `${b.title || ""} ${b.authorName || ""} ${b.category || ""} ${(b.tags || []).join(" ")}`.toLowerCase().includes(q);
+    return `${b.title || ""} ${allAuthorNames(b).join(" ")} ${b.category || ""} ${(b.tags || []).join(" ")}`.toLowerCase().includes(q);
   });
 
   container.innerHTML = `
@@ -270,9 +271,6 @@ function renderBooksList(container, ctx) {
         ${filtered.map((b) => {
           const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
           const pst = PUBLISH_STATES[bookPublishState(b)];
-          const bAuthors = bookAuthors(b);
-          const author = state.authors.find((a) => a.id === b.authorId || a.name === b.authorName);
-          const verified = authorVerified(author);
           return `
             <article class="kontrol-book-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}">
               <div class="kontrol-book-cover">
@@ -289,10 +287,7 @@ function renderBooksList(container, ctx) {
               </div>
               <div class="kontrol-book-body">
                 <div class="kontrol-book-title">${escapeHtml(b.title)}</div>
-                <div class="kontrol-book-author">
-                  <span>${escapeHtml(bAuthors.map((a) => a.name).join("، ") || "بدون مؤلف")}</span>
-                  ${verified ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
-                </div>
+                <div class="kontrol-book-author">${buildAuthorCapsuleHtml(b, { records: state.authors, size: "sm" }) || "<span>بدون مؤلف</span>"}</div>
                 <div class="kontrol-book-category">${escapeHtml(b.category || "غير مصنف")}</div>
                 <div class="kontrol-book-footer">
                   <span class="kontrol-book-price">${bookPublishState(b) === "coming_soon" ? "قريبًا" : bookPublishState(b) === "preview_only" ? "للاطلاع فقط" : formatCurrency(b.paperPrice || 0, currency)}</span>
@@ -440,6 +435,7 @@ function renderBookDetailPage(container, book, ctx) {
         </div>
 
         <h3 style="font-size:1.4rem;">${escapeHtml(book.title)}</h3>
+        <div>${buildAuthorCapsuleHtml(book, { records: state.authors, size: "lg" })}</div>
         <div class="bp-detail-authors">${bookAuthors(book).map((a) => {
           const full = state.authors.find((x) => x.id === a.id);
           return `<span class="bp-preview-author"><img src="${escapeHtml(authorAvatarSrc(full || a))}" alt="" loading="lazy" /><span>${escapeHtml(a.name)}</span>${authorVerified(full) ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}</span>`;
@@ -568,6 +564,7 @@ function renderBookPublishPage(book, container, ctx) {
       name: a.name,
       email: full?.linkedEmail || (a.id === book?.authorId ? legacyAuthorEmail : ""),
       avatarUrl: full?.avatarUrl || "",
+      bannerUrl: full?.bannerUrl || "",
       isVerified: full?.isVerified === true,
       hasLinkedEmail: full?.hasLinkedEmail === true || Boolean(full?.linkedEmail)
     };
@@ -837,12 +834,7 @@ function renderBookPublishPage(book, container, ctx) {
       ($("bk-featured")?.checked ? `<span class="badge badge-brand">اختيار الإدارة</span>` : "") +
       ($("bk-free")?.checked ? `<span class="badge badge-success">مجاني بالتطبيق</span>` : "");
     $("bp-preview-authors").innerHTML = selectedAuthors.length
-      ? selectedAuthors.map((a) => `
-          <span class="bp-preview-author">
-            <img src="${escapeHtml(authorAvatarSrc(a))}" alt="" loading="lazy" />
-            <span>${escapeHtml(a.name)}</span>
-            ${authorVerified(a) ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
-          </span>`).join("")
+      ? buildAuthorCapsuleHtml(selectedAuthors, { size: "md" })
       : `<span class="text-muted">بدون مؤلف بعد</span>`;
     const catName = AppStore.categories.find((c) => c.id === $("bk-category-select")?.value)?.name || "";
     const priceText = publishState === "coming_soon" ? "قريبًا — بلا سعر"

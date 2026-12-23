@@ -154,3 +154,70 @@
   .bp-head h3 { font-size: 1.55rem; }
   .bp-action-bar { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* كبسولة المؤلف الرئيسي (أمر أحمد 2026-12-23): خلفيتها بانر الرئيسي،
+   وخلفها خلفيات بقية المؤلفين متراكبة، والاسم «الرئيسي وآخرون». */
+.author-capsule {
+  position: relative; display: inline-flex; max-width: 100%;
+  border-radius: var(--r-chip, 9999px); text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.author-capsule.is-group { margin: 11px 0 2px 18px; }
+.author-capsule-layer {
+  position: absolute; inset: 0; border-radius: inherit;
+  background-size: cover; background-position: center;
+  border: 1px solid var(--glass-border, rgba(0,0,0,.14));
+  box-shadow: var(--glass-shadow-sm, 0 2px 8px rgba(0,0,0,.18));
+  transform: translate(calc(var(--layer) * -8px), calc(var(--layer) * -5px));
+  opacity: calc(1 - var(--layer) * .1); pointer-events: none;
+}
+.author-capsule-face {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px;
+  max-width: 100%; border-radius: inherit; overflow: hidden; isolation: isolate;
+  background-size: cover; background-position: center;
+  border: 1px solid var(--glass-border, rgba(0,0,0,.14));
+  box-shadow: var(--glass-shadow-sm, 0 2px 8px rgba(0,0,0,.18));
+  padding: 5px 14px 5px 8px; min-height: 42px;
+}
+.author-capsule-face::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(to left, rgba(24,7,13,.82), rgba(24,7,13,.58) 55%, rgba(24,7,13,.34));
+}
+.author-capsule-avatars { display: inline-flex; align-items: center; flex: none; }
+.author-capsule-avatar {
+  width: 30px; height: 30px; border-radius: 50%; object-fit: cover; flex: none;
+  border: 2px solid var(--card-solid); background: var(--card-solid);
+  box-shadow: 0 1px 5px rgba(0,0,0,.35); position: relative; z-index: calc(5 - var(--i));
+}
+.author-capsule-avatar + .author-capsule-avatar { margin-inline-start: -11px; }
+.author-capsule-avatar.is-primary { width: 34px; height: 34px; }
+.author-capsule-name {
+  color: rgb(255 255 255); font-weight: 800; font-size: .94rem; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  text-shadow: 0 1px 6px rgba(0,0,0,.55);
+}
+.author-capsule .verified-crimson { flex: none; }
+.author-capsule-count {
+  flex: none; color: rgb(255 255 255); background: var(--brand-500);
+  border-radius: var(--r-chip, 9999px); padding: 1px 8px;
+  font-size: .78rem; font-weight: 800; line-height: 1.5;
+}
+.author-capsule-sm .author-capsule-face { min-height: 34px; padding: 3px 11px 3px 6px; gap: 6px; }
+.author-capsule-sm .author-capsule-avatar { width: 23px; height: 23px; }
+.author-capsule-sm .author-capsule-avatar.is-primary { width: 26px; height: 26px; }
+.author-capsule-sm .author-capsule-name { font-size: .8rem; }
+.author-capsule-lg .author-capsule-face { min-height: 54px; padding: 7px 18px 7px 10px; gap: 10px; }
+.author-capsule-lg .author-capsule-avatar { width: 34px; height: 34px; }
+.author-capsule-lg .author-capsule-avatar.is-primary { width: 40px; height: 40px; }
+.author-capsule-lg .author-capsule-name { font-size: 1rem; }
+a.author-capsule:hover .author-capsule-face { filter: brightness(1.07); }
+a.author-capsule:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .author-capsule-face { transition: filter var(--transition-fast, .18s); }
+}
+@media (max-width: 480px) {
+  .author-capsule-lg .author-capsule-face { padding: 6px 13px 6px 8px; gap: 7px; }
+  .author-capsule-lg .author-capsule-avatar { width: 30px; height: 30px; }
+  .author-capsule-lg .author-capsule-avatar.is-primary { width: 36px; height: 36px; }
+  .author-capsule-lg .author-capsule-name { font-size: .92rem; }
+}
