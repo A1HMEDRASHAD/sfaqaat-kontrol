@@ -5,7 +5,7 @@
    - خطوط وأيقونات CDN المثبّتة: cache-first حتى تعمل الواجهة offline كاملة.
    - لا يُخزّن أبداً: غير GET، أو طلبات API/Firebase/Google، أو أي طلب بترويسة Authorization.
    - التحديث لا يفرض نفسه: ينتظر رسالة SKIP_WAITING من زر «تحديث» في الصفحة. */
-const VERSION = "20261223p24";
+const VERSION = "20261223p25";
 const SHELL_CACHE = `safaqat-kontrol-shell-${VERSION}`;
 const RUNTIME_CACHE = `safaqat-kontrol-runtime-${VERSION}`;
 const SHELL_ASSETS = [

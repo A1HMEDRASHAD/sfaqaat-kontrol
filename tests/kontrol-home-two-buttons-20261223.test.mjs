@@ -28,5 +28,5 @@ test("كل جهاز بتجربته: جوال وتابلت وكمبيوتر", () 
   assert.match(home, /\.hero-actions\{display:grid;grid-template-columns:1fr 1fr/);
   assert.match(home, /@media \(max-width:359px\)/);
   assert.match(home, /@media \(min-width:760px\)\{[\s\S]*?\.small-actions\{grid-template-columns:repeat\(4,1fr\)/);
-  assert.match(home, /@media \(min-width:1100px\)\{[\s\S]*?\.hero-btn\{min-height:168px/);
+  assert.match(home, /@media \(min-width:1100px\)\{[\s\S]*?\.hero-btn\{min-height:208px/);
 });

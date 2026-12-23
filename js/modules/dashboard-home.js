@@ -181,13 +181,18 @@ export async function render(container, ctx) {
       /* الزرّان الكبيران: جوالًا جنبًا إلى جنب، وتابلت/كمبيوتر أكبر وأوسع تنفسًا */
       .hero-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
       .hero-actions.is-single{grid-template-columns:1fr}
-      .hero-btn{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;min-height:122px;padding:18px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:#fff;border:0;border-radius:26px;box-shadow:0 14px 30px rgba(36,26,29,.16)}
+      .hero-btn{container-type:inline-size;position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:6px;min-height:148px;padding:16px 18px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:#fff;border:0;border-radius:26px;box-shadow:0 14px 30px rgba(36,26,29,.16)}
       .hero-btn:active{transform:scale(.985)}
       .hero-btn.is-orders{background:var(--brand-600,#9e1b32)}
       .hero-btn.is-book{background:#241a1d}
-      .hero-icon{display:grid;place-items:center;width:54px;height:54px;border-radius:18px;background:rgba(255,255,255,.18);color:#fff}
+      .hero-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:18px;background:rgba(255,255,255,.18);color:#fff}
       .hero-icon svg{width:30px;height:30px}
-      .hero-label{font-size:1.4rem;font-weight:800;line-height:1.35;min-width:0;overflow-wrap:break-word}
+      /* الاسم ملء البطاقة: حجمه من عرض البطاقة نفسها فيتكيف مع كل جهاز */
+      .hero-label{display:block;width:100%;font-weight:900;line-height:1.2;white-space:nowrap}
+      .hero-btn.is-orders .hero-label{font-size:clamp(2.1rem,11.5vw,8rem);font-size:clamp(2.1rem,25cqw,8rem)}
+      .hero-btn.is-book .hero-label{font-size:clamp(1.8rem,8.4vw,6.1rem);font-size:clamp(1.8rem,18.2cqw,6.1rem)}
+      .hero-actions.is-single .hero-btn.is-orders .hero-label{font-size:clamp(2.4rem,13cqw,6rem)}
+      .hero-actions.is-single .hero-btn.is-book .hero-label{font-size:clamp(2.1rem,9.5cqw,5rem)}
       .hero-sub{font-size:.92rem;font-weight:600;opacity:.85;line-height:1.5;min-width:0;overflow-wrap:break-word}
       .small-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
       .small-action{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:64px;padding:12px 14px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:inherit;background:var(--surface,#fff);border:1px solid var(--border,rgba(0,0,0,.08));border-radius:20px}
@@ -197,19 +202,18 @@ export async function render(container, ctx) {
       .small-label{order:3;flex:1 1 100%;min-width:0;font-size:.98rem;font-weight:700;line-height:1.5}
       .small-count{flex:0 0 auto;margin-inline-start:auto;min-width:38px;text-align:center;padding:4px 10px;border-radius:999px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-text,#9e1b32);font-size:1.1rem;line-height:1.35}
       .small-count.is-error{font-size:.78rem;font-weight:800;max-width:96px;overflow-wrap:break-word}
-      @media (max-width:359px){.hero-label{font-size:1.18rem}.hero-btn{min-height:112px;padding:14px}.small-label{font-size:.9rem}}
+      @media (max-width:359px){.hero-btn{min-height:136px;padding:14px}.small-label{font-size:.9rem}}
       @media (min-width:760px){
         .hero-actions{gap:16px;margin-bottom:16px}
-        .hero-btn{min-height:150px;padding:24px;border-radius:30px}
+        .hero-btn{min-height:186px;padding:24px;border-radius:30px}
         .hero-icon{width:64px;height:64px;border-radius:20px}.hero-icon svg{width:36px;height:36px}
-        .hero-label{font-size:1.7rem}.hero-sub{font-size:1rem}
+        .hero-sub{font-size:1rem}
         .small-actions{grid-template-columns:repeat(4,1fr);gap:12px}
         .small-action{min-height:72px}
       }
       @media (min-width:1100px){
         .hero-actions{gap:20px}
-        .hero-btn{min-height:168px;padding:28px}
-        .hero-label{font-size:1.9rem}
+        .hero-btn{min-height:208px;padding:28px}
         .small-action{flex-wrap:nowrap;min-height:78px;padding:14px 16px}
         .small-label{order:initial;flex:1 1 auto;font-size:1.05rem}
         .small-count{margin-inline-start:0}
