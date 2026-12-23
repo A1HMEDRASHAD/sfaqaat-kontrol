@@ -2607,3 +2607,17 @@ button.is-loading {
   background: var(--card-solid);
   color: var(--text-primary);
 }
+
+/* تمرير أفقي بالماوس (أحمد 2026-12-23): أسهم «وصول سريع» على الكمبيوتر فقط */
+.hscroll-wrap{position:relative}
+.hscroll-btn{display:none;position:absolute;top:50%;transform:translateY(-50%);z-index:6;width:42px;height:42px;border-radius:50%;place-items:center;cursor:pointer;background:var(--surface,#fff);color:var(--brand-text,#9e1b32);border:1px solid var(--border,rgba(0,0,0,.1));box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.hscroll-btn.is-prev{inset-inline-start:2px}
+.hscroll-btn.is-next{inset-inline-end:2px}
+.hscroll-btn:disabled{opacity:.3;cursor:default;box-shadow:none}
+.hscroll-btn:not(:disabled):hover{background:var(--brand-soft,rgba(158,27,50,.08))}
+@media (hover:hover) and (pointer:fine){
+  .hscroll-wrap.can-scroll .hscroll-btn{display:grid}
+  .quick-rail{cursor:grab}
+  .quick-rail.hscroll-dragging{cursor:grabbing;scroll-snap-type:none;user-select:none}
+  .quick-rail.hscroll-dragging *{pointer-events:none}
+}

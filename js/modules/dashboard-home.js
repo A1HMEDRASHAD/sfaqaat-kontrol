@@ -221,7 +221,7 @@ export async function render(container, ctx) {
       .filter-pills-row{flex-wrap:wrap}
       .filter-pills-row .btn{max-width:100%;min-width:0;overflow:hidden}
       .filter-pills-row .btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .quick-rail{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;padding:6px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+      .quick-rail{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;padding:6px 2px 12px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none}
       .quick-rail::-webkit-scrollbar{display:none}
       .quick-tile{position:relative;flex:0 0 92px;width:92px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px 12px;border-radius:22px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer;min-width:0;overflow:hidden}
       .quick-tile .quick-icon{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-text,#9e1b32)}
@@ -355,7 +355,7 @@ export async function render(container, ctx) {
         <div class="quick-rail" aria-label="أدواتي المثبتة">${pinned.map(tileHtml).join("")}</div>` : ""}
       <div class="section-header"><h3 class="section-title"><i data-lucide="zap"></i><span>وصول سريع</span></h3></div>
       <div class="quick-rail" aria-label="وصول سريع">${tools.map(tileHtml).join("")}</div>
-      <p style="margin:2px 4px 0;opacity:.65;font-size:.85rem;">مرّر يمينًا ويسارًا، واضغط الدبوس لتثبيت أداة في رئيسيتك.</p>
+      <p style="margin:2px 4px 0;opacity:.65;font-size:.85rem;">مرّر بالعجلة أو اسحب بالماوس أو باللمس، واضغط الدبوس لتثبيت أداة في رئيسيتك.</p>
       <button type="button" class="btn btn-ghost" id="btn-easy-open" style="margin-top:10px;"><i data-lucide="sparkles"></i><span>الوضع السهل: أدواتي أزرارًا كبيرة</span></button>`;
     box.querySelector("#btn-easy-open")?.addEventListener("click", renderEasyPicker);
     box.querySelectorAll("[data-pin]").forEach((btn) => btn.addEventListener("click", async (e) => {

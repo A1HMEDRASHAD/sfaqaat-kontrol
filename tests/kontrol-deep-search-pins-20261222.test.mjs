@@ -38,7 +38,7 @@ test("تثبيت: المستخدم لنفسه والمطوّر للموظفين�
 test("وصول سريع: أيقونات كبيرة على سكة تمرير", () => {
   assert.ok(dash.includes("quick-rail") && dash.includes("overflow-x:auto"));
   assert.ok(dash.includes("width:56px;height:56px") && dash.includes("width:30px;height:30px"));
-  assert.ok(dash.includes("مرّر يمينًا ويسارًا"));
+  assert.ok(dash.includes("مرّر بالعجلة أو اسحب بالماوس أو باللمس"));
 });
 
 import { TOOL_KEYWORDS, SETTING_ENTRIES, stripFillerWords } from "../js/core/kontrol-tools.js";
