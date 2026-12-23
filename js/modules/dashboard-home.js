@@ -219,17 +219,9 @@ export async function render(container, ctx) {
         .small-label{order:initial;flex:1 1 auto;font-size:1.05rem}
         .small-count{margin-inline-start:0}
       }
-      .analytics-card{display:flex;align-items:center;gap:16px;width:100%;min-height:104px;margin-bottom:16px;padding:20px 22px;text-align:right;cursor:pointer;font:inherit;color:#fff;border:0;border-radius:28px;background:linear-gradient(120deg,#241a1d 0%,#5c1626 58%,var(--brand-600,#9e1b32) 100%);box-shadow:0 16px 34px rgba(36,26,29,.22);overflow:hidden}
-      .analytics-card:active{transform:scale(.99)}
-      .analytics-card-icon{flex:0 0 62px;display:grid;place-items:center;width:62px;height:62px;border-radius:20px;background:rgba(255,255,255,.16);color:#fff}
-      .analytics-card-icon svg{width:34px;height:34px}
-      .analytics-card-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px}
-      .analytics-card-body strong{font-size:clamp(1.35rem,4.5vw,1.9rem);font-weight:900;line-height:1.3}
-      .analytics-card-body small{font-size:.94rem;line-height:1.75;opacity:.86}
-      .analytics-card-bars{flex:0 0 auto;display:flex;align-items:flex-end;gap:5px;height:58px}
-      .analytics-card-bars i{display:block;width:11px;border-radius:6px 6px 3px 3px;background:rgba(255,255,255,.78)}
-      .analytics-card-arrow{flex:0 0 26px;width:26px;height:26px}
-      @media (max-width:560px){.analytics-card-bars{display:none}.analytics-card{padding:18px;gap:13px}.analytics-card-icon{flex-basis:54px;width:54px;height:54px}}
+      /* التحليلات بطاقة صغيرة بحجم أخواتها ومكانها — تصميم حلو فقط (أحمد 2026-12-23) */
+      .small-action.is-analytics{background:linear-gradient(135deg,var(--brand-soft,rgba(158,27,50,.08)),var(--surface,#fff) 72%);border-color:var(--brand-soft,rgba(158,27,50,.16))}
+      .small-action.is-analytics .small-icon{background:var(--brand-600,#9e1b32);color:#fff}
       .big-action{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:12px;min-width:0;overflow:hidden;font-size:1.05rem}
       .big-action span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .kpi-info{min-width:0;overflow:hidden}
@@ -283,18 +275,13 @@ export async function render(container, ctx) {
       ${smallAction(can("subscriptions"), "subscriptions", '{"initialTab":"orders"}', "crown", "الاشتراكات", pendingSubsC)}
       ${smallAction(can("support"), "team", '{"initialTab":"support"}', "life-buoy", "تذاكر الدعم", ticketsC)}
       ${smallAction(can("app.notify"), "app-notifications", "{}", "bell-ring", "أرسل إشعارًا", null)}
+      ${visibleAnalyticsSections(can, isDeveloper()).length > 1 ? `
+      <button type="button" class="small-action is-analytics" data-go="analytics" aria-label="فتح الاستوديو التحليلي">
+        <span class="small-icon"><i data-lucide="chart-column"></i></span>
+        <span class="small-label">التحليلات</span>
+      </button>` : ""}
     </section>
 
-    ${visibleAnalyticsSections(can, isDeveloper()).length > 1 ? `
-    <button type="button" class="analytics-card" data-go="analytics" aria-label="فتح الاستوديو التحليلي">
-      <span class="analytics-card-icon"><i data-lucide="chart-column"></i></span>
-      <span class="analytics-card-body">
-        <strong>الاستوديو التحليلي</strong>
-        <small>المشروع كاملًا في مكان واحد: مبيعات واشتراكات ومحتوى وفريق، برسوم واضحة وتصدير بصيغ مختلفة — بحسب صلاحياتك.</small>
-      </span>
-      <span class="analytics-card-bars" aria-hidden="true"><i style="height:38%"></i><i style="height:62%"></i><i style="height:48%"></i><i style="height:86%"></i><i style="height:100%"></i></span>
-      <i data-lucide="arrow-left" class="analytics-card-arrow"></i>
-    </button>` : ""}
 
     <div class="kpi-grid" id="home-analytics">
       ${can("books") ? `<div class="glass-card kpi-card" style="cursor:pointer;" data-go="books">

@@ -74,11 +74,11 @@ test("الصفحة: أقسام كاملة ورسوم وبلا منبثقات و�
 });
 
 test("بطاقة الرئيسية تفتح الاستوديو، والتنسيق مسجل ومتكيف", () => {
-  assert.match(home, /class="analytics-card" data-go="analytics"/);
+  assert.match(home, /class="small-action is-analytics" data-go="analytics"/);
   assert.doesNotMatch(home, /data-scroll-to/);
   assert.match(app, /id: "analytics"/);
   assert.match(app, /AnalyticsStudio/);
-  assert.match(index, /analytics-studio\.css\?v=20261223p28/);
+  assert.match(index, /analytics-studio\.css\?v=20261223p29/);
   assert.match(sw, /analytics-studio\.js/);
   assert.match(css, /@media \(min-width:760px\)/);
   assert.match(css, /@media print/);
