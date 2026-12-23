@@ -65,6 +65,7 @@ import { normalizeFeatureFlags } from "./core/catalog.js";
 import { normalizeSearchText, rankSearchItems, buildSmartSuggestions, deepSearchText } from "./core/search-logic.js";
 import { readEasyState, saveEasyState, easyFocusIds } from "./core/easy-mode.js";
 import { extractPasteSignals, toLatinDigits } from "./core/paste-recognize.js";
+import { invoiceNumberOf, invoiceCodesOf } from "./core/invoice-number.js";
 
 // إقلاع فوري للهوية والألوان والشعار من التخزين المحلي قبل اتصال الشبكة
 hydrateFromLocalCache();
@@ -1047,25 +1048,27 @@ function renderSmartSearchResults() {
 
   (AppStore.cache.orders || []).forEach((o) => {
     const code = String(o.orderNumber || o.id.slice(0, 10)).replace(/^#/, "");
+    const inv = invoiceNumberOf(o, o.id);
     pool.push({
-      type: "order", route: "orders", id: o.id, title: code, copyValue: code,
-      subtitle: `طلب متجر • ${o.customer?.name || o.userEmail || ""}`,
+      type: "order", route: "orders", id: o.id, title: inv, copyValue: inv,
+      subtitle: `فاتورة طلب متجر • ${o.customer?.name || o.userEmail || ""}`,
       icon: "shopping-bag",
-      suggestions: [code, o.customer?.name],
+      suggestions: [inv, code, o.customer?.name],
       status: o.status || "", createdAt: o.createdAt,
-      fields: [["رقم الطلب", code, 100], ["العميل", o.customer?.name || "", 70], ["البريد", o.userEmail || o.customer?.email || "", 60], ["الهاتف", o.customer?.phone || "", 60], ["المدينة", o.customer?.city || o.shipping?.city || "", 40], ["الكتب", (o.items || []).map((i) => i.title || i.name || "").join(" "), 45], ["كل الحقول", deepSearchText(o), 26]]
+      fields: [["رقم الفاتورة", inv, 100], ["رقم الطلب", code, 95], ["العميل", o.customer?.name || "", 70], ["البريد", o.userEmail || o.customer?.email || "", 60], ["الهاتف", o.customer?.phone || "", 60], ["المدينة", o.customer?.city || o.shipping?.city || "", 40], ["الكتب", (o.items || []).map((i) => i.title || i.name || "").join(" "), 45], ["كل الحقول", deepSearchText(o), 26]]
     });
   });
 
   (AppStore.cache.subOrders || []).forEach((so) => {
     const code = String(so.ticketCode || so.id.slice(0, 10)).replace(/^#/, "");
+    const inv = invoiceNumberOf(so, so.id);
     pool.push({
-      type: "suborder", route: "subscriptions", id: so.id, title: code, copyValue: code,
-      subtitle: `طلب اشتراك • ${so.targetEmail || ""}`,
+      type: "suborder", route: "subscriptions", id: so.id, title: inv, copyValue: inv,
+      subtitle: `فاتورة اشتراك • ${so.targetEmail || ""}`,
       icon: "crown",
-      suggestions: [code, so.customerName],
+      suggestions: [inv, code, so.customerName],
       status: so.status || "", createdAt: so.createdAt,
-      fields: [["رقم التذكرة", code, 100], ["البريد", so.targetEmail || "", 70], ["العميل", so.customerName || "", 60], ["الباقة", so.packageName || so.planName || "", 55], ["كل الحقول", deepSearchText(so), 26]]
+      fields: [["رقم فاتورة الاشتراك", inv, 100], ["رقم التذكرة", code, 95], ["البريد", so.targetEmail || "", 70], ["العميل", so.customerName || "", 60], ["الباقة", so.packageName || so.planName || "", 55], ["كل الحقول", deepSearchText(so), 26]]
     });
   });
 
@@ -1572,15 +1575,15 @@ async function recognizePastedText(raw) {
   const hits = [];
   const add = (score, route, id, label, ctx = {}) => hits.push({ score, route, id, label, ctx });
   for (const o of c.orders || []) {
-    const code = String(o.orderNumber || `SFQ-${o.id.slice(0, 10)}`).replace(/^#/, "");
-    if (codeSet.has(norm(code)) || codeSet.has(norm(o.id)) || sig.urlIds.some((u) => u.id === o.id)) add(100, "orders", o.id, `طلب ${code}`);
-    else if (sig.emails.includes(String(o.userEmail || o.customer?.email || "").toLowerCase())) add(60, "orders", o.id, `طلب ${code}`);
-    else if (sig.phones.some((p) => norm(o.customer?.phone).endsWith(norm(p).slice(-9)) && norm(p).length >= 9)) add(55, "orders", o.id, `طلب ${code}`);
+    const inv = invoiceNumberOf(o, o.id);
+    if (invoiceCodesOf(o, o.id).some((cd) => codeSet.has(norm(cd))) || sig.urlIds.some((u) => u.id === o.id)) add(100, "orders", o.id, `فاتورة ${inv}`);
+    else if (sig.emails.includes(String(o.userEmail || o.customer?.email || "").toLowerCase())) add(60, "orders", o.id, `فاتورة ${inv}`);
+    else if (sig.phones.some((p) => norm(o.customer?.phone).endsWith(norm(p).slice(-9)) && norm(p).length >= 9)) add(55, "orders", o.id, `فاتورة ${inv}`);
   }
   for (const so of c.subOrders || []) {
-    const code = String(so.ticketCode || so.id.slice(0, 12)).replace(/^#/, "");
-    if (codeSet.has(norm(code)) || codeSet.has(norm(so.id))) add(100, "subscriptions", so.id, `فاتورة اشتراك ${code}`);
-    else if (sig.emails.includes(String(so.targetEmail || "").toLowerCase())) add(60, "subscriptions", so.id, `فاتورة اشتراك ${code}`);
+    const inv = invoiceNumberOf(so, so.id);
+    if (invoiceCodesOf(so, so.id).some((cd) => codeSet.has(norm(cd)))) add(100, "subscriptions", so.id, `فاتورة اشتراك ${inv}`);
+    else if (sig.emails.includes(String(so.targetEmail || "").toLowerCase())) add(60, "subscriptions", so.id, `فاتورة اشتراك ${inv}`);
   }
   for (const b of c.books || []) {
     if (sig.urlIds.some((u) => u.id === b.id) || codeSet.has(norm(b.id))) add(95, "books", b.id, `كتاب «${b.title}»`);

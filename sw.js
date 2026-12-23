@@ -5,7 +5,7 @@
    - خطوط وأيقونات CDN المثبّتة: cache-first حتى تعمل الواجهة offline كاملة.
    - لا يُخزّن أبداً: غير GET، أو طلبات API/Firebase/Google، أو أي طلب بترويسة Authorization.
    - التحديث لا يفرض نفسه: ينتظر رسالة SKIP_WAITING من زر «تحديث» في الصفحة. */
-const VERSION = "20261223p14";
+const VERSION = "20261223inv1";
 const SHELL_CACHE = `safaqat-kontrol-shell-${VERSION}`;
 const RUNTIME_CACHE = `safaqat-kontrol-runtime-${VERSION}`;
 const SHELL_ASSETS = [
@@ -44,6 +44,7 @@ const SHELL_ASSETS = [
   "./js/core/firebase-client.js",
   "./js/core/kontrol-tools.js",
   "./js/core/paste-recognize.js",
+  "./js/core/invoice-number.js",
   "./js/core/search-synonyms.js",
   "./js/core/permissions.js",
   "./js/core/store.js",

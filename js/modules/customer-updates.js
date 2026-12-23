@@ -12,6 +12,7 @@ import {
   getFreshIdToken
 } from "../core/firebase-client.js";
 import { BRIDGE_BASE_URL, bridgeNetworkError } from "../core/bridge-client.js";
+import { invoiceNumberOf } from "../core/invoice-number.js";
 import { can, isDeveloper, getAccessState, logAudit } from "../core/permissions.js";
 import { flag, hiddenFeatureBanner } from "../core/features.js";
 import { AppStore } from "../core/store.js";
@@ -158,14 +159,7 @@ function currencyCodeOf(raw) {
   return "EGP"; // عملة طلبات الدار الفعلية في الجسر
 }
 function currencyLabel(code) { return CURRENCY_LABELS[code] || code || CURRENCY_LABELS.EGP; }
-function invoiceNumberOf(raw, code, id) {
-  const stored = String(raw?.invoiceNumber || "").replace(/^#/, "").trim();
-  if (stored && stored !== code) return stored;
-  const date = String(raw?.createdAt || "").slice(0, 10).replace(/-/g, "") || "00000000";
-  let h = 2166136261;
-  for (const ch of String(id || code)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
-  return `INV-${date}-${h.toString(16).toUpperCase().padStart(8, "0")}`;
-}
+// رقم الفاتورة الموحد من الوحدة المشتركة (مطابق للجسر والمتجر)
 function subscriptionEndOf(o) {
   const direct = pick(o.expiresAt, o.subscriptionExpiresAt, o.subscriptionEnd, o.endDate, o.subscription?.expiresAt, o.subscription?.endDate);
   if (direct) return direct;
@@ -296,7 +290,7 @@ function normalizeOrder(o) {
     status: pick(o.status, "pending"),
     paymentStatus: pick(o.paymentStatus, o.payment?.status, o.paymentState),
     paymentMethod: pick(o.paymentMethodName, o.paymentMethod, o.payment?.method, o.paymentMode), paymentMode: pick(o.paymentMode), paypalTxn: pick(o.paypalCaptureId, o.paymentId, o.paypalOrderId),
-    invoiceNumber: invoiceNumberOf(o, code, o.id),
+    invoiceNumber: invoiceNumberOf(o, o.id),
     currency: currencyCodeOf(o),
     invoiceStatus: pick(o.invoiceStatus, o.invoice?.status),
     total: o.total ?? o.grandTotal ?? 0,
@@ -323,7 +317,7 @@ function normalizeSubscription(o) {
     status: pick(o.status, "pending_verification"),
     paymentStatus: pick(o.paymentStatus, o.payment?.status),
     paymentMethod: pick(o.paymentMethodName, o.paymentMethod, o.paymentMode), paymentMode: pick(o.paymentMode), paypalTxn: pick(o.paypalCaptureId, o.paymentId, o.paypalOrderId),
-    invoiceNumber: invoiceNumberOf(o, code, o.id),
+    invoiceNumber: invoiceNumberOf(o, o.id),
     currency: currencyCodeOf(o),
     invoiceStatus: pick(o.invoiceStatus),
     total: o.total ?? o.amount ?? 0,

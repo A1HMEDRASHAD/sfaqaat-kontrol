@@ -9,6 +9,7 @@ import {
   limit
 } from "../core/firebase-client.js";
 import { orderCurrencySymbol } from "../core/currency.js";
+import { invoiceNumberOf } from "../core/invoice-number.js";
 import { can, isDeveloper, getAccessState } from "../core/permissions.js";
 import { readEasyState, saveEasyState, shouldPromptEasy } from "../core/easy-mode.js";
 import { AppStore } from "../core/store.js";
@@ -270,7 +271,7 @@ export async function render(container, ctx) {
           <div class="entity-cards-list">
             ${orders.slice(0, 6).map((o) => {
               const st = ORDER_STATUS_META[o.status] || { label: o.status || "جديد", cls: "badge-neutral" };
-              const invNo = String(o.orderNumber || o.id.slice(0, 10)).replace(/^#/, "");
+              const invNo = invoiceNumberOf(o, o.id);
               const firstImg = o.items?.[0]?.image || "";
               return `
                 <article class="glass-card slim-card" data-open-order="${escapeHtml(o.id)}">

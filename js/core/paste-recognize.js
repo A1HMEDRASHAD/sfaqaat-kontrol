@@ -40,6 +40,8 @@ export function extractPasteSignals(raw = "") {
   for (const m of text.matchAll(labelRe)) codes.push(m[1]);
   // أكواد الدار وأي كود بهيئة SFQ-XXXX أو #CODE
   for (const m of text.matchAll(/\bSFQ[-_]?[A-Za-z0-9-]{3,}\b/gi)) codes.push(m[0]);
+  // رقم الفاتورة الموحد INV-YYYYMMDD-XXXX ولو لُصق وحده بلا وسم
+  for (const m of text.matchAll(/\bINV[-_][A-Za-z0-9][A-Za-z0-9_-]{3,}\b/gi)) codes.push(m[0].toUpperCase());
   for (const m of text.matchAll(/#([A-Za-z0-9][A-Za-z0-9_-]{3,})/g)) codes.push(m[1]);
 
   const emails = uniq(text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [])

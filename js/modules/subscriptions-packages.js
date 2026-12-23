@@ -19,6 +19,7 @@ import {
 import { uploadToBridge, deleteFromBridge } from "../core/bridge-client.js";
 import { can, logAudit, getAccessState } from "../core/permissions.js";
 import { validDeviceLimit, resolveDeviceLimit, classifyDevices } from "../core/catalog.js";
+import { invoiceNumberOf, invoiceCodesOf } from "../core/invoice-number.js";
 import { AppStore } from "../core/store.js";
 import {
   refreshIcons,
@@ -227,7 +228,7 @@ function renderSubOrdersList() {
   const currency = AppStore.publicSettings.currency || "ج.م";
   const q = state.search.trim().toLowerCase();
   const list = state.subOrders.filter((o) =>
-    !q || `${o.ticketCode || ""} ${o.targetEmail || ""} ${o.customerName || ""} ${o.packageName || ""}`.toLowerCase().includes(q)
+    !q || `${invoiceCodesOf(o, o.id).join(" ")} ${o.targetEmail || ""} ${o.customerName || ""} ${o.packageName || ""}`.toLowerCase().includes(q)
   );
 
   return `
@@ -249,7 +250,7 @@ function renderSubOrdersList() {
                 : `<div class="slim-thumb square"><i data-lucide="crown"></i></div>`
               }
               <div class="slim-body">
-                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(String(o.ticketCode || o.id.slice(0, 12)).replace(/^#/, ""))} <button type="button" class="copy-chip" data-copy-value="${escapeHtml(String(o.ticketCode || o.id.slice(0, 12)).replace(/^#/, ""))}" title="نسخ رقم فاتورة الاشتراك"><i data-lucide="copy"></i><span>نسخ</span></button></div>
+                <div class="slim-title ltr-text" style="text-align:right;">${escapeHtml(invoiceNumberOf(o, o.id))} <button type="button" class="copy-chip" data-copy-value="${escapeHtml(invoiceNumberOf(o, o.id))}" title="نسخ رقم فاتورة الاشتراك"><i data-lucide="copy"></i><span>نسخ</span></button></div>
                 <div class="slim-sub">${escapeHtml(o.customerName || "عميل")} ← <span class="ltr-text">${escapeHtml(o.targetEmail || "")}</span></div>
                 <div class="slim-meta">
                   <span class="badge ${st.cls}">${st.label}</span>
@@ -269,7 +270,7 @@ function renderSubOrdersList() {
 function renderSubOrderDetail(container, ord, ctx) {
   const currency = AppStore.publicSettings.currency || "ج.م";
   const st = SUB_ORDER_STATUS[ord.status] || { label: ord.status || "جديد", cls: "badge-neutral" };
-  const ticket = String(ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
+  const ticket = invoiceNumberOf(ord, ord.id);
   const waDigits = normalizeWhatsAppNumber(ord.customerPhone || "");
 
   ctx.setHeadingActions?.("");
@@ -289,7 +290,7 @@ function renderSubOrderDetail(container, ord, ctx) {
     id: "pdf",
     label: "فاتورة PDF",
     icon: "printer",
-    onClick: () => printInvoiceDocument(buildSubOrderInvoicePdf(ord), { id: ord.id, kind: "subscription", filename: ord.invoiceNumber || ord.id })
+    onClick: () => printInvoiceDocument(buildSubOrderInvoicePdf(ord), { id: ord.id, kind: "subscription", filename: invoiceNumberOf(ord, ord.id) })
   });
   if (can("subscriptions.reject")) {
     dock.push({
@@ -1207,7 +1208,7 @@ function buildSubOrderInvoicePdf(ord) {
   const currency = AppStore.publicSettings.currency || "ج.م";
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
   const logoUrl = AppStore.branding.logoUrl || "";
-  const ticket = String(ord.invoiceNumber || ord.ticketCode || ord.id.slice(0, 12)).replace(/^#/, "");
+  const ticket = invoiceNumberOf(ord, ord.id);
   const payStatus = ord.paymentStatus === "paid" || ord.status === "paid" || ord.status === "activated" ? "مدفوع" : "";
 
   return `

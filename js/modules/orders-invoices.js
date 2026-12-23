@@ -14,6 +14,7 @@ import {
   getFreshIdToken
 } from "../core/firebase-client.js";
 import { orderCurrencySymbol } from "../core/currency.js";
+import { invoiceNumberOf, invoiceCodesOf } from "../core/invoice-number.js";
 import { isAdminOrDev, can, logAudit } from "../core/permissions.js";
 import { AppStore } from "../core/store.js";
 import {
@@ -56,7 +57,8 @@ let state = {
 };
 
 function cleanInvoiceCode(order) {
-  return String(order.orderNumber || `SFQ-${order.id.slice(0, 10)}`).replace(/^#/, "");
+  // رقم الفاتورة الموحد نفسه الذي في بريد العميل، لا رقم الطلب
+  return invoiceNumberOf(order, order.id);
 }
 
 function getStatusMeta(key) {
@@ -129,7 +131,7 @@ function renderOrdersList(container, ctx) {
   const filtered = state.orders.filter((o) => {
     if (state.statusFilter !== "all" && o.status !== state.statusFilter) return false;
     if (!q) return true;
-    return `${cleanInvoiceCode(o)} ${o.customer?.name || ""} ${o.customer?.phone || ""} ${o.userEmail || ""}`
+    return `${invoiceCodesOf(o, o.id).join(" ")} ${o.customer?.name || ""} ${o.customer?.phone || ""} ${o.userEmail || ""}`
       .toLowerCase()
       .includes(q);
   });
@@ -543,7 +545,7 @@ export function buildInstitutionalInvoicePdf(order) {
   const currency = orderCurrencySymbol(order, AppStore.publicSettings.currency || "ج.م");
   const siteName = AppStore.labels.siteName || "دار صفقات كتابية للنشر والتوزيع";
   const logoUrl = AppStore.branding.logoUrl || "";
-  const invCode = String(order.invoiceNumber || cleanInvoiceCode(order)).replace(/^#/, "");
+  const invCode = invoiceNumberOf(order, order.id);
   const st = getStatusMeta(order.status);
   const mapsLat = safeNumber(order.location?.lat, NaN);
   const mapsLng = safeNumber(order.location?.lng, NaN);
