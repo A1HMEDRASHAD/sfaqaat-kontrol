@@ -1,0 +1,12 @@
+import assert from "node:assert";
+import { readFileSync } from "node:fs";
+const js = readFileSync(new URL("../js/kontrol-alerts.js", import.meta.url), "utf8");
+const css = readFileSync(new URL("../css/kontrol-native.css", import.meta.url), "utf8");
+assert.match(js, /حذف الكل/);
+assert.match(js, /kap-dismiss/);
+assert.match(js, /\/kontrol\/alerts\/dismiss/);
+assert.match(js, /PANEL_LIMIT = 10/);
+assert.match(js, /dismissAlerts\(\[a\.id\]\)/);
+assert.match(css, /\.kap-list\{[^}]*overflow-y:auto/);
+assert.match(css, /\.kontrol-alerts-panel\{/);
+console.log("kontrol alerts dismiss ok");

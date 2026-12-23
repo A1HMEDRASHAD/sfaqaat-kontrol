@@ -10,6 +10,8 @@ const cap = () => window.Capacitor || null;
 const isNative = () => Boolean(cap()?.isNativePlatform?.());
 const plugin = (n) => cap()?.Plugins?.[n] || null;
 const SEEN_KEY = "kontrol_alerts_seen_v1";
+const DISMISSED_KEY = "kontrol_alerts_dismissed_v1";
+const PANEL_LIMIT = 10;
 let pushToken = "";
 let pollTimer = null;
 let knownIds = null;
@@ -79,6 +81,19 @@ function seenIds() {
 function markSeen(ids) {
   try { localStorage.setItem(SEEN_KEY, JSON.stringify([...ids].slice(-200))); } catch {}
 }
+function dismissedIds() {
+  try { return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || "[]")); } catch { return new Set(); }
+}
+async function dismissAlerts(ids) {
+  const clean = [...new Set(ids.filter(Boolean))];
+  if (!clean.length) return;
+  const local = dismissedIds();
+  clean.forEach((id) => local.add(id));
+  try { localStorage.setItem(DISMISSED_KEY, JSON.stringify([...local].slice(-500))); } catch {}
+  lastAlerts = lastAlerts.filter((a) => !local.has(a.id));
+  updateBadge(lastAlerts.filter((a) => !seenIds().has(a.id)).length);
+  try { await bridge("/kontrol/alerts/dismiss", "POST", { ids: clean }); } catch {}
+}
 
 function showAlertNotice(title, body, url) {
   document.getElementById("kontrol-alert-notice")?.remove();
@@ -123,24 +138,44 @@ function toggleAlertsPanel() {
   panel.className = "kontrol-alerts-panel";
   const enableWeb = !isNative() && "Notification" in window && Notification.permission === "default"
     ? `<button type="button" class="kap-enable">فعّل إشعارات المتصفح أثناء فتح الكنترول</button>` : "";
-  panel.innerHTML = `<div class="kap-head"><strong>تنبيهاتك</strong>
-      <button type="button" class="kun-close" aria-label="إغلاق">×</button></div>
+  const shown = lastAlerts.slice(0, PANEL_LIMIT);
+  const more = lastAlerts.length > PANEL_LIMIT
+    ? `<p class="kap-more">و${lastAlerts.length - PANEL_LIMIT} تنبيهًا آخر — احذف الظاهر لتظهر البقية.</p>` : "";
+  panel.innerHTML = `<div class="kap-head"><strong>تنبيهاتك (${lastAlerts.length})</strong>
+      <span class="kap-head-actions">
+        ${lastAlerts.length ? `<button type="button" class="kap-clear">حذف الكل</button>` : ""}
+        <button type="button" class="kun-close" aria-label="إغلاق">×</button>
+      </span></div>
     ${enableWeb}
-    ${lastAlerts.length ? lastAlerts.map((a) => `
-      <button type="button" class="kap-item" data-url="">
-        <strong></strong><small></small>
-      </button>`).join("") : `<p class="kap-empty">لا تنبيهات جديدة — كل شيء تمام.</p>`}`;
+    <div class="kap-list">${shown.length ? shown.map(() => `
+      <div class="kap-item">
+        <button type="button" class="kap-open"><strong></strong><small></small></button>
+        <button type="button" class="kap-dismiss" aria-label="حذف التنبيه" title="حذف">×</button>
+      </div>`).join("") : `<p class="kap-empty">لا تنبيهات — كل شيء تمام.</p>`}</div>
+    ${more}`;
   panel.querySelector(".kun-close").onclick = () => panel.remove();
+  panel.querySelector(".kap-clear")?.addEventListener("click", async () => {
+    await dismissAlerts(lastAlerts.map((a) => a.id));
+    panel.remove(); toggleAlertsPanel();
+  });
   panel.querySelector(".kap-enable")?.addEventListener("click", async () => {
     try { await Notification.requestPermission(); } catch {}
     panel.remove();
   });
   panel.querySelectorAll(".kap-item").forEach((item, i) => {
-    const a = lastAlerts[i];
+    const a = shown[i];
     item.querySelector("strong").textContent = a.title || "تنبيه";
     item.querySelector("small").textContent = a.createdAt
       ? new Date(a.createdAt).toLocaleString("ar-EG") : "";
-    item.onclick = () => { panel.remove(); openAlertUrl(a.kontrolUrl); };
+    item.querySelector(".kap-open").onclick = async () => {
+      await dismissAlerts([a.id]);
+      panel.remove(); openAlertUrl(a.kontrolUrl);
+    };
+    item.querySelector(".kap-dismiss").onclick = async () => {
+      item.remove();
+      await dismissAlerts([a.id]);
+      if (!panel.querySelector(".kap-item")) { panel.remove(); toggleAlertsPanel(); }
+    };
   });
   document.body.appendChild(panel);
   const seen = seenIds();
@@ -161,7 +196,8 @@ async function refreshAlerts() {
   if (!auth.currentUser) return;
   try {
     const d = await bridge("/kontrol/alerts");
-    lastAlerts = Array.isArray(d.alerts) ? d.alerts : [];
+    const dismissed = dismissedIds();
+    lastAlerts = (Array.isArray(d.alerts) ? d.alerts : []).filter((a) => !dismissed.has(a.id));
     const seen = seenIds();
     const fresh = lastAlerts.filter((a) => !seen.has(a.id));
     updateBadge(fresh.length);
