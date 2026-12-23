@@ -1,0 +1,156 @@
+/* صفحة نشر كتاب (أمر أحمد 2026-12-23) — متغيرات الهوية فقط،
+   فاتحًا وداكنًا، جوال/تابلت/كمبيوتر كلٌّ بتجربته. */
+.bp-page { display: flex; flex-direction: column; gap: 14px; }
+.bp-head h3 { font-size: 1.35rem; margin-block-end: 2px; }
+.bp-head p { color: var(--text-secondary); font-size: .92rem; }
+
+.bp-layout { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
+.bp-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bp-card { padding: 16px; }
+
+/* الطبقة 0: النشر السريع */
+.bp-quick { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.bp-cover-col { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.bp-cover-drop {
+  width: min(164px, 52vw); aspect-ratio: 2 / 3;
+  border: 2px dashed var(--brand-border); border-radius: var(--r-media, 12px);
+  background: var(--brand-surface); color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; overflow: hidden; padding: 0;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.bp-cover-drop:hover, .bp-cover-drop.is-dragover { border-color: var(--brand-500); background: var(--brand-soft); }
+.bp-cover-drop.has-cover { border-style: solid; border-color: var(--card-border); background: var(--surface-subtle); }
+.bp-cover-drop img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bp-cover-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px; text-align: center; }
+.bp-cover-empty svg { width: 34px; height: 34px; color: var(--brand-500); }
+.bp-cover-empty strong { color: var(--text-primary); }
+.bp-cover-empty small { color: var(--text-muted); }
+.bp-cover-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.bp-cover-actions .btn { min-height: var(--sfq-touch-min, 44px); }
+
+.bp-quick-fields { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bp-title-input { font-size: 1.12rem; font-weight: 700; min-height: 52px; }
+
+/* شرائح المؤلفين المتعددين */
+.bp-author-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 8px; }
+.bp-author-chips:empty { margin-block-end: 0; }
+.bp-author-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: var(--surface-subtle); border: 1px solid var(--card-border);
+  color: var(--text-primary); border-radius: var(--r-chip, 9999px);
+  padding: 5px 8px 5px 12px; min-height: var(--sfq-touch-min, 44px);
+  cursor: grab; max-width: 100%;
+}
+.bp-author-chip.is-dragging { opacity: .55; }
+.bp-author-chip img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; flex: none; }
+.bp-author-chip-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bp-author-main { color: var(--brand-500); font-weight: 700; }
+.bp-author-chip button {
+  border: 0; background: transparent; color: var(--text-muted); cursor: pointer;
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none;
+}
+.bp-author-chip button:hover { background: var(--surface-hover); color: var(--text-primary); }
+.bp-author-chip button svg { width: 16px; height: 16px; }
+
+/* كبسولات حالة النشر */
+.bp-state-row { display: flex; gap: 8px; overflow-x: auto; padding-block-end: 4px; scrollbar-width: none; }
+.bp-state-row::-webkit-scrollbar { display: none; }
+.bp-state-pill {
+  flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 48px; padding: 8px 16px; border-radius: var(--r-chip, 9999px);
+  border: 1.5px solid var(--card-border); background: var(--card-solid);
+  color: var(--text-secondary); font-weight: 700; cursor: pointer; white-space: nowrap;
+  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+.bp-state-pill svg { width: 18px; height: 18px; }
+.bp-state-pill.active { border-color: var(--brand-500); background: var(--brand-soft); color: var(--brand-500); }
+
+/* قائمة التحقق */
+.bp-checklist { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.bp-checklist li { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: .9rem; }
+.bp-checklist li svg { width: 17px; height: 17px; }
+.bp-checklist li.is-done { color: var(--success); font-weight: 700; }
+
+/* الطبقتان القابلتان للفتح */
+.bp-layer summary {
+  display: flex; align-items: center; gap: 9px; cursor: pointer; list-style: none;
+  min-height: var(--sfq-touch-min, 44px); font-family: var(--font-display);
+  font-weight: 800; color: var(--ink-900); font-size: 1.05rem;
+}
+.bp-layer summary::-webkit-details-marker { display: none; }
+.bp-layer summary svg { width: 20px; height: 20px; color: var(--brand-500); flex: none; }
+.bp-layer summary small { color: var(--text-muted); font-weight: 400; font-size: .85rem; }
+.bp-layer-chevron { margin-inline-start: auto; transition: transform var(--transition-fast); }
+.bp-layer[open ] .bp-layer-chevron { transform: rotate(180deg); }
+.bp-layer-body { margin-block-start: 14px; }
+
+.bp-warn {
+  display: flex; gap: 8px; align-items: flex-start; margin-block-start: 10px;
+  background: var(--warning-soft); color: var(--warning);
+  border: 1px solid var(--warning); border-radius: var(--r-control, 16px);
+  padding: 10px 12px; font-weight: 700; font-size: .9rem;
+}
+.bp-warn svg { width: 18px; height: 18px; flex: none; margin-block-start: 2px; }
+
+/* المعاينة الحية */
+.bp-preview-col { display: flex; flex-direction: column; gap: 8px; }
+.bp-preview-toggle { align-self: flex-start; min-height: var(--sfq-touch-min, 44px); }
+.bp-preview { display: none; padding: 16px; flex-direction: column; gap: 9px; align-items: center; text-align: center; }
+.bp-preview.is-open { display: flex; }
+.bp-preview-label { color: var(--text-muted); font-size: .8rem; }
+.bp-preview-cover {
+  width: 150px; aspect-ratio: 2 / 3; border-radius: var(--r-media, 12px);
+  background: var(--surface-subtle); border: 1px solid var(--card-border);
+  display: grid; place-items: center; overflow: hidden; color: var(--brand-500);
+}
+.bp-preview-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bp-preview-cover svg { width: 40px; height: 40px; }
+.bp-preview-badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.bp-preview-title { font-size: 1.15rem; color: var(--ink-900); overflow-wrap: anywhere; }
+.bp-preview-authors, .bp-detail-authors { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; }
+.bp-detail-authors { justify-content: flex-start; }
+.bp-preview-author {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--surface-subtle); border: 1px solid var(--card-border);
+  color: var(--text-primary); border-radius: var(--r-chip, 9999px); padding: 4px 11px 4px 5px;
+  font-weight: 600; font-size: .9rem;
+}
+.bp-preview-author img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.bp-preview-meta { color: var(--text-secondary); font-size: .9rem; }
+
+/* شريط إجراءات ثابت فوق الشريط السفلي بمساحة تنفس */
+.bp-action-bar {
+  position: sticky; bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  display: flex; gap: 10px; padding: 10px;
+  background: var(--glass-bg-strong); border: 1px solid var(--glass-border);
+  border-radius: var(--r-floating, 26px); box-shadow: var(--glass-shadow-lg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  z-index: 5;
+}
+.bp-save-btn { flex: 1; min-height: 52px; font-size: 1.02rem; }
+.bp-draft-btn { min-height: 52px; }
+
+/* تابلت: عمودان (نموذج + معاينة ثابتة) */
+@media (min-width: 768px) {
+  .bp-layout { grid-template-columns: minmax(0, 1fr) 262px; gap: 16px; }
+  .bp-quick { grid-template-columns: 178px minmax(0, 1fr); gap: 14px; }
+  .bp-cover-drop { width: 172px; }
+  .bp-state-row { flex-wrap: wrap; overflow-x: visible; }
+  .bp-state-pill { flex: 1 1 42%; }
+  .bp-preview-col { position: sticky; top: 16px; }
+  .bp-preview-toggle { display: none; }
+  .bp-preview { display: flex; }
+  .bp-card { padding: 20px; }
+}
+
+/* كمبيوتر: نموذج متمركز بعرض مريح ومعاينة جانبية أوسع */
+@media (min-width: 1024px) {
+  .bp-page { max-width: 1060px; margin-inline: auto; }
+  .bp-layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 22px; }
+  .bp-quick { grid-template-columns: 230px minmax(0, 1fr); gap: 22px; }
+  .bp-cover-drop { width: 220px; }
+  .bp-head h3 { font-size: 1.55rem; }
+  .bp-action-bar { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+}

@@ -34,7 +34,9 @@ test("guard: authors manager gates badge strictly and save never auto-verifies f
 
 test("guard: books manager never labels email-only author as verified", () => {
   const src = readFileSync("js/modules/books-manager.js", "utf8");
-  assert.match(src, /a\.isVerified === true && \(String\(a\.linkedEmail \|\| ""\)\.trim\(\) !== "" \|\| a\.hasLinkedEmail === true\) \? `موثّق:/);
+  // نفس الشرط الصارم مركزيًا في authorVerified وتستعمله كل الأسطح
+  assert.match(src, /function authorVerified\(author\) \{\s*return author\?\.isVerified === true &&\s*\(String\(author\.linkedEmail \|\| ""\)\.trim\(\) !== "" \|\| author\.hasLinkedEmail === true\);/);
+  assert.match(src, /authorVerified\(a\) \? "مؤلف موثّق لدى الدار"/);
 });
 
 test("guard: crimson badge shape matches the store", () => {

@@ -129,7 +129,7 @@ test("توصيل الواجهة: تبويبة نظام بالصلاحية، ون
   ]) assert.ok(bridgeClient.includes(path), path);
   // محفزات النشر الثلاثة: حفظ، جماعي للمخفي فقط، تبديل مفرد
   assert.match(books, /await autoNotifyNewBook\(\s*\n\s*\{ id: savedBookId/);
-  assert.match(books, /r\.value\.published === false/);
+  assert.match(books, /bookPublishState\(r\.value\) !== "published"/);
   assert.match(books, /if \(next\) \{\s*\n\s*await autoNotifyNewBook/);
   // قسم الإكسسوارات لا يستدعي الإشعار أبداً
   const accessoriesSection = books.slice(books.indexOf("4. الإكسسوارات الأدبية"));

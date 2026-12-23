@@ -23,7 +23,7 @@ import {
   fetchBookPrivateViaBridge,
   deleteBookPrivateViaBridge, fetchAuthorsPrivateViaBridge
 } from "../core/bridge-client.js";
-import { can, logAudit } from "../core/permissions.js";
+import { can, logAudit, getAccessState } from "../core/permissions.js";
 import { AppStore, loadCategoriesAndTags, registerTagsToIndex } from "../core/store.js";
 import {
   refreshIcons,
@@ -269,9 +269,10 @@ function renderBooksList(container, ctx) {
       <div class="kontrol-books-grid">
         ${filtered.map((b) => {
           const av = AVAILABILITY_MODES[b.availability] || AVAILABILITY_MODES.both;
+          const pst = PUBLISH_STATES[bookPublishState(b)];
+          const bAuthors = bookAuthors(b);
           const author = state.authors.find((a) => a.id === b.authorId || a.name === b.authorName);
-          const verified = author?.isVerified === true &&
-            (String(author.linkedEmail || "").trim() !== "" || author.hasLinkedEmail === true);
+          const verified = authorVerified(author);
           return `
             <article class="kontrol-book-card${state.selectedIds.has(b.id) ? " is-selected" : ""}" data-open-book="${escapeHtml(b.id)}">
               <div class="kontrol-book-cover">
@@ -279,7 +280,7 @@ function renderBooksList(container, ctx) {
                   : `<div class="kontrol-book-cover-empty"><i data-lucide="book-open"></i></div>`
                 }
                 <div class="kontrol-book-badges">
-                  <span class="badge ${b.published !== false ? "badge-success" : "badge-danger"}">${b.published !== false ? "منشور" : "مخفي"}</span>
+                  <span class="badge ${pst.cls}">${pst.label}</span>
                   <span class="badge ${av.cls}">${av.label}</span>
                 </div>
                 <label class="kontrol-book-select" title="تحديد الكتاب">
@@ -289,12 +290,12 @@ function renderBooksList(container, ctx) {
               <div class="kontrol-book-body">
                 <div class="kontrol-book-title">${escapeHtml(b.title)}</div>
                 <div class="kontrol-book-author">
-                  <span>${escapeHtml(b.authorName || "بدون مؤلف")}</span>
+                  <span>${escapeHtml(bAuthors.map((a) => a.name).join("، ") || "بدون مؤلف")}</span>
                   ${verified ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
                 </div>
                 <div class="kontrol-book-category">${escapeHtml(b.category || "غير مصنف")}</div>
                 <div class="kontrol-book-footer">
-                  <span class="kontrol-book-price">${formatCurrency(b.paperPrice || 0, currency)}</span>
+                  <span class="kontrol-book-price">${bookPublishState(b) === "coming_soon" ? "قريبًا" : bookPublishState(b) === "preview_only" ? "للاطلاع فقط" : formatCurrency(b.paperPrice || 0, currency)}</span>
                   <button type="button" class="copy-chip kontrol-book-copy-id" data-copy-value="${escapeHtml(b.isbn || b.id)}" title="نسخ معرف الكتاب" aria-label="نسخ معرف الكتاب"><i data-lucide="copy"></i><span>نسخ معرف الكتاب</span></button>
                 </div>
               </div>
@@ -400,8 +401,8 @@ function renderBookDetailPage(container, book, ctx) {
   if (can("books.publish")) {
     bookDock.push({
       id: "toggle",
-      label: book.published !== false ? "إخفاء" : "إظهار",
-      icon: book.published !== false ? "eye-off" : "eye",
+      label: bookPublishState(book) === "published" ? "إخفاء" : "نشر",
+      icon: bookPublishState(book) === "published" ? "eye-off" : "eye",
       onClick: () => handleToggleBook(book, container, ctx)
     });
   }
@@ -429,8 +430,8 @@ function renderBookDetailPage(container, book, ctx) {
 
       <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <span class="badge ${book.published !== false ? "badge-success" : "badge-danger"}">
-            ${book.published !== false ? "منشور بالموقع والتطبيق" : "مخفي حالياً"}
+          <span class="badge ${PUBLISH_STATES[bookPublishState(book)].cls}">
+            ${bookPublishState(book) === "published" ? "منشور بالموقع والتطبيق" : PUBLISH_STATES[bookPublishState(book)].label}
           </span>
           <span class="badge ${av.cls}">${av.label}</span>
           ${book.isFeatured ? `<span class="badge badge-brand">اختيار الإدارة</span>` : ""}
@@ -439,7 +440,11 @@ function renderBookDetailPage(container, book, ctx) {
         </div>
 
         <h3 style="font-size:1.4rem;">${escapeHtml(book.title)}</h3>
-        <div class="text-muted">المؤلف: <strong>${escapeHtml(book.authorName || "غير محدد")}</strong></div>
+        <div class="bp-detail-authors">${bookAuthors(book).map((a) => {
+          const full = state.authors.find((x) => x.id === a.id);
+          return `<span class="bp-preview-author"><img src="${escapeHtml(authorAvatarSrc(full || a))}" alt="" loading="lazy" /><span>${escapeHtml(a.name)}</span>${authorVerified(full) ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}</span>`;
+        }).join("") || `<span class="text-muted">بدون مؤلف</span>`}</div>
+        ${book.createdBy || book.updatedBy ? `<div class="text-muted"><small>سجل التدقيق: ${book.createdBy ? `أنشأه ${escapeHtml(book.createdBy)}` : ""}${book.updatedBy ? ` • آخر تعديل بواسطة ${escapeHtml(book.updatedBy)}` : ""}</small></div>` : ""}
         <div class="text-muted">
           القسم: <strong>${escapeHtml(book.category || "غير مصنف")}</strong>
           ${book.branchName ? ` ← <strong>${escapeHtml(book.branchName)}</strong>` : ""}
@@ -450,7 +455,7 @@ function renderBookDetailPage(container, book, ctx) {
     <div class="detail-info-grid">
       <div class="info-tile">
         <small>السعر الورقي</small>
-        <strong class="text-brand">${formatCurrency(book.paperPrice || 0, currency)}</strong>
+        <strong class="text-brand">${bookPublishState(book) === "coming_soon" ? "قريبًا — بلا سعر" : bookPublishState(book) === "preview_only" ? "للاطلاع فقط — ليس للبيع" : formatCurrency(book.paperPrice || 0, currency)}</strong>
       </div>
       <div class="info-tile">
         <small>السعر قبل الخصم</small>
@@ -500,21 +505,54 @@ function renderBookDetailPage(container, book, ctx) {
 }
 
 /* ============================================================================
- * 3. نموذج إضافة/تعديل الكتاب بخطوات (الكشف التدريجي + الحفظ التلقائي للمسودة)
+ * 3. صفحة نشر كتاب كاملة (أمر أحمد 2026-12-23)
+ * شاشة واحدة بثلاث طبقات: نشر سريع (غلاف + اسم + مؤلفون فقط إلزاميًا)،
+ * ثم إعدادات الكتاب، ثم إعدادات متقدمة. حالات: منشور/قريبًا/للاطلاع
+ * فقط/مسودة. مؤلفون متعددون بتوافق رجعي: authorId/authorName = الأول.
  * ========================================================================== */
 
+const PUBLISH_STATES = {
+  published: { label: "منشور", cls: "badge-success", icon: "globe" },
+  coming_soon: { label: "قريبًا", cls: "badge-warning", icon: "clock" },
+  preview_only: { label: "للاطلاع فقط", cls: "badge-info", icon: "eye" },
+  draft: { label: "مسودة", cls: "badge-danger", icon: "file-pen" }
+};
+
+/** حالة نشر الكتاب؛ الكتب القديمة بلا publishState تُشتق من published. */
+function bookPublishState(book) {
+  if (book?.publishState && PUBLISH_STATES[book.publishState]) return book.publishState;
+  return book?.published === false ? "draft" : "published";
+}
+
+/** مؤلفو الكتاب مرتبين (الأول رئيسي)؛ القديم بمؤلف واحد يصبح أول القائمة. */
+function bookAuthors(book) {
+  if (Array.isArray(book?.authors) && book.authors.length) {
+    return book.authors.filter((a) => a?.id && a?.name).map((a) => ({ id: a.id, name: a.name }));
+  }
+  if (book?.authorId || book?.authorName) return [{ id: book.authorId || "", name: book.authorName || "" }];
+  return [];
+}
+
+function authorVerified(author) {
+  return author?.isVerified === true &&
+    (String(author.linkedEmail || "").trim() !== "" || author.hasLinkedEmail === true);
+}
+
 function openBookWizardModal(book, container, ctx) {
+  renderBookPublishPage(book, container, ctx);
+}
+
+function renderBookPublishPage(book, container, ctx) {
   const isEdit = Boolean(book);
   const draftKey = isEdit ? `book_edit_${book.id}` : "book_new";
+  const currency = AppStore.publicSettings.currency || "ج.م";
+  const canPublish = can("books.publish");
+  const canCreateAuthor = can("authors.create");
 
-  let activeStep = 1;
   let coverUrl = book?.coverUrl || "";
   let coverKey = book?.coverKey || "";
   let backCoverUrl = book?.backCoverUrl || "";
   let backCoverKey = book?.backCoverKey || "";
-  // الخاص (مفتاح الملف + بريد المؤلف) لا يعيش في وثيقة books: يبدأ من قيم
-  // الكتاب القديمة قبل الترحيل كرجوع احتياطي، ثم يُستبدل بجلب الجسر بعد فتح
-  // النافذة، ويُحفظ عند الجسر فقط بعد حفظ الوثيقة العامة.
   const legacyEbookKey = book?.ebookKey || "";
   const legacyAuthorEmail = book?.authorEmail || "";
   let ebookKey = legacyEbookKey;
@@ -522,360 +560,527 @@ function openBookWizardModal(book, container, ctx) {
   let privateLoadFailed = false;
   let persistedBookId = isEdit ? book.id : "";
 
-  let selectedAuthorId = book?.authorId || "";
-  let selectedAuthorName = book?.authorName || "";
-  let selectedAuthorEmail = legacyAuthorEmail;
+  // المؤلفون المختارون مرتبين؛ الأول رئيسي وبريده لخاص الكتاب عند الجسر
+  let selectedAuthors = bookAuthors(book).map((a) => {
+    const full = state.authors.find((x) => x.id === a.id);
+    return {
+      id: a.id,
+      name: a.name,
+      email: full?.linkedEmail || (a.id === book?.authorId ? legacyAuthorEmail : ""),
+      avatarUrl: full?.avatarUrl || "",
+      isVerified: full?.isVerified === true,
+      hasLinkedEmail: full?.hasLinkedEmail === true || Boolean(full?.linkedEmail)
+    };
+  });
   let selectedTags = Array.isArray(book?.tags) ? [...book.tags] : [];
+  let publishState = bookPublishState(book);
+  // بلا صلاحية نشر: لا يظهر خيار «منشور» أصلًا (قاعدة أحمد)،
+  // وكتاب منشور قائم يبقى على حالته دون أن تُعرض الكبسولات.
+  const stateLocked = isEdit && publishState === "published" && !canPublish;
+  if (!isEdit && !canPublish) publishState = "draft";
 
-  const bodyHtml = `
-    <div class="wizard-steps">
-      <button type="button" class="wizard-step-btn active" data-step="1">1. الهوية والتصنيف</button>
-      <button type="button" class="wizard-step-btn" data-step="2">2. التسعير والمعاينة</button>
-      <button type="button" class="wizard-step-btn" data-step="3">3. الأغلفة والملف الرقمي</button>
+  ctx.setHeadingActions?.("");
+  ctx.setContextualDock?.([{
+    id: "back",
+    label: "رجوع",
+    icon: "arrow-right",
+    onClick: () => renderCurrent(container, ctx)
+  }]);
+
+  const stateCapsules = Object.entries(PUBLISH_STATES)
+    .filter(([key]) => key !== "published" || canPublish)
+    .map(([key, v]) => `
+      <button type="button" class="bp-state-pill${publishState === key ? " active" : ""}" data-bp-state="${key}" aria-pressed="${publishState === key}">
+        <i data-lucide="${v.icon}"></i><span>${v.label}</span>
+      </button>`).join("");
+
+  container.innerHTML = `
+  <div class="bp-page" id="book-publish-form">
+    <header class="bp-head">
+      <h3>${isEdit ? `تعديل كتاب: ${escapeHtml(book.title)}` : "نشر كتاب جديد"}</h3>
+      <p>الغلاف واسم الكتاب والمؤلف فقط إلزامية — انشر الآن وأكمل الباقي متى شئت.</p>
+    </header>
+
+    <div class="bp-layout">
+      <div class="bp-main">
+        <!-- الطبقة 0: النشر السريع -->
+        <section class="glass-card bp-card" aria-label="النشر السريع">
+          <div class="bp-quick">
+            <div class="bp-cover-col">
+              <button type="button" id="bp-cover-drop" class="bp-cover-drop${safeUrl(coverUrl) ? " has-cover" : ""}" aria-label="رفع غلاف الكتاب">
+                ${safeUrl(coverUrl)
+                  ? `<img id="bk-cover-prev" src="${escapeHtml(safeUrl(coverUrl))}" alt="غلاف الكتاب" />`
+                  : `<span class="bp-cover-empty"><i data-lucide="image-plus"></i><strong>غلاف الكتاب *</strong><small>اضغط أو اسحب الصورة هنا</small></span>`}
+              </button>
+              <input type="file" id="bk-cover-file" accept="image/*" class="hidden" />
+              <div class="bp-cover-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-bp-cover-replace"><i data-lucide="replace"></i><span>${safeUrl(coverUrl) ? "استبدال الغلاف" : "رفع الغلاف"}</span></button>
+                <button type="button" class="btn btn-ghost btn-sm ${safeUrl(coverUrl) ? "" : "hidden"}" id="btn-bp-cover-remove"><i data-lucide="trash-2"></i><span>إزالة</span></button>
+              </div>
+              <div id="bk-cover-prog-wrap" class="hidden">
+                <div class="progress-track"><div id="bk-cover-prog" class="progress-fill"></div></div>
+                <small id="bk-cover-prog-txt" class="form-hint"></small>
+              </div>
+            </div>
+
+            <div class="bp-quick-fields">
+              <div class="form-group">
+                <label class="form-label" for="bk-title">اسم الكتاب *</label>
+                <input type="text" id="bk-title" class="form-control bp-title-input" value="${escapeHtml(book?.title || "")}" placeholder="مثال: رواية يمنستان" autocomplete="off" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="bk-author-search">المؤلفون * <small class="form-hint">أضف مؤلفًا ثم مؤلفًا — الأول هو الرئيسي</small></label>
+                <div id="bp-author-chips" class="bp-author-chips"></div>
+                <div class="input-with-action">
+                  <div style="position:relative;flex:1 1 0%;min-width:0;">
+                    <input type="text" id="bk-author-search" class="form-control" placeholder="ابحث عن مؤلف لإضافته..." autocomplete="off" />
+                    <div id="bk-author-dropdown" class="smart-dropdown hidden"></div>
+                  </div>
+                  ${canCreateAuthor ? `
+                  <button type="button" id="btn-quick-author" class="btn btn-primary btn-sm" title="إنشاء مؤلف جديد وربطه فورًا">
+                    <i data-lucide="user-plus"></i><span>مؤلف جديد</span>
+                  </button>` : ""}
+                </div>
+                <small class="form-hint">${canCreateAuthor
+                  ? "المؤلف غير الموجود أنشئه من هنا فيرتبط بالكتاب فورًا دون مغادرة الصفحة."
+                  : "اختر من المؤلفين المسجلين؛ إنشاء مؤلف جديد يحتاج صلاحية المؤلفين."}</small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">حالة النشر</label>
+                ${stateLocked
+                  ? `<p class="form-hint">هذا الكتاب منشور؛ تغيير حالة نشره يحتاج صلاحية النشر، وتبقى حالته كما هي.</p>`
+                  : `<div class="bp-state-row" role="group" aria-label="حالة النشر">${stateCapsules}</div>
+                     <small class="form-hint" id="bp-state-hint"></small>`}
+              </div>
+
+              <ul class="bp-checklist" id="bp-checklist" aria-live="polite"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- الطبقة 1: إعدادات الكتاب -->
+        <details class="glass-card bp-card bp-layer" id="bp-layer-settings">
+          <summary><i data-lucide="settings-2"></i><span>إعدادات الكتاب</span><small>بيانات إضافية اختيارية تكمل الكتاب</small><i data-lucide="chevron-down" class="bp-layer-chevron"></i></summary>
+          <div class="form-grid bp-layer-body">
+            <div class="form-group">
+              <label class="form-label">القسم الرئيسي</label>
+              <div class="input-with-action">
+                <select id="bk-category-select" class="form-control">
+                  <option value="">— اختر قسماً —</option>
+                  ${AppStore.categories.map((c) => `
+                    <option value="${escapeHtml(c.id)}" ${(book?.categoryId === c.id || book?.category === c.name) ? "selected" : ""}>${escapeHtml(c.name)}</option>
+                  `).join("")}
+                </select>
+                <button type="button" id="btn-quick-category" class="btn btn-ghost btn-sm" title="إنشاء قسم جديد"><i data-lucide="plus"></i></button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">الفرع التابع للقسم (اختياري)</label>
+              <select id="bk-branch-select" class="form-control"><option value="">— بدون فرع —</option></select>
+            </div>
+            <div class="form-group full-span">
+              <label class="form-label">الهاشتاجات</label>
+              <div class="input-with-action">
+                <div style="position:relative;flex:1 1 0%;min-width:0;">
+                  <input type="text" id="bk-tag-input" class="form-control" placeholder="اكتب هاشتاجاً لاختياره أو اضغط إضافة..." autocomplete="off" />
+                  <div id="bk-tag-dropdown" class="smart-dropdown hidden"></div>
+                </div>
+                <button type="button" id="btn-add-tag-chip" class="btn btn-ghost btn-sm"><i data-lucide="plus"></i><span>إضافة</span></button>
+              </div>
+              <div id="bk-tags-chips" class="tags-chips-box"></div>
+            </div>
+            <div class="form-group full-span">
+              <label class="form-label">نبذة الكتاب</label>
+              <textarea id="bk-desc" class="form-control" placeholder="اكتب وصفاً شيقاً يظهر في صفحة الكتاب...">${escapeHtml(book?.description || "")}</textarea>
+            </div>
+            <div class="form-group">
+              <label class="form-label">حالة توفر الكتاب</label>
+              <select id="bk-availability" class="form-control">
+                ${Object.entries(AVAILABILITY_MODES).map(([k, v]) => `
+                  <option value="${k}" ${(book?.availability || "both") === k ? "selected" : ""}>${v.label}</option>
+                `).join("")}
+              </select>
+            </div>
+            <div class="form-group bp-price-field">
+              <label class="form-label">سعر النسخة الورقية</label>
+              <input type="number" step="0.01" min="0" id="bk-price" class="form-control" value="${book?.paperPrice == null ? "" : safeNumber(book.paperPrice)}" placeholder="0.00" />
+            </div>
+            <div class="form-group bp-price-field">
+              <label class="form-label">السعر قبل الخصم (اختياري)</label>
+              <input type="number" step="0.01" min="0" id="bk-old-price" class="form-control" value="${book?.oldPaperPrice == null ? "" : safeNumber(book.oldPaperPrice)}" />
+            </div>
+            <div class="form-group bp-price-field">
+              <label class="form-label">المخزون الورقي المعلن</label>
+              <input type="number" min="0" id="bk-stock" class="form-control" value="${book?.paperStock == null ? "" : safeNumber(book.paperStock)}" placeholder="العدد المتاح" />
+              <small class="form-hint">العدد الفعلي المتاح للبيع؛ الجرد الدقيق من وحدة المخزون.</small>
+            </div>
+            <div class="form-group">
+              <label class="form-label">عدد الصفحات</label>
+              <input type="number" min="0" id="bk-pages" class="form-control" value="${book?.pagesCount == null ? "" : safeNumber(book.pagesCount)}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">سنة الإصدار</label>
+              <input type="number" id="bk-year" class="form-control" value="${safeNumber(book?.publishYear, new Date().getFullYear())}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">ISBN (اختياري)</label>
+              <input type="text" id="bk-isbn" class="form-control ltr-text" value="${escapeHtml(book?.isbn || "")}" />
+            </div>
+          </div>
+        </details>
+
+        <!-- الطبقة 2: إعدادات متقدمة -->
+        <details class="glass-card bp-card bp-layer" id="bp-layer-advanced">
+          <summary><i data-lucide="sparkles"></i><span>إعدادات متقدمة</span><small>تنقل الكتاب إلى تجربة احترافية</small><i data-lucide="chevron-down" class="bp-layer-chevron"></i></summary>
+          <div class="form-grid bp-layer-body">
+            <div class="form-group full-span">
+              <label class="form-label">الغلاف الخلفي (اختياري — تدوير 360°)</label>
+              <div class="upload-box">
+                <div class="upload-preview-row">
+                  <img id="bk-back-prev" class="upload-thumb ${safeUrl(backCoverUrl) ? "" : "hidden"}" src="${escapeHtml(safeUrl(backCoverUrl))}" alt="" />
+                  <input type="file" id="bk-back-file" accept="image/*" class="form-control" style="flex:1;" />
+                </div>
+                <div id="bk-back-prog-wrap" class="hidden">
+                  <div class="progress-track"><div id="bk-back-prog" class="progress-fill"></div></div>
+                  <small id="bk-back-prog-txt" class="form-hint"></small>
+                </div>
+              </div>
+            </div>
+            <div class="form-group full-span">
+              <label class="form-label">ملف الكتاب الرقمي المحمي (PDF أو EPUB لتطبيق SAAD فقط)</label>
+              <div class="upload-box">
+                <input type="file" id="bk-ebook-file" accept=".pdf,.epub,application/pdf,application/epub+zip" class="form-control" />
+                <small id="bk-ebook-txt" class="form-hint">${ebookKey ? `الملف الحالي: ${escapeHtml(ebookKey)}` : (isEdit ? "جارٍ التحقق من الملف الرقمي الحالي…" : "لم يتم رفع ملف رقمي بعد.")}</small>
+                <div id="bk-ebook-prog-wrap" class="hidden">
+                  <div class="progress-track"><div id="bk-ebook-prog" class="progress-fill"></div></div>
+                  <small id="bk-ebook-prog-txt" class="form-hint"></small>
+                </div>
+              </div>
+              <p class="bp-warn hidden" id="bp-ebook-warn"><i data-lucide="triangle-alert"></i><span>تنبيه: بلا ملف رقمي سيظهر الكتاب في تطبيق SAAD غير قابل للقراءة.</span></p>
+            </div>
+            <div class="form-group">
+              <label class="form-label">نسبة المعاينة المجانية في SAAD (%)</label>
+              <input type="number" min="0" max="100" id="bk-preview-pct" class="form-control" value="${safeNumber(book?.previewPercent, 10)}" />
+              <small class="form-hint">الافتراضي 10% داخل التطبيق فقط.</small>
+            </div>
+            <div class="form-group full-span">
+              <div class="check-grid">
+                <label class="check-pill"><input type="checkbox" id="bk-featured" ${book?.isFeatured ? "checked" : ""} /><span>كتاب بارز ومختار</span></label>
+                <label class="check-pill"><input type="checkbox" id="bk-kids" ${book?.isKids ? "checked" : ""} /><span>مناسب لملف الأطفال</span></label>
+                <label class="check-pill"><input type="checkbox" id="bk-free" ${book?.isFree ? "checked" : ""} /><span>مجاني بالكامل في التطبيق</span></label>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <aside class="bp-preview-col" aria-label="معاينة حية">
+        <button type="button" class="btn btn-ghost btn-sm bp-preview-toggle" id="btn-bp-preview-toggle" aria-expanded="false">
+          <i data-lucide="eye"></i><span>معاينة كما سيظهر</span>
+        </button>
+        <div class="glass-card bp-preview" id="bp-preview">
+          <small class="bp-preview-label">معاينة حية — كما سيظهر في المتجر والتطبيق</small>
+          <div class="bp-preview-cover" id="bp-preview-cover">
+            ${safeUrl(coverUrl) ? `<img src="${escapeHtml(safeUrl(coverUrl))}" alt="" />` : `<i data-lucide="book-open"></i>`}
+          </div>
+          <div class="bp-preview-badges" id="bp-preview-badges"></div>
+          <strong class="bp-preview-title" id="bp-preview-title">${escapeHtml(book?.title || "اسم الكتاب")}</strong>
+          <div class="bp-preview-authors" id="bp-preview-authors"></div>
+          <div class="bp-preview-meta" id="bp-preview-meta"></div>
+        </div>
+      </aside>
     </div>
 
-    <div id="book-wizard-form">
-      <!-- الخطوة 1: الهوية والمؤلف والقسم والفرع والهاشتاجات الذكية -->
-      <div data-step-panel="1" class="form-grid">
-        <div class="form-group full-span">
-          <label class="form-label">عنوان الكتاب *</label>
-          <input type="text" id="bk-title" class="form-control" value="${escapeHtml(book?.title || "")}" placeholder="مثال: رواية يمنستان" />
-        </div>
-
-        <div class="form-group full-span">
-          <label class="form-label">المؤلف * (بحث ذكي أو إنشاء فوري)</label>
-          <div class="input-with-action">
-            <div style="position:relative;flex:1 1 0%;min-width:0;">
-              <input type="text" id="bk-author-search" class="form-control" value="${escapeHtml(selectedAuthorName)}" placeholder="اكتب حرفين للبحث في المؤلفين..." autocomplete="off" />
-              <div id="bk-author-dropdown" class="smart-dropdown hidden"></div>
-            </div>
-            <button type="button" id="btn-quick-author" class="btn btn-primary btn-sm" title="إنشاء مؤلف جديد" aria-label="إنشاء مؤلف جديد">
-              <i data-lucide="plus"></i>
-            </button>
-          </div>
-          <small id="bk-author-hint" class="form-hint">${selectedAuthorId ? `مرتبط بالمؤلف: ${escapeHtml(selectedAuthorName)}` : "اختر المؤلف أو اضغط + لإنشائه"}</small>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">القسم الرئيسي (من أقسامك المنشأة)</label>
-          <div class="input-with-action">
-            <select id="bk-category-select" class="form-control">
-              <option value="">— اختر قسماً —</option>
-              ${AppStore.categories.map((c) => `
-                <option value="${escapeHtml(c.id)}" ${(book?.categoryId === c.id || book?.category === c.name) ? "selected" : ""}>${escapeHtml(c.name)}</option>
-              `).join("")}
-            </select>
-            <button type="button" id="btn-quick-category" class="btn btn-ghost btn-sm" title="إنشاء قسم جديد">
-              <i data-lucide="plus"></i>
-            </button>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">الفرع التابع للقسم (اختياري)</label>
-          <select id="bk-branch-select" class="form-control">
-            <option value="">— بدون فرع —</option>
-          </select>
-        </div>
-
-        <!-- الهاشتاجات الذكية (تقترح من قاعدة البيانات وتضيف جديداً) -->
-        <div class="form-group full-span">
-          <label class="form-label">الهاشتاجات (بحث واقتراح ذكي من الهاشتاجات المسجلة)</label>
-          <div class="input-with-action">
-            <div style="position:relative;flex:1 1 0%;min-width:0;">
-              <input type="text" id="bk-tag-input" class="form-control" placeholder="اكتب هاشتاجاً لاختياره أو اضغط + لإضافته..." autocomplete="off" />
-              <div id="bk-tag-dropdown" class="smart-dropdown hidden"></div>
-            </div>
-            <button type="button" id="btn-add-tag-chip" class="btn btn-ghost btn-sm">
-              <i data-lucide="plus"></i>
-              <span>إضافة</span>
-            </button>
-          </div>
-          <div id="bk-tags-chips" class="tags-chips-box"></div>
-        </div>
-
-        <div class="form-group full-span">
-          <label class="form-label">نبذة الكتاب</label>
-          <textarea id="bk-desc" class="form-control" placeholder="اكتب وصفاً شيقاً يظهر في صفحة الكتاب...">${escapeHtml(book?.description || "")}</textarea>
-        </div>
-      </div>
-
-      <!-- الخطوة 2: التسعير والتوفر ونسبة المعاينة في تطبيق SAAD -->
-      <div data-step-panel="2" class="form-grid hidden">
-        <div class="form-group">
-          <label class="form-label">حالة توفر الكتاب</label>
-          <select id="bk-availability" class="form-control">
-            ${Object.entries(AVAILABILITY_MODES).map(([k, v]) => `
-              <option value="${k}" ${(book?.availability || "both") === k ? "selected" : ""}>${v.label}</option>
-            `).join("")}
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">سعر النسخة الورقية</label>
-          <input type="number" step="0.01" min="0" id="bk-price" class="form-control" value="${safeNumber(book?.paperPrice, 0)}" />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">السعر قبل الخصم (لإظهار بطاقة الخصم المتحركة)</label>
-          <input type="number" step="0.01" min="0" id="bk-old-price" class="form-control" value="${book?.oldPaperPrice == null ? "" : safeNumber(book?.oldPaperPrice)}" />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">المخزون الورقي المعلن</label>
-          <input type="number" min="0" id="bk-stock" class="form-control" value="${safeNumber(book?.paperStock, 0)}" />
-          <small class="form-hint">أدخل العدد الفعلي المتاح للبيع؛ لا قيمة افتراضية. الجرد الداخلي الدقيق من وحدة المخزون.</small>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">نسبة المعاينة المجانية في تطبيق SAAD (%)</label>
-          <input type="number" min="0" max="100" id="bk-preview-pct" class="form-control" value="${safeNumber(book?.previewPercent, 10)}" />
-          <small class="form-hint">الافتراضي 10% داخل تطبيق SAAD فقط (الموقع لا يستدعي الملف الرقمي).</small>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">عدد الصفحات</label>
-          <input type="number" min="0" id="bk-pages" class="form-control" value="${book?.pagesCount == null ? "" : safeNumber(book?.pagesCount)}" />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">سنة الإصدار</label>
-          <input type="number" id="bk-year" class="form-control" value="${safeNumber(book?.publishYear, new Date().getFullYear())}" />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">ISBN (اختياري)</label>
-          <input type="text" id="bk-isbn" class="form-control ltr-text" value="${escapeHtml(book?.isbn || "")}" />
-        </div>
-
-        <div class="form-group full-span">
-          <div class="check-grid">
-            <label class="check-pill"><input type="checkbox" id="bk-published" ${book?.published !== false ? "checked" : ""} /><span>نشر الكتاب فوراً</span></label>
-            <label class="check-pill"><input type="checkbox" id="bk-featured" ${book?.isFeatured ? "checked" : ""} /><span>كتاب بارز ومختار</span></label>
-            <label class="check-pill"><input type="checkbox" id="bk-kids" ${book?.isKids ? "checked" : ""} /><span>مناسب لملف الأطفال</span></label>
-            <label class="check-pill"><input type="checkbox" id="bk-free" ${book?.isFree ? "checked" : ""} /><span>مجاني بالكامل في التطبيق</span></label>
-          </div>
-        </div>
-      </div>
-
-      <!-- الخطوة 3: الغلاف الأمامي + الغلاف الخلفي (360°) + الملف الرقمي المحمي -->
-      <div data-step-panel="3" class="form-grid hidden">
-        <div class="form-group full-span">
-          <label class="form-label">الغلاف الأمامي للكتاب</label>
-          <div class="upload-box">
-            <div class="upload-preview-row">
-              <img id="bk-cover-prev" class="upload-thumb ${safeUrl(coverUrl) ? "" : "hidden"}" src="${escapeHtml(safeUrl(coverUrl))}" alt="" />
-              <input type="file" id="bk-cover-file" accept="image/*" class="form-control" style="flex:1;" />
-            </div>
-            <div id="bk-cover-prog-wrap" class="hidden">
-              <div class="progress-track"><div id="bk-cover-prog" class="progress-fill"></div></div>
-              <small id="bk-cover-prog-txt" class="form-hint"></small>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group full-span">
-          <label class="form-label">الغلاف الخلفي للكتاب (اختياري — يظهر عند تدوير الكتاب 360°)</label>
-          <div class="upload-box">
-            <div class="upload-preview-row">
-              <img id="bk-back-prev" class="upload-thumb ${safeUrl(backCoverUrl) ? "" : "hidden"}" src="${escapeHtml(safeUrl(backCoverUrl))}" alt="" />
-              <input type="file" id="bk-back-file" accept="image/*" class="form-control" style="flex:1;" />
-            </div>
-            <div id="bk-back-prog-wrap" class="hidden">
-              <div class="progress-track"><div id="bk-back-prog" class="progress-fill"></div></div>
-              <small id="bk-back-prog-txt" class="form-hint"></small>
-            </div>
-          </div>
-        </div>
-
-        <div class="form-group full-span">
-          <label class="form-label">ملف الكتاب الرقمي المحمي (PDF أو EPUB لتطبيق SAAD فقط)</label>
-          <div class="upload-box">
-            <input type="file" id="bk-ebook-file" accept=".pdf,.epub,application/pdf,application/epub+zip" class="form-control" />
-            <small id="bk-ebook-txt" class="form-hint">${ebookKey ? `الملف الحالي: ${escapeHtml(ebookKey)}` : (isEdit ? "جارٍ التحقق من الملف الرقمي الحالي…" : "لم يتم رفع ملف رقمي بعد.")}</small>
-            <div id="bk-ebook-prog-wrap" class="hidden">
-              <div class="progress-track"><div id="bk-ebook-prog" class="progress-fill"></div></div>
-              <small id="bk-ebook-prog-txt" class="form-hint"></small>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-
-  openModal({
-    title: isEdit ? `تعديل كتاب: ${book.title}` : "إضافة كتاب جديد",
-    icon: "book-open",
-    size: "lg",
-    bodyHtml,
-    footerHtml: `
-      <button type="button" class="btn btn-ghost" id="btn-bk-prev" style="margin-left:auto;">السابق</button>
-      <button type="button" class="btn btn-ghost" id="btn-bk-next">التالي</button>
-      <button type="button" class="btn btn-primary" id="btn-bk-save">
-        <i data-lucide="save"></i>
-        <span>${isEdit ? "حفظ التعديلات" : "نشر الكتاب"}</span>
+    <div class="bp-action-bar">
+      <button type="button" class="btn btn-ghost bp-draft-btn" id="btn-bk-draft">
+        <i data-lucide="file-pen"></i><span>حفظ مسودة</span>
       </button>
-    `
-  });
+      <button type="button" class="btn btn-primary bp-save-btn" id="btn-bk-save">
+        <i data-lucide="rocket"></i><span id="btn-bk-save-label">نشر الكتاب</span>
+      </button>
+    </div>
+  </div>`;
 
-  bindFormDraft(draftKey, document.getElementById("book-wizard-form"));
+  refreshIcons(container);
+  bindFormDraft(draftKey, document.getElementById("book-publish-form"));
 
-  // فتح التحرير: اجلب الخاص من الجسر لعرض حالة الملف والمفتاح الحالي.
-  // لا نطمس ما غيّره المستخدم أثناء الجلب (رفع جديد/اختيار مؤلف آخر).
-  const privateLoad = isEdit
-    ? fetchBookPrivateViaBridge(book.id)
-        .then((priv) => {
-          const fetchedKey = priv?.ebookKey || "";
-          if (fetchedKey) originalEbookKey = fetchedKey;
-          if (ebookKey === legacyEbookKey) ebookKey = fetchedKey || legacyEbookKey;
-          if (selectedAuthorId === (book?.authorId || "") && selectedAuthorEmail === legacyAuthorEmail) {
-            selectedAuthorEmail = priv?.authorEmail || legacyAuthorEmail;
-          }
-          const txt = document.getElementById("bk-ebook-txt");
-          if (txt && ebookKey === (fetchedKey || legacyEbookKey)) {
-            txt.textContent = ebookKey ? `الملف الحالي: ${ebookKey}` : "لم يتم رفع ملف رقمي بعد.";
-          }
-        })
-        .catch((err) => {
-          if (err?.status === 404) {
-            // لا خاص بعد (قبل الترحيل): القيم القديمة في الكتاب هي المرجع
-            const txt = document.getElementById("bk-ebook-txt");
-            if (txt && ebookKey === legacyEbookKey) {
-              txt.textContent = ebookKey ? `الملف الحالي: ${ebookKey}` : "لم يتم رفع ملف رقمي بعد.";
-            }
-            return;
-          }
-          privateLoadFailed = true;
-          const txt = document.getElementById("bk-ebook-txt");
-          if (txt && ebookKey === legacyEbookKey) {
-            txt.textContent = legacyEbookKey
-              ? `الملف الحالي: ${legacyEbookKey} (تعذّر التحقق من الجسر)`
-              : "تعذّر جلب حالة الملف الرقمي من الجسر؛ أعد فتح التحرير قبل الحفظ.";
-          }
-        })
-    : Promise.resolve();
+  const $ = (id) => document.getElementById(id);
+  const titleInput = $("bk-title");
 
-  // تبديل الخطوات
-  const switchStep = (n) => {
-    activeStep = Math.min(3, Math.max(1, n));
-    document.querySelectorAll(".wizard-step-btn").forEach((b) => {
-      b.classList.toggle("active", Number(b.getAttribute("data-step")) === activeStep);
-    });
-    document.querySelectorAll("[data-step-panel]").forEach((p) => {
-      p.classList.toggle("hidden", Number(p.getAttribute("data-step-panel")) !== activeStep);
-    });
-    document.getElementById("btn-bk-prev").classList.toggle("hidden", activeStep === 1);
-    document.getElementById("btn-bk-next").classList.toggle("hidden", activeStep === 3);
+  /* ---------- المعاينة الحية وقائمة التحقق ---------- */
+  const STATE_HINTS = {
+    published: "يظهر في المتجر والتطبيق ويُباع بسعره.",
+    coming_soon: "يظهر للجمهور «قريبًا» بلا سعر وبلا شراء حتى تنشره.",
+    preview_only: "يظهر للاطلاع فقط، ليس للبيع ولا بسعر.",
+    draft: "مسودة داخلية لا يراها الجمهور، أكملها وانشرها متى شئت."
   };
-  switchStep(1);
 
-  document.querySelectorAll(".wizard-step-btn").forEach((b) => {
-    b.addEventListener("click", () => switchStep(Number(b.getAttribute("data-step"))));
+  const missingItems = () => {
+    const missing = [];
+    if (!safeUrl(coverUrl)) missing.push("غلاف الكتاب");
+    if (!titleInput.value.trim()) missing.push("اسم الكتاب");
+    if (!selectedAuthors.length) missing.push("مؤلف واحد على الأقل");
+    return missing;
+  };
+
+  const renderPreview = () => {
+    const st = PUBLISH_STATES[publishState];
+    const price = safeNumber($("bk-price")?.value, NaN);
+    $("bp-preview-cover").innerHTML = safeUrl(coverUrl)
+      ? `<img src="${escapeHtml(safeUrl(coverUrl))}" alt="" />`
+      : `<i data-lucide="book-open"></i>`;
+    $("bp-preview-title").textContent = titleInput.value.trim() || "اسم الكتاب";
+    $("bp-preview-badges").innerHTML =
+      `<span class="badge ${st.cls}">${st.label}</span>` +
+      ($("bk-featured")?.checked ? `<span class="badge badge-brand">اختيار الإدارة</span>` : "") +
+      ($("bk-free")?.checked ? `<span class="badge badge-success">مجاني بالتطبيق</span>` : "");
+    $("bp-preview-authors").innerHTML = selectedAuthors.length
+      ? selectedAuthors.map((a) => `
+          <span class="bp-preview-author">
+            <img src="${escapeHtml(authorAvatarSrc(a))}" alt="" loading="lazy" />
+            <span>${escapeHtml(a.name)}</span>
+            ${authorVerified(a) ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
+          </span>`).join("")
+      : `<span class="text-muted">بدون مؤلف بعد</span>`;
+    const catName = AppStore.categories.find((c) => c.id === $("bk-category-select")?.value)?.name || "";
+    const priceText = publishState === "coming_soon" ? "قريبًا — بلا سعر"
+      : publishState === "preview_only" ? "للاطلاع فقط — ليس للبيع"
+      : Number.isFinite(price) && price > 0 ? formatCurrency(price, currency) : "بلا سعر بعد";
+    $("bp-preview-meta").textContent = [catName, priceText].filter(Boolean).join(" • ");
+
+    const items = [
+      ["غلاف الكتاب", Boolean(safeUrl(coverUrl))],
+      ["اسم الكتاب", Boolean(titleInput.value.trim())],
+      ["مؤلف واحد على الأقل", selectedAuthors.length > 0]
+    ];
+    $("bp-checklist").innerHTML = items.map(([label, ok]) => `
+      <li class="${ok ? "is-done" : ""}"><i data-lucide="${ok ? "circle-check" : "circle"}"></i><span>${label}</span></li>`).join("");
+
+    const hint = $("bp-state-hint");
+    if (hint) hint.textContent = STATE_HINTS[publishState];
+    const label = $("btn-bk-save-label");
+    label.textContent = isEdit
+      ? (publishState === "published" ? "حفظ ونشر" : `حفظ (${st.label})`)
+      : (publishState === "published" ? "نشر الكتاب" : publishState === "draft" ? "حفظ مسودة" : `حفظ (${st.label})`);
+    $("btn-bk-draft").classList.toggle("hidden", publishState === "draft");
+
+    // «قريبًا / للاطلاع فقط» بلا سعر: تُخفى حقول السعر والمخزون
+    const hidePrice = publishState === "coming_soon" || publishState === "preview_only";
+    container.querySelectorAll(".bp-price-field").forEach((el) => el.classList.toggle("hidden", hidePrice));
+
+    const availability = $("bk-availability")?.value || "both";
+    const ebookWarn = $("bp-ebook-warn");
+    if (ebookWarn) {
+      ebookWarn.classList.toggle("hidden",
+        !(publishState === "published" && availability !== "paper_only" && !ebookKey));
+    }
+    refreshIcons(container);
+  };
+
+  /* ---------- المؤلفون المتعددون ---------- */
+  const renderAuthorChips = () => {
+    const box = $("bp-author-chips");
+    box.innerHTML = selectedAuthors.map((a, i) => `
+      <span class="bp-author-chip" draggable="true" data-author-chip="${i}" title="اسحب للترتيب — الأول هو الرئيسي">
+        <img src="${escapeHtml(authorAvatarSrc(a))}" alt="" loading="lazy" />
+        <span class="bp-author-chip-name">${escapeHtml(a.name)}</span>
+        ${authorVerified(a) ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
+        ${i === 0 ? `<small class="bp-author-main">الرئيسي</small>` : `
+          <button type="button" data-author-up="${i}" aria-label="تقديم ${escapeHtml(a.name)}" title="تقديم"><i data-lucide="chevron-right"></i></button>`}
+        <button type="button" data-author-rm="${i}" aria-label="إزالة ${escapeHtml(a.name)}" title="إزالة"><i data-lucide="x"></i></button>
+      </span>`).join("");
+    box.querySelectorAll("[data-author-rm]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedAuthors.splice(Number(btn.getAttribute("data-author-rm")), 1);
+        renderAuthorChips();
+        renderPreview();
+      });
+    });
+    box.querySelectorAll("[data-author-up]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const i = Number(btn.getAttribute("data-author-up"));
+        [selectedAuthors[i - 1], selectedAuthors[i]] = [selectedAuthors[i], selectedAuthors[i - 1]];
+        renderAuthorChips();
+        renderPreview();
+      });
+    });
+    box.querySelectorAll("[data-author-chip]").forEach((chip) => {
+      chip.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", chip.getAttribute("data-author-chip"));
+        chip.classList.add("is-dragging");
+      });
+      chip.addEventListener("dragend", () => chip.classList.remove("is-dragging"));
+      chip.addEventListener("dragover", (e) => e.preventDefault());
+      chip.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const from = Number(e.dataTransfer.getData("text/plain"));
+        const to = Number(chip.getAttribute("data-author-chip"));
+        if (!Number.isInteger(from) || from === to) return;
+        const [moved] = selectedAuthors.splice(from, 1);
+        selectedAuthors.splice(to, 0, moved);
+        renderAuthorChips();
+        renderPreview();
+      });
+    });
+    refreshIcons(box);
+  };
+
+  const addAuthor = (author) => {
+    if (selectedAuthors.some((a) => a.id === author.id)) {
+      return showToast(`المؤلف «${author.name}» مضاف أصلًا.`, "warning");
+    }
+    selectedAuthors.push({
+      id: author.id,
+      name: author.name,
+      email: author.linkedEmail || "",
+      avatarUrl: author.avatarUrl || "",
+      isVerified: author.isVerified === true,
+      hasLinkedEmail: author.hasLinkedEmail === true || Boolean(author.linkedEmail)
+    });
+    $("bk-author-search").value = "";
+    renderAuthorChips();
+    renderPreview();
+  };
+
+  attachSmartSearch({
+    inputEl: $("bk-author-search"),
+    dropdownEl: $("bk-author-dropdown"),
+    getItems: () => state.authors
+      .filter((a) => !selectedAuthors.some((s) => s.id === a.id))
+      .map((a) => ({
+        title: a.name,
+        subtitle: authorVerified(a) ? "مؤلف موثّق لدى الدار" : "مؤلف مسجل — اضغط لإضافته",
+        image: authorAvatarSrc(a),
+        raw: a
+      })),
+    onSelect: (chosen) => addAuthor(chosen.raw),
+    emptyText: canCreateAuthor ? "المؤلف غير مسجل — اضغط «مؤلف جديد» لإنشائه وربطه فوراً" : "المؤلف غير مسجل"
   });
-  document.getElementById("btn-bk-prev").onclick = () => switchStep(activeStep - 1);
-  document.getElementById("btn-bk-next").onclick = () => switchStep(activeStep + 1);
 
-  // تحديث قائمة الفروع حسب القسم المختار
-  const catSelect = document.getElementById("bk-category-select");
-  const branchSelect = document.getElementById("bk-branch-select");
+  $("btn-quick-author")?.addEventListener("click", () => {
+    if (!canCreateAuthor) return showToast("إنشاء مؤلف جديد يتطلب صلاحية authors.create.", "warning");
+    openQuickAuthorSubModal($("bk-author-search").value.trim(), (newAuthor) => {
+      state.authors.unshift(newAuthor);
+      addAuthor(newAuthor);
+      showToast(`أُنشئ المؤلف «${newAuthor.name}» ورُبط بالكتاب.`, "success");
+    });
+  });
+
+  /* ---------- حالة النشر ---------- */
+  container.querySelectorAll("[data-bp-state]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      publishState = pill.getAttribute("data-bp-state");
+      container.querySelectorAll("[data-bp-state]").forEach((p) => {
+        const active = p.getAttribute("data-bp-state") === publishState;
+        p.classList.toggle("active", active);
+        p.setAttribute("aria-pressed", String(active));
+      });
+      renderPreview();
+    });
+  });
+
+  /* ---------- الغلاف: ضغط/سحب/استبدال/إزالة ---------- */
+  const coverDrop = $("bp-cover-drop");
+  const coverFile = $("bk-cover-file");
+  const syncCoverUi = () => {
+    coverDrop.classList.toggle("has-cover", Boolean(safeUrl(coverUrl)));
+    coverDrop.innerHTML = safeUrl(coverUrl)
+      ? `<img id="bk-cover-prev" src="${escapeHtml(safeUrl(coverUrl))}" alt="غلاف الكتاب" />`
+      : `<span class="bp-cover-empty"><i data-lucide="image-plus"></i><strong>غلاف الكتاب *</strong><small>اضغط أو اسحب الصورة هنا</small></span>`;
+    $("btn-bp-cover-replace").querySelector("span").textContent = safeUrl(coverUrl) ? "استبدال الغلاف" : "رفع الغلاف";
+    $("btn-bp-cover-remove").classList.toggle("hidden", !safeUrl(coverUrl));
+    refreshIcons(container);
+    renderPreview();
+  };
+  const uploadCover = async (file) => {
+    if (!file) return;
+    const wrap = $("bk-cover-prog-wrap");
+    const fill = $("bk-cover-prog");
+    const txt = $("bk-cover-prog-txt");
+    wrap.classList.remove("hidden");
+    try {
+      const res = await uploadToBridge(file, "public/covers", {
+        oldKey: coverKey && coverKey !== (book?.coverKey || "") ? coverKey : "",
+        onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
+      });
+      if (coverKey && coverKey !== book?.coverKey && coverKey !== res.key) deleteFromBridge(coverKey).catch(() => {});
+      coverUrl = safeUrl(res.url);
+      coverKey = res.key;
+      txt.textContent = "تم رفع الغلاف.";
+      syncCoverUi();
+    } catch (err) {
+      txt.textContent = err.message;
+      showToast(err.message, "danger");
+    }
+  };
+  coverDrop.addEventListener("click", () => coverFile.click());
+  $("btn-bp-cover-replace").addEventListener("click", () => coverFile.click());
+  coverFile.addEventListener("change", (e) => uploadCover(e.target.files?.[0]));
+  coverDrop.addEventListener("dragover", (e) => { e.preventDefault(); coverDrop.classList.add("is-dragover"); });
+  coverDrop.addEventListener("dragleave", () => coverDrop.classList.remove("is-dragover"));
+  coverDrop.addEventListener("drop", (e) => {
+    e.preventDefault();
+    coverDrop.classList.remove("is-dragover");
+    uploadCover(e.dataTransfer.files?.[0]);
+  });
+  $("btn-bp-cover-remove").addEventListener("click", () => {
+    coverUrl = "";
+    coverKey = "";
+    coverFile.value = "";
+    syncCoverUi();
+  });
+
+  /* ---------- القسم والفرع والهاشتاجات ---------- */
+  const catSelect = $("bk-category-select");
+  const branchSelect = $("bk-branch-select");
   const syncBranches = () => {
     const cat = AppStore.categories.find((c) => c.id === catSelect.value);
-    const branches = cat?.branches || [];
-    branchSelect.innerHTML = `<option value="">— بدون فرع —</option>` + branches.map((br) => `
+    branchSelect.innerHTML = `<option value="">— بدون فرع —</option>` + (cat?.branches || []).map((br) => `
       <option value="${escapeHtml(br.id)}" ${(book?.branchId === br.id) ? "selected" : ""}>${escapeHtml(br.name)}</option>
     `).join("");
   };
   syncBranches();
-  catSelect.addEventListener("change", syncBranches);
+  catSelect.addEventListener("change", () => { syncBranches(); renderPreview(); });
 
-  // إنشاء قسم سريع عبر النافذة المتداخلة
-  document.getElementById("btn-quick-category").onclick = () => {
+  $("btn-quick-category").addEventListener("click", () => {
     if (!can("categories.create")) return showToast("إنشاء قسم جديد يتطلب صلاحية categories.create.", "warning");
     openSubModal({
       title: "إنشاء قسم جديد سريعاً",
       icon: "folder-plus",
-      bodyHtml: `
-        <div class="form-group">
-          <label class="form-label">اسم القسم *</label>
-          <input type="text" id="qc-name" class="form-control" placeholder="اكتب اسم القسم..." />
-        </div>
-      `,
+      bodyHtml: `<div class="form-group"><label class="form-label">اسم القسم *</label>
+        <input type="text" id="qc-name" class="form-control" placeholder="اكتب اسم القسم..." /></div>`,
       footerHtml: `
         <button type="button" class="btn btn-ghost" id="btn-qc-cancel">إلغاء</button>
-        <button type="button" class="btn btn-primary" id="btn-qc-save">إنشاء واختيار</button>
-      `
+        <button type="button" class="btn btn-primary" id="btn-qc-save">إنشاء واختيار</button>`
     });
-    document.getElementById("btn-qc-cancel").onclick = closeSubModal;
-    document.getElementById("btn-qc-save").onclick = async () => {
-      const name = document.getElementById("qc-name").value.trim();
+    $("btn-qc-cancel").onclick = closeSubModal;
+    $("btn-qc-save").onclick = async () => {
+      const name = $("qc-name").value.trim();
       if (!name) return showToast("أدخل اسم القسم.", "warning");
       const ref = await addDoc(collection(db, "categories"), {
-        name,
-        description: "",
-        order: AppStore.categories.length + 1,
-        visible: true,
-        branches: [],
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        name, description: "", order: AppStore.categories.length + 1,
+        visible: true, branches: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       });
       await loadCategoriesAndTags();
       catSelect.innerHTML = `<option value="">— اختر قسماً —</option>` + AppStore.categories.map((c) => `
-        <option value="${escapeHtml(c.id)}" ${c.id === ref.id ? "selected" : ""}>${escapeHtml(c.name)}</option>
-      `).join("");
+        <option value="${escapeHtml(c.id)}" ${c.id === ref.id ? "selected" : ""}>${escapeHtml(c.name)}</option>`).join("");
       syncBranches();
       closeSubModal();
+      renderPreview();
       showToast(`تم إنشاء القسم «${name}».`, "success");
     };
-  };
-
-  // البحث الذكي عن المؤلف + إنشاء سريع
-  const authorInput = document.getElementById("bk-author-search");
-  const authorDrop = document.getElementById("bk-author-dropdown");
-  const authorHint = document.getElementById("bk-author-hint");
-
-  attachSmartSearch({
-    inputEl: authorInput,
-    dropdownEl: authorDrop,
-    getItems: () => state.authors.map((a) => ({
-      title: a.name,
-      subtitle: a.isVerified === true && (String(a.linkedEmail || "").trim() !== "" || a.hasLinkedEmail === true) ? `موثّق: ${a.linkedEmail}` : a.linkedEmail ? `مرتبط: ${a.linkedEmail}` : "مؤلف مسجل",
-      image: authorAvatarSrc(a),
-      raw: a
-    })),
-    onSelect: (chosen) => {
-      selectedAuthorId = chosen.raw.id;
-      selectedAuthorName = chosen.raw.name;
-      selectedAuthorEmail = chosen.raw.linkedEmail || "";
-      authorInput.value = selectedAuthorName;
-      authorHint.textContent = `تم الربط بالمؤلف: ${selectedAuthorName}`;
-    },
-    emptyText: "المؤلف غير مسجل — اضغط + لإنشائه فوراً"
   });
 
-  document.getElementById("btn-quick-author").onclick = () => {
-    if (!can("authors.create")) return showToast("إنشاء مؤلف جديد يتطلب صلاحية authors.create.", "warning");
-    openQuickAuthorSubModal(authorInput.value.trim(), (newAuthor) => {
-      state.authors.unshift(newAuthor);
-      selectedAuthorId = newAuthor.id;
-      selectedAuthorName = newAuthor.name;
-      selectedAuthorEmail = newAuthor.linkedEmail || "";
-      authorInput.value = newAuthor.name;
-      authorHint.textContent = `تم إنشاء وربط المؤلف: ${newAuthor.name}`;
-    });
-  };
-
-  // محرك الهاشتاجات الذكية
-  const tagInput = document.getElementById("bk-tag-input");
-  const tagDrop = document.getElementById("bk-tag-dropdown");
-  const tagsBox = document.getElementById("bk-tags-chips");
-
+  const tagInput = $("bk-tag-input");
+  const tagDrop = $("bk-tag-dropdown");
+  const tagsBox = $("bk-tags-chips");
   const renderTags = () => {
     tagsBox.innerHTML = selectedTags.map((t, i) => `
-      <span class="tag-chip">
-        <span># ${escapeHtml(t)}</span>
+      <span class="tag-chip"><span># ${escapeHtml(t)}</span>
         <button type="button" data-rm-tag="${i}" aria-label="حذف"><i data-lucide="x" style="width:13px;height:13px;"></i></button>
-      </span>
-    `).join("");
+      </span>`).join("");
     tagsBox.querySelectorAll("[data-rm-tag]").forEach((btn) => {
       btn.addEventListener("click", () => {
         selectedTags.splice(Number(btn.getAttribute("data-rm-tag")), 1);
@@ -885,7 +1090,6 @@ function openBookWizardModal(book, container, ctx) {
     refreshIcons(tagsBox);
   };
   renderTags();
-
   const pushTag = (rawVal) => {
     const clean = String(rawVal || "").replace(/^#+/, "").trim();
     if (!clean) return;
@@ -894,7 +1098,6 @@ function openBookWizardModal(book, container, ctx) {
     tagDrop.classList.add("hidden");
     renderTags();
   };
-
   attachSmartSearch({
     inputEl: tagInput,
     dropdownEl: tagDrop,
@@ -905,8 +1108,7 @@ function openBookWizardModal(book, container, ctx) {
     onSelect: (chosen) => pushTag(chosen.rawTag),
     emptyText: "هاشتاج جديد — اضغط «إضافة» لاعتماده"
   });
-
-  document.getElementById("btn-add-tag-chip").onclick = () => pushTag(tagInput.value);
+  $("btn-add-tag-chip").addEventListener("click", () => pushTag(tagInput.value));
   tagInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "," || e.key === "،") {
       e.preventDefault();
@@ -914,38 +1116,13 @@ function openBookWizardModal(book, container, ctx) {
     }
   });
 
-  // رفع الغلاف الأمامي والخلفي والملف الرقمي: بلا replaceKey حتى لا يُستبدل أصل حي قبل نجاح الحفظ
-  document.getElementById("bk-cover-file").addEventListener("change", async (e) => {
+  /* ---------- الغلاف الخلفي والملف الرقمي ---------- */
+  $("bk-back-file").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const wrap = document.getElementById("bk-cover-prog-wrap");
-    const fill = document.getElementById("bk-cover-prog");
-    const txt = document.getElementById("bk-cover-prog-txt");
-    wrap.classList.remove("hidden");
-    try {
-      const res = await uploadToBridge(file, "public/covers", {
-        oldKey: coverKey && coverKey !== (book?.coverKey || "") ? coverKey : "",
-        onProgress: (p) => { fill.style.width = `${p}%`; txt.textContent = `${p}%`; }
-      });
-      if (coverKey && coverKey !== book?.coverKey && coverKey !== res.key) deleteFromBridge(coverKey).catch(() => {});
-      coverUrl = safeUrl(res.url);
-      coverKey = res.key;
-      const prev = document.getElementById("bk-cover-prev");
-      prev.src = safeUrl(coverUrl);
-      prev.classList.remove("hidden");
-      txt.textContent = "تم رفع الغلاف الأمامي.";
-    } catch (err) {
-      txt.textContent = err.message;
-      showToast(err.message, "danger");
-    }
-  });
-
-  document.getElementById("bk-back-file").addEventListener("change", async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const wrap = document.getElementById("bk-back-prog-wrap");
-    const fill = document.getElementById("bk-back-prog");
-    const txt = document.getElementById("bk-back-prog-txt");
+    const wrap = $("bk-back-prog-wrap");
+    const fill = $("bk-back-prog");
+    const txt = $("bk-back-prog-txt");
     wrap.classList.remove("hidden");
     try {
       const res = await uploadToBridge(file, "public/covers", {
@@ -955,7 +1132,7 @@ function openBookWizardModal(book, container, ctx) {
       if (backCoverKey && backCoverKey !== book?.backCoverKey && backCoverKey !== res.key) deleteFromBridge(backCoverKey).catch(() => {});
       backCoverUrl = safeUrl(res.url);
       backCoverKey = res.key;
-      const prev = document.getElementById("bk-back-prev");
+      const prev = $("bk-back-prev");
       prev.src = safeUrl(backCoverUrl);
       prev.classList.remove("hidden");
       txt.textContent = "تم رفع الغلاف الخلفي (لتدوير 360°).";
@@ -965,16 +1142,16 @@ function openBookWizardModal(book, container, ctx) {
     }
   });
 
-  document.getElementById("bk-ebook-file").addEventListener("change", async (e) => {
+  $("bk-ebook-file").addEventListener("change", async (e) => {
     if (!can("books.ebook_file")) {
       e.target.value = "";
       return showToast("رفع أو استبدال الملف الرقمي يتطلب صلاحية books.ebook_file.", "warning");
     }
     const file = e.target.files?.[0];
     if (!file) return;
-    const wrap = document.getElementById("bk-ebook-prog-wrap");
-    const fill = document.getElementById("bk-ebook-prog");
-    const txt = document.getElementById("bk-ebook-prog-txt");
+    const wrap = $("bk-ebook-prog-wrap");
+    const fill = $("bk-ebook-prog");
+    const txt = $("bk-ebook-prog-txt");
     wrap.classList.remove("hidden");
     try {
       const res = await uploadToBridge(file, "books", {
@@ -984,133 +1161,180 @@ function openBookWizardModal(book, container, ctx) {
       });
       if (ebookKey && ebookKey !== originalEbookKey && ebookKey !== res.key) deleteFromBridge(ebookKey).catch(() => {});
       ebookKey = res.key;
-      document.getElementById("bk-ebook-txt").textContent = `تم الرفع بنجاح: ${res.key}`;
+      $("bk-ebook-txt").textContent = `تم الرفع بنجاح: ${res.key}`;
       txt.textContent = "اكتمل الرفع في الخزنة المحمية.";
+      renderPreview();
     } catch (err) {
       txt.textContent = err.message;
       showToast(err.message, "danger");
     }
   });
 
-  // الحفظ النهائي
-  document.getElementById("btn-bk-save").onclick = async () => {
+  // خاص الكتاب من الجسر (مفتاح الملف + بريد المؤلف الرئيسي)
+  const privateLoad = isEdit
+    ? fetchBookPrivateViaBridge(book.id)
+        .then((priv) => {
+          const fetchedKey = priv?.ebookKey || "";
+          if (fetchedKey) originalEbookKey = fetchedKey;
+          if (ebookKey === legacyEbookKey) ebookKey = fetchedKey || legacyEbookKey;
+          if (selectedAuthors[0] && !selectedAuthors[0].email && priv?.authorEmail) {
+            selectedAuthors[0].email = priv.authorEmail;
+          }
+          const txt = $("bk-ebook-txt");
+          if (txt && ebookKey === (fetchedKey || legacyEbookKey)) {
+            txt.textContent = ebookKey ? `الملف الحالي: ${ebookKey}` : "لم يتم رفع ملف رقمي بعد.";
+          }
+          renderPreview();
+        })
+        .catch((err) => {
+          if (err?.status === 404) {
+            const txt = $("bk-ebook-txt");
+            if (txt && ebookKey === legacyEbookKey) {
+              txt.textContent = ebookKey ? `الملف الحالي: ${ebookKey}` : "لم يتم رفع ملف رقمي بعد.";
+            }
+            return;
+          }
+          privateLoadFailed = true;
+          const txt = $("bk-ebook-txt");
+          if (txt && ebookKey === legacyEbookKey) {
+            txt.textContent = legacyEbookKey
+              ? `الملف الحالي: ${legacyEbookKey} (تعذّر التحقق من الجسر)`
+              : "تعذّر جلب حالة الملف الرقمي من الجسر؛ أعد فتح التحرير قبل الحفظ.";
+          }
+        })
+    : Promise.resolve();
+
+  $("btn-bp-preview-toggle").addEventListener("click", () => {
+    const preview = $("bp-preview");
+    const open = preview.classList.toggle("is-open");
+    $("btn-bp-preview-toggle").setAttribute("aria-expanded", String(open));
+  });
+  container.querySelector("#book-publish-form").addEventListener("input", renderPreview);
+  container.querySelector("#book-publish-form").addEventListener("change", renderPreview);
+
+  renderAuthorChips();
+  renderPreview();
+
+  /* ---------- الحفظ ---------- */
+  const save = async (targetState) => {
     if (isEdit ? !can("books.edit") : !can("books.create")) {
       return showToast(isEdit ? "لا صلاحية تعديل الكتب." : "لا صلاحية إنشاء الكتب.", "warning");
     }
-    const title = document.getElementById("bk-title").value.trim();
+    const title = titleInput.value.trim();
+    const visible = targetState !== "draft";
     if (!title) {
-      switchStep(1);
-      return showToast("يرجى إدخال عنوان الكتاب.", "warning");
+      titleInput.focus();
+      return showToast("ينقص اسم الكتاب — أدخله أولًا.", "warning");
+    }
+    if (!selectedAuthors.length) {
+      $("bk-author-search").focus();
+      return showToast("ينقص مؤلف واحد على الأقل — ابحث وأضفه.", "warning");
+    }
+    if (visible && !safeUrl(coverUrl)) {
+      coverDrop.scrollIntoView({ behavior: "smooth", block: "center" });
+      return showToast("ينقص غلاف الكتاب — ارفعه، أو احفظه مسودة حتى تجهّزه.", "warning");
+    }
+    if (targetState === "published" && !canPublish && !stateLocked) {
+      return showToast("النشر النهائي يحتاج صلاحية النشر؛ احفظه مسودة أو «قريبًا».", "warning");
     }
 
-    if (!selectedAuthorId) {
-      const typed = authorInput.value.trim();
-      const exact = state.authors.find((a) => a.name.toLowerCase() === typed.toLowerCase());
-      if (exact) {
-        selectedAuthorId = exact.id;
-        selectedAuthorName = exact.name;
-        selectedAuthorEmail = exact.linkedEmail || "";
-      } else {
-        switchStep(1);
-        return showToast("اختر المؤلف من القائمة أو أنشئه عبر زر +.", "warning");
-      }
-    }
-
-    const published = (isEdit && !can("books.publish"))
-      ? (book.published !== false)
-      : (can("books.publish") ? document.getElementById("bk-published").checked : false);
-    const availability = document.getElementById("bk-availability").value;
-    const paperPrice = (isEdit && !can("books.price"))
-      ? safeNumber(book?.paperPrice, 0)
-      : safeNumber(document.getElementById("bk-price").value, NaN);
-    const oldPaperPriceRaw = document.getElementById("bk-old-price").value.trim();
-    const oldPaperPrice = (isEdit && !can("books.price"))
-      ? (book?.oldPaperPrice ?? null)
-      : (oldPaperPriceRaw === "" ? null : safeNumber(oldPaperPriceRaw, NaN));
-    const paperStock = safeNumber(document.getElementById("bk-stock").value, NaN);
-    const previewPercent = safeNumber(document.getElementById("bk-preview-pct").value, NaN);
-    const pagesRaw = document.getElementById("bk-pages").value.trim();
-    const pagesCount = pagesRaw === "" ? null : safeNumber(pagesRaw, NaN);
-    const publishYear = safeNumber(document.getElementById("bk-year").value, NaN);
-    const sellsPaper = availability === "both" || availability === "paper_only";
+    const availability = $("bk-availability").value;
     if (!Object.prototype.hasOwnProperty.call(AVAILABILITY_MODES, availability)) {
-      switchStep(2);
       return showToast("حالة توفر غير صالحة.", "warning");
     }
-    if (!Number.isFinite(paperPrice) || paperPrice < 0 || (sellsPaper && paperPrice <= 0)) {
-      switchStep(2);
-      return showToast("سعر النسخة الورقية يجب أن يكون موجباً عند توفر الكتاب ورقياً، ولا يُقبل السالب أو الصفر.", "warning");
+    const noPriceState = targetState === "coming_soon" || targetState === "preview_only";
+    const priceRaw = $("bk-price").value.trim();
+    const paperPrice = (isEdit && !can("books.price"))
+      ? safeNumber(book?.paperPrice, 0)
+      : (priceRaw === "" ? 0 : safeNumber(priceRaw, NaN));
+    const oldRaw = $("bk-old-price").value.trim();
+    const oldPaperPrice = (isEdit && !can("books.price"))
+      ? (book?.oldPaperPrice ?? null)
+      : (oldRaw === "" ? null : safeNumber(oldRaw, NaN));
+    const stockRaw = $("bk-stock").value.trim();
+    const paperStock = stockRaw === "" ? 0 : safeNumber(stockRaw, NaN);
+    const previewPercent = safeNumber($("bk-preview-pct").value, NaN);
+    const pagesRaw = $("bk-pages").value.trim();
+    const pagesCount = pagesRaw === "" ? null : safeNumber(pagesRaw, NaN);
+    const publishYear = safeNumber($("bk-year").value, NaN);
+    const sellsPaper = availability === "both" || availability === "paper_only";
+    const openSettings = () => { $("bp-layer-settings").open = true; };
+    if (!Number.isFinite(paperPrice) || paperPrice < 0 ||
+        (targetState === "published" && sellsPaper && paperPrice <= 0)) {
+      openSettings();
+      return showToast("سعر النسخة الورقية يجب أن يكون موجباً عند نشر كتاب متوفر ورقياً — أو اجعله «قريبًا / للاطلاع فقط» بلا سعر.", "warning");
     }
-    if (oldPaperPrice !== null && (!Number.isFinite(oldPaperPrice) || oldPaperPrice <= paperPrice)) {
-      switchStep(2);
+    if (!noPriceState && oldPaperPrice !== null &&
+        (!Number.isFinite(oldPaperPrice) || oldPaperPrice <= paperPrice)) {
+      openSettings();
       return showToast("السعر قبل الخصم يجب أن يكون أكبر من السعر الحالي، أو اتركه فارغاً.", "warning");
     }
     if (!Number.isInteger(paperStock) || paperStock < 0) {
-      switchStep(2);
+      openSettings();
       return showToast("المخزون الورقي يجب أن يكون عدداً صحيحاً غير سالب.", "warning");
     }
     if (!Number.isFinite(previewPercent) || previewPercent < 0 || previewPercent > 100) {
-      switchStep(2);
+      $("bp-layer-advanced").open = true;
       return showToast("نسبة المعاينة يجب أن تكون بين 0 و100%.", "warning");
     }
     if (pagesCount !== null && (!Number.isInteger(pagesCount) || pagesCount <= 0)) {
-      switchStep(2);
+      openSettings();
       return showToast("عدد الصفحات يجب أن يكون عدداً صحيحاً موجباً، أو اتركه فارغاً.", "warning");
     }
     if (!Number.isInteger(publishYear) || publishYear < 1000 || publishYear > new Date().getFullYear() + 5) {
-      switchStep(2);
+      openSettings();
       return showToast("سنة الإصدار غير صالحة.", "warning");
     }
-    if (published && !safeUrl(coverUrl)) {
-      switchStep(3);
-      return showToast("لا يمكن نشر كتاب بلا غلاف أمامي واضح. ارفع الغلاف أولاً أو ألغِ «نشر الكتاب فوراً».", "warning");
-    }
 
-    // لا حفظ قبل حسم الخاص الحالي، حتى لا يُرسل فراغ يمسح مفتاحاً قائماً
     await privateLoad;
-    if (privateLoadFailed && !legacyEbookKey && !legacyAuthorEmail && !(ebookKey && selectedAuthorEmail)) {
+    if (privateLoadFailed && !legacyEbookKey && !legacyAuthorEmail &&
+        !(ebookKey && selectedAuthors[0]?.email)) {
       return showToast("تعذّر جلب بيانات الكتاب الخاصة من الجسر، فأُوقف الحفظ حتى لا تُمسح. تحقق من الاتصال وأعد فتح التحرير.", "danger");
     }
 
     const catObj = AppStore.categories.find((c) => c.id === catSelect.value);
     const branchObj = (catObj?.branches || []).find((br) => br.id === branchSelect.value);
-
+    const primary = selectedAuthors[0];
+    const actor = getAccessState?.() || {};
     const payload = {
       title,
-      authorId: selectedAuthorId,
-      authorName: selectedAuthorName,
+      authors: selectedAuthors.map((a) => ({ id: a.id, name: a.name })),
+      authorId: primary.id,
+      authorName: primary.name,
       categoryId: catObj?.id || "",
       category: catObj?.name || "",
       branchId: branchObj?.id || "",
       branchName: branchObj?.name || "",
       tags: selectedTags,
-      description: document.getElementById("bk-desc").value.trim(),
+      description: $("bk-desc").value.trim(),
       availability,
-      paperPrice,
-      oldPaperPrice,
+      paperPrice: noPriceState ? 0 : paperPrice,
+      oldPaperPrice: noPriceState ? null : oldPaperPrice,
       paperStock,
       previewPercent,
       pagesCount,
       publishYear,
-      isbn: document.getElementById("bk-isbn").value.trim(),
+      isbn: $("bk-isbn").value.trim(),
       coverUrl: safeUrl(coverUrl),
       coverKey,
       backCoverUrl: safeUrl(backCoverUrl),
       backCoverKey,
-      published,
-      isFeatured: document.getElementById("bk-featured").checked,
-      isKids: document.getElementById("bk-kids").checked,
-      isFree: document.getElementById("bk-free").checked,
+      publishState: targetState,
+      published: visible,
+      isFeatured: $("bk-featured").checked,
+      isKids: $("bk-kids").checked,
+      isFree: $("bk-free").checked,
+      updatedBy: actor.email || "",
       updatedAt: serverTimestamp()
     };
 
-    const btnSave = document.getElementById("btn-bk-save");
+    const btnSave = $("btn-bk-save");
+    const btnDraft = $("btn-bk-draft");
     btnSave.disabled = true;
-
+    btnDraft.disabled = true;
     try {
-      const wasPublished = isEdit ? book.published !== false : false;
+      const wasPublished = isEdit ? bookPublishState(book) === "published" : false;
       if (persistedBookId) {
-        // وثيقة books العامة بلا أي خاص إطلاقاً، وحذف بقايا ما قبل الترحيل
         await updateDoc(doc(db, "books", persistedBookId), {
           ...payload,
           ebookKey: deleteField(),
@@ -1120,6 +1344,7 @@ function openBookWizardModal(book, container, ctx) {
       } else {
         const ref = await addDoc(collection(db, "books"), {
           ...payload,
+          createdBy: actor.email || "",
           viewsCount: 0,
           readsCount: 0,
           favoritesCount: 0,
@@ -1132,47 +1357,57 @@ function openBookWizardModal(book, container, ctx) {
         persistedBookId = ref.id;
       }
       const savedBookId = persistedBookId;
-      // الخاص إلى الجسر فقط، بعد حفظ الوثيقة العامة. فشله ليس نجاحاً كاملاً:
-      // تبقى النافذة مفتوحة وإعادة الحفظ تحدّث نفس الكتاب (لا نسخة مكررة).
       try {
         await saveBookPrivateViaBridge({
           bookId: savedBookId,
           ebookKey,
-          authorEmail: selectedAuthorEmail.toLowerCase()
+          authorEmail: (primary.email || "").toLowerCase()
         });
       } catch (privErr) {
         btnSave.disabled = false;
+        btnDraft.disabled = false;
         showToast(`حُفظت بيانات الكتاب العامة، لكن فشل حفظ بياناته الخاصة (ملف النسخة الرقمية وبريد المؤلف) في الجسر: ${privErr.message || privErr} — لم يكتمل الحفظ، أعد الضغط على الحفظ للمحاولة مجدداً.`, "danger");
         return;
       }
       refreshCatalogViaBridge();
       if (isEdit) {
-        // بعد نجاح الحفظ والخاص فقط: احذف النسخ السابقة إن تغيّر مفتاحها،
-        // حتى لا تتراكم أغلفة/ملفات قديمة في R2 ولا ينكسر مفتاح الخاص الحالي.
         for (const [oldKey, newKey] of [[book.coverKey, coverKey], [book.backCoverKey, backCoverKey], [originalEbookKey, ebookKey]]) {
           if (oldKey && oldKey !== newKey) await deleteFromBridge(oldKey).catch(() => {});
         }
-        await logAudit("update_book", "book", book.id, `تعديل كتاب ${title}`);
+        await logAudit("update_book", "book", book.id,
+          `تعديل كتاب ${title} (${PUBLISH_STATES[targetState].label})`);
       } else {
-        await logAudit("create_book", "book", savedBookId, `نشر كتاب ${title}`);
+        await logAudit("create_book", "book", savedBookId,
+          `إنشاء كتاب ${title} (${PUBLISH_STATES[targetState].label})`);
       }
-      // كتاب جديد منشور، أو مخفي حُوّل لمنشور بالتعديل: إشعار SAAD تلقائياً
+      // إشعار SAAD عند النشر الفعلي فقط، لا «قريبًا/للاطلاع/مسودة»
       await autoNotifyNewBook(
-        { id: savedBookId, title, authorName: selectedAuthorName, coverUrl: payload.coverUrl, published },
+        { id: savedBookId, title, authorName: primary.name, coverUrl: payload.coverUrl, published: targetState === "published" },
         { isNew: !isEdit, wasPublished }
       );
-
       await registerTagsToIndex(selectedTags);
       clearFormDraft(draftKey);
-      closeModal();
-      showToast("تم حفظ الكتاب بنجاح.", "success");
+      const gentle = visible && (!payload.description || !payload.category)
+        ? " يمكنك إكمال النبذة والقسم لاحقًا من تعديل الكتاب."
+        : "";
+      showToast(`تم حفظ الكتاب «${title}» بحالة ${PUBLISH_STATES[targetState].label}.${gentle}`, "success");
       await loadInitialData(true);
       renderCurrent(container, ctx);
     } catch (err) {
       btnSave.disabled = false;
+      btnDraft.disabled = false;
       showToast(err.message || "فشل حفظ الكتاب.", "danger");
     }
   };
+
+  $("btn-bk-save").addEventListener("click", () => {
+    const missing = missingItems();
+    if (publishState !== "draft" && missing.length) {
+      return showToast(`ينقص قبل النشر: ${missing.join("، ")}.`, "warning");
+    }
+    save(publishState);
+  });
+  $("btn-bk-draft").addEventListener("click", () => save("draft"));
 }
 
 function openQuickAuthorSubModal(prefillName, onCreated) {
@@ -1254,7 +1489,7 @@ async function handleBulkBooks(publish, container, ctx) {
   });
   if (!ok) return;
   const results = await Promise.allSettled(books.map(async (book) => {
-    await updateDoc(doc(db, "books", book.id), { published: publish, updatedAt: serverTimestamp() }); refreshCatalogViaBridge();
+    await updateDoc(doc(db, "books", book.id), { published: publish, publishState: publish ? "published" : "draft", updatedAt: serverTimestamp() }); refreshCatalogViaBridge();
     await logAudit("toggle_book", "book", book.id, `${publish ? "نشر" : "إخفاء"} جماعي ${book.title}`);
     return book;
   }));
@@ -1262,7 +1497,7 @@ async function handleBulkBooks(publish, container, ctx) {
   if (publish) {
     // إشعار SAAD لمن كان مخفياً فقط؛ المنشور أصلاً لا يُعاد إشعاره
     const converted = results
-      .filter((r) => r.status === "fulfilled" && r.value.published === false)
+      .filter((r) => r.status === "fulfilled" && bookPublishState(r.value) !== "published")
       .map((r) => r.value);
     for (const book of converted) {
       await autoNotifyNewBook({ ...book, published: true }, { isNew: false, wasPublished: false });
@@ -1301,13 +1536,13 @@ async function handleBulkDeleteBooks(container, ctx) {
 
 async function handleToggleBook(book, container, ctx) {
   if (!can("books.publish")) return showToast("نشر أو إخفاء الكتاب يتطلب صلاحية books.publish.", "warning");
-  const next = book.published === false;
+  const next = bookPublishState(book) !== "published";
   const ok = await confirmAction({
-    title: next ? "إظهار الكتاب" : "إخفاء الكتاب",
-    message: `هل تريد ${next ? "إظهار ونشر" : "إخفاء"} كتاب «${book.title}»؟`
+    title: next ? "نشر الكتاب" : "إخفاء الكتاب",
+    message: `هل تريد ${next ? "نشر" : "إخفاء"} كتاب «${book.title}»؟`
   });
   if (!ok) return;
-  await updateDoc(doc(db, "books", book.id), { published: next, updatedAt: serverTimestamp() }); refreshCatalogViaBridge();
+  await updateDoc(doc(db, "books", book.id), { published: next, publishState: next ? "published" : "draft", updatedAt: serverTimestamp() }); refreshCatalogViaBridge();
   await logAudit("toggle_book", "book", book.id, `${next ? "إظهار" : "إخفاء"} ${book.title}`);
   showToast("تم تحديث حالة الكتاب.", "success");
   if (next) {
