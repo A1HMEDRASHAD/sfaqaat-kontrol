@@ -60,7 +60,7 @@ export async function render(container, ctx) {
       .easy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
       .easy-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:148px;padding:20px 12px;border-radius:26px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);color:inherit;font:inherit;font-size:1.15rem;font-weight:800;cursor:pointer;overflow:hidden;text-align:center}
       .easy-btn:active{transform:scale(.98)}
-      .easy-btn .easy-icon{display:grid;place-items:center;width:72px;height:72px;border-radius:22px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
+      .easy-btn .easy-icon{display:grid;place-items:center;width:72px;height:72px;border-radius:22px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-text,#9e1b32)}
       .easy-btn .easy-icon svg{width:38px;height:38px}
       .easy-btn.is-primary{background:var(--brand-600,#9e1b32);color:#fff}
       .easy-btn.is-primary .easy-icon{background:rgba(255,255,255,.18);color:#fff}
@@ -68,8 +68,8 @@ export async function render(container, ctx) {
       .easy-foot{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
       .easy-pick{display:flex;flex-direction:column;gap:10px}
       .easy-pick-row{display:flex;align-items:center;gap:12px;padding:16px;border-radius:18px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);cursor:pointer;font-size:1.05rem;font-weight:700;overflow:hidden}
-      .easy-pick-row input{width:26px;height:26px;flex:0 0 auto;accent-color:var(--brand-600,#9e1b32)}
-      .easy-pick-row .easy-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32);flex:0 0 auto}
+      .easy-pick-row input{width:26px;height:26px;flex:0 0 auto;accent-color:var(--brand-text,#9e1b32)}
+      .easy-pick-row .easy-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-text,#9e1b32);flex:0 0 auto}
       .easy-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
       .easy-banner p{flex:1 1 220px;margin:0;min-width:0}
   `;
@@ -192,10 +192,10 @@ export async function render(container, ctx) {
       .small-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
       .small-action{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:64px;padding:12px 14px;min-width:0;overflow:hidden;text-align:right;cursor:pointer;font:inherit;color:inherit;background:var(--surface,#fff);border:1px solid var(--border,rgba(0,0,0,.08));border-radius:20px}
       .small-action:active{transform:scale(.985)}
-      .small-icon{flex:0 0 42px;display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
+      .small-icon{flex:0 0 42px;display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-text,#9e1b32)}
       /* النص بسطر كامل تحت الأيقونة والعدد: لا ينكسر حرفًا حرفًا أبدًا */
       .small-label{order:3;flex:1 1 100%;min-width:0;font-size:.98rem;font-weight:700;line-height:1.5}
-      .small-count{flex:0 0 auto;margin-inline-start:auto;min-width:38px;text-align:center;padding:4px 10px;border-radius:999px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32);font-size:1.1rem;line-height:1.35}
+      .small-count{flex:0 0 auto;margin-inline-start:auto;min-width:38px;text-align:center;padding:4px 10px;border-radius:999px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-text,#9e1b32);font-size:1.1rem;line-height:1.35}
       .small-count.is-error{font-size:.78rem;font-weight:800;max-width:96px;overflow-wrap:break-word}
       @media (max-width:359px){.hero-label{font-size:1.18rem}.hero-btn{min-height:112px;padding:14px}.small-label{font-size:.9rem}}
       @media (min-width:760px){
@@ -224,7 +224,7 @@ export async function render(container, ctx) {
       .quick-rail{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y;padding:6px 2px 12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
       .quick-rail::-webkit-scrollbar{display:none}
       .quick-tile{position:relative;flex:0 0 92px;width:92px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px 12px;border-radius:22px;border:1px solid var(--border,rgba(0,0,0,.08));background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer;min-width:0;overflow:hidden}
-      .quick-tile .quick-icon{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-600,#9e1b32)}
+      .quick-tile .quick-icon{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:var(--brand-soft,rgba(158,27,50,.08));color:var(--brand-text,#9e1b32)}
       .quick-tile .quick-icon svg{width:30px;height:30px}
       .quick-tile .quick-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:.92rem}
       .quick-tile .quick-group{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.75rem;opacity:.65}
@@ -234,7 +234,7 @@ export async function render(container, ctx) {
       .quick-tile.is-dark .quick-icon{background:rgba(255,255,255,.14);color:#fff}
       .pin-btn{position:absolute;top:6px;inset-inline-end:6px;width:30px;height:30px;border-radius:50%;border:0;display:grid;place-items:center;background:transparent;color:inherit;opacity:.45;cursor:pointer}
       .pin-btn svg{width:16px;height:16px}
-      .pin-btn[aria-pressed="true"]{opacity:1;color:var(--brand-600,#9e1b32)}
+      .pin-btn[aria-pressed="true"]{opacity:1;color:var(--brand-text,#9e1b32)}
       .easy-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
       .easy-banner p{flex:1 1 220px;margin:0;min-width:0}
       .quick-tile.is-primary .pin-btn[aria-pressed="true"],.quick-tile.is-dark .pin-btn[aria-pressed="true"]{color:#fff}

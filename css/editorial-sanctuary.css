@@ -85,7 +85,7 @@ input[type="checkbox"],input[type="radio"]{width:20px;height:20px;flex:0 0 auto;
 .btn-primary,button[type="submit"],.pill-btn.active,.filter-chip.active,.chip.active{
   background-color:var(--brand-500);color:#FFF8F4;
 }
-a{color:var(--brand-600);overflow-wrap:break-word}
+a{color:var(--brand-text,#A3243A);overflow-wrap:break-word}
 
 /* Book cards: text plain inside, wraps, never clipped by a capsule */
 .book-card{padding:10px;gap:10px}
