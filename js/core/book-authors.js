@@ -5,6 +5,12 @@
  * والبقية «وآخرون»، وخلف كبسولة الرئيسي تتراكب خلفيات بقية المؤلفين
  * متعددة الطبقات كاحترافية يوتيوب عند إضافة شريك/مساهم.
  * كتاب قديم بمؤلف واحد (authorId/authorName) يبقى كما هو تمامًا.
+ *
+ * المؤلفون المتعددون خيار اختياري نادر لا نظام مطبق دائمًا
+ * (أمر أحمد 2026-12-23): الأصل مؤلف واحد لكتابه، وخيار
+ * «كتاب مجموعة مؤلفين» في الإعدادات المتقدمة بصفحة نشر الكتاب
+ * يفعّله (multiAuthor=true). كتاب قائم بأكثر من مؤلف يبقى
+ * مجموعة كما هو دون كسر، ولو غاب الحقل.
  */
 import { authorAvatarSrc, authorBannerSrc } from "./author-avatar.js";
 
@@ -56,6 +62,17 @@ export function normalizeBookAuthors(bookOrAuthors, records = []) {
     });
   }
   return out;
+}
+
+/**
+ * هل الكتاب «كتاب مجموعة مؤلفين»؟ الحقل الصريح multiAuthor،
+ * أو أكثر من مؤلف قائم فعلًا (كتب سابقة للحقل لا تنكسر).
+ * مصفوفة مؤلفين مختارة (معاينة النشر): أكثر من واحد.
+ */
+export function isMultiAuthorBook(bookOrAuthors, records = []) {
+  if (Array.isArray(bookOrAuthors)) return normalizeBookAuthors(bookOrAuthors, records).length > 1;
+  if (bookOrAuthors?.multiAuthor === true) return true;
+  return normalizeBookAuthors(bookOrAuthors, records).length > 1;
 }
 
 /** «راوي الشمال وآخرون» عند تعدد المؤلفين، واسم الرئيسي وحده عند الواحد. */

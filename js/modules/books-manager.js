@@ -430,8 +430,8 @@ function openBookSheet(book, container, ctx) {
         </div>
 
         <h4 class="book-sheet-authors-title">
-          <i data-lucide="users"></i><span>المؤلفون</span>
-          <span class="book-sheet-authors-count tabular-nums">${authors.length}</span>
+          <i data-lucide="${authors.length > 1 ? "users" : "user"}"></i><span>${authors.length > 1 ? "المؤلفون" : "المؤلف"}</span>
+          ${authors.length > 1 ? `<span class="book-sheet-authors-count tabular-nums">${authors.length}</span>` : ""}
         </h4>
         ${authors.length ? authors.map((a, i) => `
           <div class="book-sheet-author${i === 0 ? " is-primary" : ""}" style="background-image:url(&quot;${escapeHtml(authorBannerSrc(a))}&quot;)">
@@ -441,7 +441,7 @@ function openBookSheet(book, container, ctx) {
                 <span>${escapeHtml(a.name)}</span>
                 ${isVerifiedBookAuthor(a) ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
               </div>
-              <div class="book-sheet-author-role">${i === 0 ? "المؤلف الرئيسي" : "مؤلف مشارك"}</div>
+              <div class="book-sheet-author-role">${authors.length > 1 ? (i === 0 ? "المؤلف الرئيسي" : "مؤلف مشارك") : "مؤلف الكتاب"}</div>
             </div>
             ${i === 0 && authors.length > 1 ? `<span class="book-sheet-author-tag">الرئيسي</span>` : ""}
           </div>`).join("")
@@ -694,6 +694,8 @@ function normalizeBookToPublishTemplate(book) {
     ...book,
     title: str(book.title),
     authors,
+    // مجموعة المؤلفين خيار اختياري؛ القائم بأكثر من مؤلف يبقى مجموعة
+    multiAuthor: book.multiAuthor === true || authors.length > 1,
     authorId: primary.id || str(book.authorId),
     authorName: primary.name || str(book.authorName),
     categoryId: str(book.categoryId),
@@ -770,6 +772,9 @@ function renderBookPublishPage(book, container, ctx) {
       hasLinkedEmail: full?.hasLinkedEmail === true || Boolean(full?.linkedEmail)
     };
   });
+  // الأصل مؤلف واحد؛ «كتاب مجموعة مؤلفين» خيار من الإعدادات المتقدمة،
+  // وكتاب قائم بأكثر من مؤلف يفتح مفعّلًا حتى لا ينكسر.
+  let multiAuthor = book?.multiAuthor === true || selectedAuthors.length > 1;
   let selectedTags = Array.isArray(book?.tags) ? [...book.tags] : [];
   let publishState = bookPublishState(book);
   // بلا صلاحية نشر: لا يظهر خيار «منشور» أصلًا (قاعدة أحمد)،
@@ -828,11 +833,11 @@ function renderBookPublishPage(book, container, ctx) {
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="bk-author-search">المؤلفون * <small class="form-hint">أضف مؤلفًا ثم مؤلفًا — الأول هو الرئيسي</small></label>
+                <label class="form-label" for="bk-author-search"><span id="bp-author-label">المؤلف *</span> <small class="form-hint" id="bp-author-hint"></small></label>
                 <div id="bp-author-chips" class="bp-author-chips"></div>
                 <div class="input-with-action">
                   <div style="position:relative;flex:1 1 0%;min-width:0;">
-                    <input type="text" id="bk-author-search" class="form-control" placeholder="ابحث عن مؤلف لإضافته..." autocomplete="off" />
+                    <input type="text" id="bk-author-search" class="form-control" placeholder="ابحث عن مؤلف الكتاب..." autocomplete="off" />
                     <div id="bk-author-dropdown" class="smart-dropdown hidden"></div>
                   </div>
                   ${canCreateAuthor ? `
@@ -933,6 +938,10 @@ function renderBookPublishPage(book, container, ctx) {
         <details class="glass-card bp-card bp-layer" id="bp-layer-advanced">
           <summary><i data-lucide="sparkles"></i><span>إعدادات متقدمة</span><small>تنقل الكتاب إلى تجربة احترافية</small><i data-lucide="chevron-down" class="bp-layer-chevron"></i></summary>
           <div class="form-grid bp-layer-body">
+            <div class="form-group full-span">
+              <label class="check-pill"><input type="checkbox" id="bk-multi-author" ${multiAuthor ? "checked" : ""} /><span>كتاب مجموعة مؤلفين</span></label>
+              <small class="form-hint" id="bp-multi-hint">الأصل مؤلف واحد لكتابه. فعّل هذا الخيار النادر فقط إن كان الكتاب لمجموعة مؤلفين، فتضيف مؤلفين مشاركين من حقل المؤلف أعلى الصفحة — الأول هو الرئيسي ويظهر «وآخرون» في الكنترول والموقع.</small>
+            </div>
             <div class="form-group full-span">
               <label class="form-label">الغلاف الخلفي (اختياري — تدوير 360°)</label>
               <div class="upload-box">
@@ -1076,19 +1085,18 @@ function renderBookPublishPage(book, container, ctx) {
   const renderAuthorChips = () => {
     const box = $("bp-author-chips");
     box.innerHTML = selectedAuthors.map((a, i) => `
-      <span class="bp-author-chip" draggable="true" data-author-chip="${i}" title="اسحب للترتيب — الأول هو الرئيسي">
+      <span class="bp-author-chip" ${multiAuthor ? `draggable="true" data-author-chip="${i}" title="اسحب للترتيب — الأول هو الرئيسي"` : ""}>
         <img src="${escapeHtml(authorAvatarSrc(a))}" alt="" loading="lazy" />
         <span class="bp-author-chip-name">${escapeHtml(a.name)}</span>
         ${authorVerified(a) ? `<span class="verified-crimson" title="مؤلف موثّق لدى الدار"><i data-lucide="badge-check"></i></span>` : ""}
-        ${i === 0 ? `<small class="bp-author-main">الرئيسي</small>` : `
-          <button type="button" data-author-up="${i}" aria-label="تقديم ${escapeHtml(a.name)}" title="تقديم"><i data-lucide="chevron-right"></i></button>`}
+        ${multiAuthor && i === 0 ? `<small class="bp-author-main">الرئيسي</small>` : multiAuthor ? `
+          <button type="button" data-author-up="${i}" aria-label="تقديم ${escapeHtml(a.name)}" title="تقديم"><i data-lucide="chevron-right"></i></button>` : ""}
         <button type="button" data-author-rm="${i}" aria-label="إزالة ${escapeHtml(a.name)}" title="إزالة"><i data-lucide="x"></i></button>
       </span>`).join("");
     box.querySelectorAll("[data-author-rm]").forEach((btn) => {
       btn.addEventListener("click", () => {
         selectedAuthors.splice(Number(btn.getAttribute("data-author-rm")), 1);
-        renderAuthorChips();
-        renderPreview();
+        syncAuthorMode();
       });
     });
     box.querySelectorAll("[data-author-up]").forEach((btn) => {
@@ -1120,7 +1128,42 @@ function renderBookPublishPage(book, container, ctx) {
     refreshIcons(box);
   };
 
+  /* وضع المؤلف: الأصل واحد، والمجموعة خيار من الإعدادات المتقدمة */
+  const syncAuthorMode = () => {
+    const search = $("bk-author-search");
+    const lockedSingle = !multiAuthor && selectedAuthors.length >= 1;
+    $("bp-author-label").textContent = multiAuthor ? "المؤلفون *" : "المؤلف *";
+    $("bp-author-hint").textContent = multiAuthor
+      ? "أضف مؤلفًا ثم مؤلفًا — الأول هو الرئيسي"
+      : lockedSingle
+        ? "مؤلف واحد — لإضافة مشاركين فعّل «كتاب مجموعة مؤلفين» من الإعدادات المتقدمة"
+        : "مؤلف الكتاب الواحد";
+    search.placeholder = multiAuthor ? "ابحث عن مؤلف لإضافته..." : "ابحث عن مؤلف الكتاب...";
+    search.disabled = lockedSingle;
+    const quickBtn = $("btn-quick-author");
+    if (quickBtn) quickBtn.disabled = lockedSingle;
+    const toggle = $("bk-multi-author");
+    if (toggle) toggle.checked = multiAuthor;
+    renderAuthorChips();
+    renderPreview();
+  };
+
+  $("bk-multi-author")?.addEventListener("change", (e) => {
+    if (!e.target.checked && selectedAuthors.length > 1) {
+      e.target.checked = true;
+      return showToast("هذا كتاب مجموعة مؤلفين وفيه مؤلفون مشاركون — أزل المشاركين أولًا إن أردت إرجاعه لمؤلف واحد، حتى لا يضيع أحد.", "warning");
+    }
+    multiAuthor = e.target.checked;
+    syncAuthorMode();
+    if (multiAuthor) {
+      showToast("فُعّل «كتاب مجموعة مؤلفين» — أضف المؤلفين المشاركين من حقل المؤلفين أعلى الصفحة، والأول هو الرئيسي.", "success");
+    }
+  });
+
   const addAuthor = (author) => {
+    if (!multiAuthor && selectedAuthors.length >= 1) {
+      return showToast("الأصل مؤلف واحد لهذا الكتاب — فعّل «كتاب مجموعة مؤلفين» من الإعدادات المتقدمة لإضافة مؤلفين مشاركين.", "warning");
+    }
     if (selectedAuthors.some((a) => a.id === author.id)) {
       return showToast(`المؤلف «${author.name}» مضاف أصلًا.`, "warning");
     }
@@ -1405,8 +1448,7 @@ function renderBookPublishPage(book, container, ctx) {
   container.querySelector("#book-publish-form").addEventListener("input", renderPreview);
   container.querySelector("#book-publish-form").addEventListener("change", renderPreview);
 
-  renderAuthorChips();
-  renderPreview();
+  syncAuthorMode();
 
   /* ---------- الحفظ ---------- */
   const save = async (targetState) => {
@@ -1492,6 +1534,7 @@ function renderBookPublishPage(book, container, ctx) {
     const payload = {
       title,
       authors: selectedAuthors.map((a) => ({ id: a.id, name: a.name })),
+      multiAuthor: multiAuthor || selectedAuthors.length > 1,
       authorId: primary.id,
       authorName: primary.name,
       categoryId: catObj?.id || "",

@@ -30,6 +30,6 @@ test("وصول سريع: أسهم واضحة على الكمبيوتر فقط و
 
 test("وصول سريع: الالتقاط لا يحبس العجلة، والملف محمّل ومخزّن", () => {
   assert.ok(home.includes("scroll-snap-type:x proximity"));
-  assert.ok(index.includes("./js/hscroll.js?v=20261223p23"));
+  assert.ok(index.includes("./js/hscroll.js?v=20261223p24"));
   assert.ok(sw.includes('"./js/hscroll.js"'));
 });
