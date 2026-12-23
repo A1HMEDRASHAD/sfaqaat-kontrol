@@ -29,6 +29,9 @@ import {
   formatDateArabic,
   formatCurrency,
   printInvoiceDocument,
+  invoiceStampBlock,
+  invoiceWatermark,
+  invoiceIssuedIso,
   warnLoadFailure
 } from "../core/ui.js";
 
@@ -562,7 +565,8 @@ export function buildInstitutionalInvoicePdf(order) {
     </div>` : "";
 
   return `
-    <div dir="rtl" class="sfq-invoice" style="max-width:794px;margin:0 auto;background:#FFFFFF;border:1.5px solid rgba(200,16,46,0.45);border-radius:14px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;color:#18181B;letter-spacing:0;font-variant-numeric:tabular-nums;">
+    <div dir="rtl" class="sfq-invoice" style="position:relative;max-width:794px;margin:0 auto;background:#FFFFFF;border:1.5px solid rgba(200,16,46,0.45);border-radius:14px;overflow:hidden;font-family:'IBM Plex Sans Arabic',sans-serif;color:#18181B;letter-spacing:0;font-variant-numeric:tabular-nums;">
+      ${invoiceWatermark()}
       <div class="sfq-invoice-banner" style="margin:14px 14px 0;background:linear-gradient(135deg,rgba(255,255,255,0.72),rgba(254,242,244,0.88));backdrop-filter:blur(18px) saturate(165%);-webkit-backdrop-filter:blur(18px) saturate(165%);border:1.5px solid rgba(200,16,46,0.55);border-radius:14px;box-shadow:0 10px 30px rgba(200,16,46,0.10),inset 0 1px 0 rgba(255,255,255,0.9);padding:18px 22px;min-height:104px;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:14px;min-width:0;">
           ${safeUrl(logoUrl) ? `<img src="${escapeHtml(safeUrl(logoUrl))}" alt="${escapeHtml(siteName)}" style="height:46px;width:auto;max-width:152px;object-fit:contain;display:block;" />` : ""}
@@ -646,10 +650,7 @@ export function buildInstitutionalInvoicePdf(order) {
             <div>${INV_ICONS.globe} <span dir="ltr">safaqatkitabiya.com</span></div>
             <div>شكراً لثقتكم بـ${escapeHtml(siteName)}.</div>
           </div>
-          <div style="min-width:170px;min-height:76px;border:1.5px dashed rgba(200,16,46,0.55);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#990D24;font-size:11.5px;font-weight:700;padding:10px;">
-            <span>${INV_ICONS.stamp}</span><span>ختم / توقيع الدار</span>
-            <span style="font-weight:400;color:#6B7280;">فاتورة إلكترونية معتمدة</span>
-          </div>
+          ${invoiceStampBlock(invCode, order.total || 0, order.userEmail || order.customer?.email || "", invoiceIssuedIso(order.createdAt))}
         </div>
       </div>
     </div>

@@ -576,6 +576,33 @@ export function formatCurrency(amount, currency = "ج.م") {
   return `${safeNumber(amount, 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
 }
 
+
+/* الختم الإلكتروني المعتمد من أحمد (2026-12-23) + حماية ضد التزوير:
+ * يُطبع أسفل كل فاتورة تُصدَّر من أي مكان، وبدونه لا تُعتمد. رمز التحقق
+ * بنفس بروتوكول الجسر (رقم|إجمالي|بريد|تاريخ إصدار)، وعلامة مائية شفافة. */
+export const INVOICE_STAMP_URL = "https://api.safaqatkitabiya.com/email/safaqat-stamp.jpg";
+export function invoiceVerifyCode(number, total, email, issuedAt) {
+  let vh = 2166136261;
+  for (const ch of `${number}|${total}|${email}|${issuedAt}`) {
+    vh ^= ch.codePointAt(0); vh = Math.imul(vh, 16777619) >>> 0;
+  }
+  const v = vh.toString(16).toUpperCase().padStart(8, "0");
+  return `${v.slice(0, 4)}-${v.slice(4)}`;
+}
+export function invoiceStampBlock(number, total, email, issuedAt) {
+  return `<div style="min-width:210px;text-align:center;padding:4px 6px;">
+    <img src="${INVOICE_STAMP_URL}" alt="ختم دار صفقات كتابية — معتمد إلكترونيًا" style="width:210px;max-width:100%;height:auto;display:block;margin:0 auto;opacity:0.94;transform:rotate(-4deg);" />
+    <div style="font-size:10.5px;color:#C8102E;font-weight:700;margin-top:2px;">رمز التحقق: <span dir="ltr">${invoiceVerifyCode(number, total, email, issuedAt)}</span></div>
+  </div>`;
+}
+export function invoiceWatermark() {
+  return `<img src="${INVOICE_STAMP_URL}" alt="" aria-hidden="true" style="position:absolute;top:50%;left:50%;width:78%;max-width:560px;height:auto;transform:translate(-50%,-50%) rotate(-15deg);opacity:0.07;pointer-events:none;z-index:0;" />`;
+}
+export function invoiceIssuedIso(ts) {
+  const d = typeof ts?.toDate === "function" ? ts.toDate() : new Date(ts);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+}
+
 /* فاتورة PDF: داخل التطبيق window.print لا تعمل في WebView، فنجلب PDF الحقيقي
    من الجسر (بشعار وختم) ونحفظه/نشاركه أصليًا؛ وفي الويب ننزّله، والطباعة احتياط. */
 export async function printInvoiceDocument(html, opts = {}) {
@@ -613,7 +640,11 @@ export async function printInvoiceDocument(html, opts = {}) {
   const area = document.getElementById("print-invoice-area");
   if (!area) return;
   area.innerHTML = html;
-  setTimeout(() => window.print(), 120);
+  const imgs = Array.from(area.querySelectorAll("img"));
+  Promise.race([
+    Promise.all(imgs.map((img) => img.complete ? Promise.resolve() : new Promise((res) => { img.onload = res; img.onerror = res; }))),
+    new Promise((res) => setTimeout(res, 1800))
+  ]).then(() => setTimeout(() => window.print(), 120));
 }
 
 globalThis.document?.addEventListener("DOMContentLoaded", () => {

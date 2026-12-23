@@ -10,7 +10,8 @@ test("kontrol invoices: glass banner, red frames, no solid red, no invented data
     assert.match(src, /sfq-invoice-banner/);
     assert.match(src, /backdrop-filter:blur\(18px\) saturate\(165%\)/);
     assert.ok(!src.includes('background:${brandColor};color:#fff'), "solid red banner removed");
-    assert.match(src, /ختم \/ توقيع الدار/);
+    assert.match(src, /invoiceStampBlock\(/);
+    assert.match(src, /invoiceWatermark\(\)/);
     assert.ok(!src.includes("رقم السجل التجاري:") && !src.includes("الرقم الضريبي:"));
   }
   assert.match(orders, /shippingText/);
